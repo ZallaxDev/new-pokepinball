@@ -8,6 +8,8 @@
 #   make -C switch_port PLATFORM=host -j16                  build/host/pinballnx (Linux, on the host)
 #   switch_port/docker/dk.sh 'make -C switch_port PLATFORM=win -j16 zip'
 #                                                           build/win/pokepinball-windows.zip (windows.mk)
+#   PINBALLNX_IMAGE=pinballnx-linux switch_port/docker/dk.sh 'make -C switch_port PLATFORM=linux -j16 appimage'
+#                                                           build/linux/pokepinball-linux-x86_64-private.AppImage (linux.mk)
 #
 # PLATFORM=host also needs SDL2 development files on the host.
 #
@@ -46,6 +48,7 @@ SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
 SDL_LIBS := $(shell pkg-config --libs sdl2)
 LDFLAGS := -no-pie -g $(ASAN)
 LIBS := $(SDL_LIBS) -lz -lm
+CURL_LIBS = $(shell pkg-config --libs libcurl)
 TARGET := $(BUILD)/pinballnx
 # The renderer's backend (nx_gfx.h): OpenGL 4.3, shaders as GLSL text.
 GFX_BACKEND := gl
@@ -69,6 +72,7 @@ SDL_CFLAGS := $(shell $(PKGCONF) --cflags sdl2 2>/dev/null) -I$(LIBNX)/include
 SDL_LIBS := $(shell $(PKGCONF) --libs sdl2 2>/dev/null)
 LDFLAGS := -specs=$(LIBNX)/switch.specs $(ARCH) -g -L$(LIBNX)/lib -L$(PORTLIBS)/lib
 LIBS := $(SDL_LIBS) -ldeko3d -lnx -lz -lm
+CURL_LIBS := -lcurl -lz -lnx
 TARGET := $(BUILD)/pinballnx.elf
 # The renderer's backend (nx_gfx.h): deko3d, shaders precompiled by uam.
 GFX_BACKEND := dk
@@ -88,8 +92,10 @@ ANDROID_PORT := $(ROOT)/android_port
 include $(ANDROID_PORT)/android.mk
 else ifeq ($(PLATFORM),win)
 include windows.mk
+else ifeq ($(PLATFORM),linux)
+include linux.mk
 else
-$(error PLATFORM must be nx, host, android or win)
+$(error PLATFORM must be nx, host, android, win or linux)
 endif
 
 # The sandbox pass (bridge/nx_board_bridge.c) drops the sounds it would start.
@@ -106,9 +112,9 @@ LDFLAGS += -Wl,--wrap=UpdateRubyBoardAnimations -Wl,--wrap=UpdateSapphireBoardAn
 LDFLAGS += -Wl,--wrap=LoadSpriteSets
 
 PLATFORM_DEFS += $(if $(IMPORT),-DROM_IMPORT)
-# To download the models (nx_http.c; Android has its own).
+# To download the models (nx_http.c; Android and Windows have their own).
 ifneq ($(IMPORT),)
-LIBS += $(if $(filter host,$(PLATFORM)),$(shell pkg-config --libs libcurl),$(if $(filter nx,$(PLATFORM)),-lcurl -lz -lnx))
+LIBS += $(CURL_LIBS)
 endif
 
 CFLAGS := $(ARCH) $(PIC) -O2 -g -std=gnu11 -ffunction-sections -fdata-sections
@@ -304,12 +310,20 @@ $(MODELS_FILE): scripts/models_pack.py $(MODELS_DIR)/table/made $(CATCH_NAMES:%=
 		$$(python3 scripts/catch_models.py --ids $(CATCH_NAMES) | sed -E 's#([^ :]+):([0-9]+)#catch/\2=$(MODELS_DIR)/catch/\1.bin#g') \
 		$(foreach n,$(BOSS_NAMES) $(EGG_NAMES),boss/$(n)=$(MODELS_DIR)/boss/$(n).bin) dex=$(DEX_MODELS)
 
-# Which file the game downloads, for nx_models_get.c.
-$(BUILD)/models_lock.h: models.lock
+# Which file the game downloads, for nx_models_get.c. (MODELS_LOCK: another
+# lock, for a test with models not released yet: scripts/check_appimage.sh.)
+MODELS_LOCK ?= models.lock
+$(BUILD)/models_lock.h: $(MODELS_LOCK) $(BUILD)/models_lock_path
 	@mkdir -p $(dir $@)
 	sed -n -e 's/^url \(.*\)/#define MODELS_URL "\1"/p' -e 's/^size \(.*\)/#define MODELS_SIZE \1/p' \
 		-e 's/^sha256 \(.*\)/#define MODELS_SHA256 "\1"/p' $< > $@.tmp && mv $@.tmp $@
 $(BUILD)/platform/nx_models_get.o: $(BUILD)/models_lock.h
+# Made again when the lock is another file.
+$(BUILD)/models_lock_path: FORCE
+	@mkdir -p $(dir $@)
+	@echo $(MODELS_LOCK) | cmp -s - $@ || echo $(MODELS_LOCK) > $@
+.PHONY: FORCE
+FORCE:
 
 .PHONY: models
 models: $(MODELS_FILE)
@@ -361,6 +375,16 @@ zip: $(WIN_ZIP)
 $(WIN_ZIP): $(WIN_FILES) windows/README.txt scripts/win_zip.py
 	python3 scripts/win_zip.py $@ $(WIN_ZIP_NAME) $(WIN_FILES) windows/README.txt \
 		$(SDL2_MINGW)/LICENSE.txt=SDL2-LICENSE.txt
+	@echo "$@: $$(du -h $@ | cut -f1)"
+else ifeq ($(PLATFORM),linux)
+all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
+
+# The AppImage (linux.mk, scripts/appimage.sh): one file, to be run anywhere.
+APPIMAGE_FILES := $(LINUX_EXE) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK)
+.PHONY: appimage
+appimage: $(APPIMAGE)
+$(APPIMAGE): $(APPIMAGE_FILES) scripts/appimage.sh $(wildcard linux/*) $(APPIMAGE_RUNTIME) $(wildcard $(APPIMAGE_LICENSES)/*)
+	scripts/appimage.sh $@ $(APPIMAGE_RUNTIME) linux $(APPIMAGE_LICENSES) $(APPIMAGE_FILES)
 	@echo "$@: $$(du -h $@ | cut -f1)"
 else
 all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
@@ -602,8 +626,8 @@ $(patsubst src/%.c,$(BUILD)/platform/%.o,$(filter src/nx_rom%,$(PLATFORM_SRCS)))
 # What is made from the ROM and kept in game.pack is made again by a build with
 # other models, code or shaders than the one that made it.
 ROM_ART_SRCS := $(TABLE_MODELS) $(wildcard src/nx_rom_*.c bridge/nx_rom*.c tools/rom_assets/*.txt src/nx_classic*.c bridge/nx_classic_bridge.h) \
-	src/nx_table.c src/nx_settings.c src/fe_smooth.c tools/intro_pack/names.txt models.lock $(SHADER_SRCS)
-$(BUILD)/rom_art_version.h: $(ROM_ART_SRCS) Makefile
+	src/nx_table.c src/nx_settings.c src/fe_smooth.c tools/intro_pack/names.txt $(MODELS_LOCK) $(SHADER_SRCS)
+$(BUILD)/rom_art_version.h: $(ROM_ART_SRCS) Makefile $(BUILD)/models_lock_path
 	@mkdir -p $(dir $@)
 	echo "#define ROM_ART_VERSION 0x$$(cat $(ROM_ART_SRCS) | sha1sum | cut -c1-8)u" > $@
 

@@ -1,13 +1,17 @@
 /*
  * HTTPS by libcurl: the system's on Linux, with its certificates; devkitPro's
  * on the Switch, which uses the console's own TLS and certificates. Windows
- * has its own: nx_http_win.c.
+ * has its own: nx_http_win.c. The AppImage carries its own curl, which does
+ * not know where this system keeps its certificates (NX_FIND_CA, linux.mk).
  */
 #if !defined(__ANDROID__) && !defined(_WIN32)
 
 #include <stdlib.h>
 #include <string.h>
 #include <curl/curl.h>
+#ifdef NX_FIND_CA
+#include <unistd.h>
+#endif
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
@@ -78,6 +82,29 @@ static int OnProgress(void *context, curl_off_t a, curl_off_t b, curl_off_t c, c
     return r->stopped;
 }
 
+#ifdef NX_FIND_CA
+/* The system's certificates, where each family of distributions keeps them,
+ * unless SSL_CERT_FILE says (OpenSSL reads it then). NULL: OpenSSL's own. */
+static const char *SystemCertificates(void)
+{
+    static const char *const kFiles[] = {
+        "/etc/ssl/certs/ca-certificates.crt",                /* Debian, Ubuntu, Arch, Gentoo */
+        "/etc/pki/tls/certs/ca-bundle.crt",                  /* Fedora, RHEL */
+        "/etc/ssl/ca-bundle.pem",                            /* openSUSE */
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", /* RHEL, CentOS */
+        "/etc/ssl/cert.pem",                                 /* Alpine, Void */
+    };
+    size_t i;
+
+    if (getenv("SSL_CERT_FILE") != NULL)
+        return NULL;
+    for (i = 0; i < sizeof(kFiles) / sizeof(kFiles[0]); i++)
+        if (access(kFiles[i], R_OK) == 0)
+            return kFiles[i];
+    return NULL;
+}
+#endif
+
 static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *sink)
 {
     Request r = {.sink = sink, .size = -1};
@@ -88,6 +115,10 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
     if (r.curl == NULL)
         return NX_HTTP_CONNECTION;
     curl_easy_setopt(r.curl, CURLOPT_URL, url);
+#ifdef NX_FIND_CA
+    if (SystemCertificates() != NULL)
+        curl_easy_setopt(r.curl, CURLOPT_CAINFO, SystemCertificates());
+#endif
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(r.curl, CURLOPT_PROTOCOLS_STR, test ? "https,http" : "https");
     curl_easy_setopt(r.curl, CURLOPT_REDIR_PROTOCOLS_STR, test ? "https,http" : "https");

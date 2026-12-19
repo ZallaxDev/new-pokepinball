@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Looks for the game in what a ROM_DATA=import build gives: nothing of the ROM
 # may be in it.
-#   switch_port/scripts/audit_rom.sh FILE...    (executable, NRO, pack, APK)
-# without files: the Linux build's, and the NRO, the APK and the Windows ZIP's
-# program if they are there.
+#   switch_port/scripts/audit_rom.sh FILE...    (executable, NRO, pack, APK, AppImage)
+# without files: the Linux build's, and the NRO, the APK, the Windows ZIP's
+# program and the AppImage if they are there.
 # ROM: the ROM (default: the one the repository builds).
 #
 # It imports the ROM with the Linux build (build/host-import, which has to be
@@ -24,7 +24,8 @@ ${CC:-cc} -O2 -o "$WORK/audit" "$PORT/tools/rom_check/audit.c"
 if [ $# = 0 ]; then
     set -- "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack
     for f in "$PORT/pinballnx-import.nro" "$PORT"/../android_port/build/pokepinball-import-*.apk \
-        "$PORT/build/win-import/stripped/pinballnx.exe" "$PORT/build/win-import/SDL2.dll"; do
+        "$PORT/build/win-import/stripped/pinballnx.exe" "$PORT/build/win-import/SDL2.dll" \
+        "$PORT/build/linux-import/pokepinball-linux-x86_64.AppImage"; do
         [ ! -f "$f" ] || set -- "$@" "$f"
     done
     for f in "$PORT/build/host-import/intro.pack" "$PORT/build/host-import/boards.pack"; do
@@ -53,6 +54,14 @@ for f in "$@"; do
             mkdir "$dir" && unzip -q "$f" -d "$dir"
             for pack in intro.pack boards.pack dex.pack models.pack; do
                 [ ! -e "$dir/assets/$pack" ] || { echo "$f has $pack"; exit 1; }
+            done
+            while IFS= read -r inside; do files+=("$inside"); done < <(find "$dir" -type f -size +23c) ;;
+        *.AppImage)
+            # Its files are compressed: unpacked by its own runtime.
+            dir="$WORK/$(basename "$f")"
+            mkdir "$dir" && (path="$(realpath "$f")" && cd "$dir" && "$path" --appimage-extract >/dev/null)
+            for pack in intro.pack boards.pack dex.pack models.pack game.pack; do
+                [ ! -e "$dir/squashfs-root/usr/bin/$pack" ] || { echo "$f has $pack"; exit 1; }
             done
             while IFS= read -r inside; do files+=("$inside"); done < <(find "$dir" -type f -size +23c) ;;
         *) files+=("$f") ;;

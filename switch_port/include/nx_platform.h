@@ -46,7 +46,8 @@ void NxPlatform_SystemLanguage(char *out, size_t size);
 
 /* Folder for the save file, the log and the debug files (input_script.txt,
  * dump_frames.txt): sdmc:/switch/pokepinball on Switch, $PINBALL_DATA_DIR
- * (default switch_port/build/host_sd) on Linux. */
+ * (default switch_port/build/host_sd; the AppImage's, ~/.local/share/pokepinball)
+ * on Linux, %APPDATA%/pokepinball on Windows. */
 const char *NxPlatform_DataDir(void);
 
 /* A file the build carries (the intro's and menus' pictures), opened for

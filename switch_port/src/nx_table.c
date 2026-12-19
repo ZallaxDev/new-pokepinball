@@ -1,5 +1,5 @@
 /*
- * The board as a 3D table on one screen (PLAN_SWITCH.md, phase 3), drawn
+ * The board as a 3D table on one screen, drawn
  * through nx_gfx.h (deko3d on the Switch, OpenGL on Linux).
  *
  * A port of the 3DS port's table renderer (3ds_port/src/3ds_table.c): one
@@ -1793,7 +1793,7 @@ static NxGfxTexture *ArtOf(NxGfxTexture *base)
  * the Switch when done whole, at 4x, every frame. */
 /* Scenes taller than this get the frame art at 4x and a 2048 shadow map.
  * The Switch keeps 2x and 1024 up to its docked 1080p: about 2 ms a frame
- * there (PLAN_SWITCH.md), hardly seen from a TV's distance. */
+ * there, hardly seen from a TV's distance. */
 #ifndef DETAIL_LINES
 #ifdef __SWITCH__
 #define DETAIL_LINES 1080

@@ -1,5 +1,5 @@
 /*
- * The 3D table's view of the game (PLAN_SWITCH.md, phase 3): on a board, what
+ * The 3D table's view of the game: on a board, what
  * the table draws this frame (NxTableState) and the GBA memory its layers and
  * overlay come from (NxBoardFrame), read from the game's own state. Taken
  * from the 3DS port's bridge (3ds_port/bridge/3ds_game_bridge.c, its board

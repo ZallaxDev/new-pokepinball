@@ -36,6 +36,9 @@
 #include <switch.h>
 #include <arpa/inet.h>
 #endif
+#ifdef NX_XDG_DATA
+#include <pwd.h>
+#endif
 
 #include "fe_draw.h"
 #include "fe_first_run.h"
@@ -2702,6 +2705,20 @@ bool NxPlatform_Init(void)
             if (*c == '\\')
                 *c = '/';
     }
+    else
+#elif defined(NX_XDG_DATA)
+    /* The packaged game (the AppImage, linux.mk): the player's data folder,
+     * $XDG_DATA_HOME or ~/.local/share (H3 gives it its public name). The
+     * repository's own builds keep theirs, so as not to touch that one. */
+    const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+    const struct passwd *user = home != NULL && home[0] == '/' ? NULL : getpwuid(getuid());
+
+    if (user != NULL) /* no HOME: started with an empty environment */
+        home = user->pw_dir;
+    if (env == NULL && xdg != NULL && xdg[0] == '/')
+        snprintf(sDataDir, sizeof(sDataDir), "%s/pokepinball", xdg);
+    else if (env == NULL && home != NULL && home[0] == '/')
+        snprintf(sDataDir, sizeof(sDataDir), "%s/.local/share/pokepinball", home);
     else
 #endif
         snprintf(sDataDir, sizeof(sDataDir), "%s", env != NULL ? env : "switch_port/build/host_sd");
