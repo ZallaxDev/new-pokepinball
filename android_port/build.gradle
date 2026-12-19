@@ -1,0 +1,6 @@
+// The APK only: the native code (libmain.so, SDL2) and the assets are built
+// before Gradle runs, by scripts/build.sh (switch_port/Makefile with
+// PLATFORM=android, scripts/build_sdl.sh).
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}

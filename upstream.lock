@@ -1,0 +1,8 @@
+# The decompilation this port is built on. switch_port/scripts/upstream_bootstrap.py
+# fetches exactly this commit, makes the files listed in patches/pokepinballrs/crlf-to-lf.txt
+# end their lines in LF, and applies patches/pokepinballrs/*.patch in name order.
+# switch_port/scripts/upstream_patches.py writes that series from this repository and
+# checks it (`check`: a clean fetch plus the patches gives this repository's tree).
+[pokepinballrs]
+repository = "https://github.com/pret/pokepinballrs.git"
+commit = "33ad42e8f2afca891831f03179820b96a3fdef6a"

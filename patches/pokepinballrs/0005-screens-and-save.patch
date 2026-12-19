@@ -1,0 +1,454 @@
+Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, screens and save.
+Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
+
+diff --git a/src/field_select.c b/src/field_select.c
+index 10f4ad3ba1ee10da6434903629275b0eac50c635..fa54d4510ad489305a7d2d110dec6909b171a130 100644
+--- a/src/field_select.c
++++ b/src/field_select.c
+@@ -52,6 +52,23 @@ extern const struct SpriteSet *const gFieldSelectSpriteSets[];
+ extern const struct {u16 rubyTransitionFrames[5]; u16 sapphireTransitionFrames[5];} gFieldTransitionAnimData;
+ extern const struct VectorU16 gFieldSelectBallSpeedPositions[];
+ 
++#ifdef PLATFORM_SWITCH
++// switch_port/bridge/nx_frontend_bridge.c draws this screen anew from its
++// state: chosen field, state, ball speed, speed shown, next main state.
++void FieldSelect_PortState(s32 *out)
++{
++    out[0] = gFieldSelectData.selectedField;
++    out[1] = gFieldSelectData.state;
++    out[2] = gFieldSelectData.ballSpeed;
++    out[3] = gFieldSelectData.ballSpeedVisible;
++    out[4] = gFieldSelectData.nextMainState;
++}
++
++// Up or down: the next game new or classic, until the speed is confirmed
++// (FALSE: the screen is the original's, which has no such choice).
++extern bool8 FieldSelect_PortChangeMode(void);
++#endif
++
+ void FieldSelectMain(void)
+ {
+     gFieldSelectStateFuncs[gMain.subState]();
+@@ -121,6 +138,12 @@ void FieldSelect_State1_8C7C(void)
+ 
+     if (!gFieldSelectSoftReset)
+     {
++#ifdef PLATFORM_SWITCH
++        // (Not with a stick pushed askew to the other board.)
++        if (JOY_NEW(DPAD_UP | DPAD_DOWN) && !JOY_HELD(DPAD_LEFT | DPAD_RIGHT)
++            && gFieldSelectData.state != FIELD_SELECT_STATE_3 && FieldSelect_PortChangeMode())
++            m4aSongNumStart(SE_MENU_MOVE);
++#endif
+         switch (gFieldSelectData.state)
+         {
+         case FIELD_SELECT_STATE_CHOOSE_FIELD:
+diff --git a/src/gbplayer.c b/src/gbplayer.c
+index f837951992ff84ff847d38d45c4ce2c11bf9ce16..a65db4f8ffcc91ae69b9cf5f6c4e85b214bd46f4 100644
+--- a/src/gbplayer.c
++++ b/src/gbplayer.c
+@@ -1,6 +1,9 @@
+ #include "global.h"
+ #include "gbplayer.h"
+ #include "main.h"
++#ifdef PLATFORM_SWITCH
++#include "platform.h"
++#endif
+ 
+ //sym_ewram
+ EWRAM_DATA u16 sGbPlayerCurKeys;
+@@ -122,6 +125,10 @@ static u8 CheckGameBoyPlayer(void)
+         return 0;
+ }
+ 
++#ifdef PLATFORM_SWITCH
++extern bool8 NxFrontend_IntroRemastered(void);
++#endif
++
+ void InitGameBoyPlayer(void)
+ {
+     REG_IE |= INTR_FLAG_VBLANK;
+@@ -133,6 +140,13 @@ void InitGameBoyPlayer(void)
+     gRumbleMotorMode = 0;
+     gSio32SerialEnabled = FALSE;
+     gSio32ReconnectTimer = 0;
++#ifdef PLATFORM_SWITCH
++    // The remastered intro shows its own first screen instead
++    // (switch_port/bridge/nx_frontend_bridge.c).
++    if (NxFrontend_IntroRemastered())
++        gGameBoyPlayerEnabled = FALSE;
++    else
++#endif
+     gGameBoyPlayerEnabled = CheckGameBoyPlayer();
+     REG_IE &= ~INTR_FLAG_VBLANK;
+     REG_DISPSTAT &= ~DISPSTAT_VBLANK_INTR;
+@@ -175,6 +189,9 @@ void DisableGbPlayerRumble(void)
+     gRumbleFrameCounter = 0;
+     gRumblePatternIndex = 0;
+     gRumbleSpeedMode = 2;
++#ifdef PLATFORM_SWITCH
++    Platform_Rumble(FALSE);
++#endif
+ }
+ 
+ int IsGbPlayerReady(void)
+@@ -197,7 +214,15 @@ void RestoreDefaultInterrupts(void)
+ 
+ void PlayRumble(int arg0)
+ {
++#ifdef PLATFORM_SWITCH
++    // No Game Boy Player here, so the original's option (greyed out and kept
++    // off without one) does not decide: the port's own setting does, where
++    // the motor is driven (Platform_Rumble). The one other thing the option
++    // did, keeping the attract demo still (game_idle.c), stays.
++    if (gMain.mainState != STATE_GAME_IDLE)
++#else
+     if (gMain_saveData.rumbleEnabled)
++#endif
+     {
+         gRumblePatternIndex = arg0;
+         gRumblePatternPosition = 0;
+@@ -216,6 +241,73 @@ void SetRumblePaused(int arg0)
+     gRumblePaused = arg0;
+ }
+ 
++#ifdef PLATFORM_SWITCH
++// The pattern steps as it does with a Game Boy Player connected (the case 3
++// and 4 below, unchanged), whether or not one is, and the motor's state goes
++// to the controllers: on while the command is 2 (start; 1 is a hard stop and
++// 0 a stop, as mGBA reads them).
++void ProcessRumbleFrame(void)
++{
++    int var0;
++    int var1;
++
++    if (gRumblePatternPosition >= 0 && gRumbleSpeedMode && !gRumblePaused)
++    {
++        if (!(gRumbleFrameCounter & 1))
++        {
++            while (1)
++            {
++                var0 = gRumblePatterns[gRumblePatternIndex][gRumblePatternPosition++];
++                var1 = gRumblePatterns[gRumblePatternIndex][gRumblePatternPosition];
++                if (var0 == -1)
++                {
++                    gRumblePatternPosition = var0;
++                    gRumbleCommand = 0;
++                    break;
++                }
++
++                if (var0 < -1)
++                {
++                    if (gRumbleLoopCounter)
++                    {
++                        if (--gRumbleLoopCounter == 0)
++                        {
++                            gRumblePatternPosition++;
++                        }
++                        else
++                        {
++                            gRumblePatternPosition--;
++                            gRumblePatternPosition -= var1;
++                        }
++                    }
++                    else
++                    {
++                        gRumbleLoopCounter = ~var0;
++                        gRumblePatternPosition--;
++                        gRumblePatternPosition -= var1;
++                    }
++                }
++                else
++                {
++                    gRumbleCommand = var0;
++                    break;
++                }
++            }
++        }
++        else if (gRumbleFrameCounter % 2 == 1 && gRumbleSpeedMode == 1)
++        {
++            gRumbleCommand = 0;
++        }
++    }
++    else
++    {
++        gRumbleCommand = 0;
++    }
++
++    Platform_Rumble(gRumbleCommand == 2);
++    gRumbleFrameCounter++;
++}
++#else
+ void ProcessRumbleFrame(void)
+ {
+     int var0;
+@@ -298,6 +390,7 @@ void ProcessRumbleFrame(void)
+ 
+     gRumbleFrameCounter++;
+ }
++#endif
+ 
+ void InitSio32Hardware(void)
+ {
+diff --git a/src/high_scores.c b/src/high_scores.c
+index 3089773c76830482dd37ba118da4b03a6da9b05b..bcd2b4db7ed75077d2d5f0a0ae7eab30b21a3bc7 100644
+--- a/src/high_scores.c
++++ b/src/high_scores.c
+@@ -59,6 +59,36 @@ EWRAM_DATA s16 gScoreDigitBuffer[0x10];
+ EWRAM_DATA struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
+ 
+ 
++#ifdef PLATFORM_SWITCH
++// switch_port/bridge/nx_frontend_bridge.c draws this screen anew from its
++// state: field, new row, letter and its character, page scroll, where it
++// was reached from, popup shown and its type, completion banner.
++void HighScores_PortState(s32 *out)
++{
++    out[0] = gHighScoreScreenState.mainField;
++    out[1] = gHighScoreScreenState.highScoreIndex;
++    out[2] = gHighScoreScreenState.currentNameCharIndex;
++    out[3] = gHighScoreScreenState.currentNameChar;
++    out[4] = gScrollXOffset;
++    out[5] = gHighScoreEntrySource;
++    out[6] = gHighScoreShowPopupFlag;
++    out[7] = gHighScorePopupType;
++    out[8] = gCompletionBannerVisible;
++    out[9] = gHighScoreScreenState.nextSubState;
++}
++
++// The touch keyboard: the letter being entered set at once (as Up / Down
++// would set it after some presses).
++void HighScores_PortSetChar(s32 c)
++{
++    if (gMain.subState != 4 || c < 0 || c > 41 || c == gHighScoreScreenState.currentNameChar) // HIGH_SCORE_STATE_NAME_ENTRY
++        return;
++    m4aSongNumStart(SE_SCORE_ENTRY_LETTER_CHANGE);
++    gHighScoreScreenState.currentNameChar = c;
++    PrintHighScoreNameChar(gHighScoreScreenState.currentNameChar, gHighScoreScreenState.highScoreIndex, gHighScoreScreenState.currentNameCharIndex, gHighScoreScreenState.mainField);
++}
++#endif
++
+ struct HighScoreNamePosition
+ {
+     u32 yBaseOffset;
+diff --git a/src/intro.c b/src/intro.c
+index 534cc1a50d7800967f24617b1336cd712da611ee..4eb62aedc71a4c4ee35e52ac48695d99f90d94bd 100644
+--- a/src/intro.c
++++ b/src/intro.c
+@@ -42,7 +42,7 @@
+      s16 animFrame;
+      s16 frameTimer;
+      s8 visible;
+-}; // 0x10 size in memory
++} AGB_STRUCT; // 0x10 size in memory
+ 
+ struct UnkStruct_0202ADA0{
+     s16 posX;
+@@ -154,7 +154,7 @@ struct IntroDebrisMovement
+     u8 lateVelY;
+     u8 filler4;
+     u8 oamPriority;
+-}; // 0x8 size in memory
++} AGB_STRUCT; // 0x8 size in memory
+ 
+ // Rom_2 data
+ extern const struct SpriteSet *const gIntroScene1Torchic_SpriteSets[];
+@@ -181,8 +181,21 @@ extern s8 gIntroScene9BallFlight_BallXFrameAdjustTable[];
+ 
+ 
+ 
++#ifdef PLATFORM_SWITCH
++// switch_port/bridge/nx_frontend_bridge.c: the remastered intro.
++extern bool8 NxFrontend_IntroRemastered(void);
++extern void NxFrontend_RunIntro(void);
++#endif
++
+ void IntroMain(void)
+ {
++#ifdef PLATFORM_SWITCH
++    if (NxFrontend_IntroRemastered())
++    {
++        NxFrontend_RunIntro();
++        return;
++    }
++#endif
+      gIntroStateFuncs[gMain.subState]();
+ }
+ 
+diff --git a/src/link.c b/src/link.c
+index 7a930db0c2e64368da7a4e01020ef762f927602e..e2d4113a5ec440a5932777140bd1c5d97b0daa20 100644
+--- a/src/link.c
++++ b/src/link.c
+@@ -173,7 +173,7 @@ static void LinkMainCallback(void) // TODO
+ {
+     if ((REG_DISPSTAT & 0x8) != 0)
+     {
+-        CpuSet(gOamBuffer, (void *) 0x7000000, 0x200);
++        CpuSet(gOamBuffer, (void *) OAM, 0x200);
+         REG_DISPCNT = gMain.dispcntBackup;
+ 
+         REG_BG0HOFS = gMain.bgOffsets[0].xOffset;
+diff --git a/src/main.c b/src/main.c
+index f90352a49099f62c32a7d7d7e0f2bbf355cd7691..804869590b34a90dff7941944d8b2b2962bbaba2 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -29,8 +29,11 @@ void AgbMain(void)
+ {
+     RegisterRamReset(0xFF);
+     InitIntrHandlers();
++#ifndef PORTABLE
++    // The platform raises interrupts itself (3ds_port/bridge).
+     DmaCopy32(3, IntrMain, IntrMain_Buffer, sizeof(IntrMain_Buffer));
+     INTR_VECTOR = IntrMain_Buffer;
++#endif
+     InitGame();
+     InitGameBoyPlayer();
+     while (1)
+diff --git a/src/options.c b/src/options.c
+index 0f0441c708027ffd87ce451d530d12b8d02d329a..24348ee7cbedaf781e12aed8b38effa56a135fca 100644
+--- a/src/options.c
++++ b/src/options.c
+@@ -61,7 +61,7 @@ struct OptionsData
+     s8 torchicHeadShakeAnimActive;
+     s8 noteSizeBlinkState;
+     s8 soundTestActive;
+-};
++} AGB_STRUCT;
+ 
+ EWRAM_DATA struct OptionsData gOptionsData;
+ extern EWRAM_DATA int gGameBoyPlayerEnabled;
+diff --git a/src/pokedex.c b/src/pokedex.c
+index be7dda14e17911ffcbf573f2ad45bc3294fd2203..58ac979b332d8b30a7bfa437ac5c2cdcf9a505ee 100644
+--- a/src/pokedex.c
++++ b/src/pokedex.c
+@@ -138,7 +138,7 @@ struct PokedexEntry
+     // The dex description has 2 pages with 3 lines each. Each line
+     // is 42 characters long.
+     /*0x42*/ s16 description[2 * 3 * POKEMON_DEX_LINE_LENGTH];
+-}; /* size=0x23C */
++} AGB_STRUCT; /* size=0x23C */
+ 
+ // Rom_1 data
+ extern const u16 gDexInfoWindowMiddleRowTiles[];
+@@ -441,6 +441,30 @@ void Pokedex_HandleListInput(void)
+     DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP, MEM_SIZE_OF_TILEMAP_256_BY_256);
+ }
+ 
++#ifdef PLATFORM_SWITCH
++// The touch list (switch_port/src/fe_dex.c): an entry chosen at once, the
++// list placed around it as the cursor keys would have left it.
++void Pokedex_PortSelect(s16 mon)
++{
++    s16 last = gPokedexListEntryCount - NUM_BONUS_SPECIES - 1;
++
++    if (gMain.subState != POKEDEX_STATE_HANDLE_LIST_INPUT || mon < 0 || mon >= gPokedexListEntryCount
++        || mon == gPokedexSelectedMon)
++        return;
++    m4aSongNumStart(SE_MENU_MOVE);
++    gPokedexSpriteAnimTimer = 0;
++    gPokedexSpriteAnimFrame = 0;
++    gPokedexListPosition = mon - gPokedexCursorOffset;
++    if (gPokedexListPosition < 0)
++        gPokedexListPosition = 0;
++    if (gPokedexListPosition > last)
++        gPokedexListPosition = last;
++    gPokedexCursorOffset = mon - gPokedexListPosition;
++    gPokedexSelectedMon = mon;
++    RefreshPokedexListDisplay();
++}
++#endif
++
+ void Pokedex_PostScrollRefresh(void)
+ {
+     RefreshPokedexListDisplay();
+diff --git a/src/save_and_restore_game.c b/src/save_and_restore_game.c
+index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..e73883858cfbd3794c1dc8276c52caf9898a19ae 100644
+--- a/src/save_and_restore_game.c
++++ b/src/save_and_restore_game.c
+@@ -15,6 +15,9 @@
+ #include "constants/mem_layout/spheal.h"
+ #include "constants/mem_layout/ruby.h"
+ #include "constants/mem_layout/sapphire.h"
++#ifdef PORTABLE
++#include "platform/gba_layout.h"
++#endif
+ 
+ extern EWRAM_DATA u8 gBoardBGTileBufferAlt[32 * 0x400];
+ extern EWRAM_DATA u8 gBoardBGTileBuffer[];
+@@ -150,7 +153,20 @@ void SaveGameStateSnapshot(s16 arg0)
+ void SaveGameToSram(void)
+ {
+     gCurrentPinballGame->saveDataValid = TRUE;
++#ifdef PLATFORM_SWITCH
++    Platform_GameSaved();
++#endif
++#ifdef PORT_GBA_LAYOUT_DIFFERS
++    {
++        // SRAM keeps the GBA layout.
++        static u8 gba[GBA_PINBALL_GAME_SIZE];
++
++        PortPinballGameToGba(gba, gCurrentPinballGame);
++        WriteAndVerifySramFast(gba, (void *)SRAM + 0x544, sizeof(gba));
++    }
++#else
+     WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, (void *)SRAM + 0x544, sizeof(*gCurrentPinballGame));
++#endif
+ }
+ 
+ /// @brief
+@@ -162,11 +178,22 @@ void RestoreGameState(u16 arg0)
+ 
+     if (arg0 == 1)
+     {
++#ifdef PORT_GBA_LAYOUT_DIFFERS
++        static u8 gba[GBA_PINBALL_GAME_SIZE];
++
++        ReadSramFast((void *)SRAM + 0x544, gba, sizeof(gba));
++        PortPinballGameFromGba(gCurrentPinballGame, gba);
++#else
+         ReadSramFast((void *)SRAM + 0x544, (u8 *)gCurrentPinballGame, sizeof(*gCurrentPinballGame));
++#endif
+     }
+     else if (arg0 == 2)
+     {
++#ifdef PORT_GBA_LAYOUT_DIFFERS
++        PortPinballGameFromGba(gCurrentPinballGame, gBoardConfig.pinballGame);
++#else
+         DmaCopy16(3, gBoardConfig.pinballGame, gCurrentPinballGame, sizeof(*gCurrentPinballGame));
++#endif
+         gCurrentPinballGame->ball = &gCurrentPinballGame->ballStates[0];
+         gCurrentPinballGame->cameraBall = &gCurrentPinballGame->ballStates[0];
+ 
+diff --git a/src/titlescreen.c b/src/titlescreen.c
+index 2545cfd4075292b594d08746c2c968ff075b263f..70f035ed6f3e2d77431c0d9b7d432ecb20d18e01 100644
+--- a/src/titlescreen.c
++++ b/src/titlescreen.c
+@@ -914,5 +914,9 @@ void DeleteSaveFile(void)
+     ResetSaveFile();
+     SaveFile_WriteToSram();
+     gMain.hasSavedGame = FALSE;
++#ifdef PORTABLE
++    WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)(SRAM + 0x544), sizeof(gMain.hasSavedGame));
++#else
+     WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)0x0E000544, sizeof(gMain.hasSavedGame));
++#endif
+ }
+diff --git a/src/util.c b/src/util.c
+index 8e4f083a91e3c0f9f8e3de1eefbe63c4cd22b533..8c859a5a81f9ad6f08637f4348f12f1a5c5e88c8 100644
+--- a/src/util.c
++++ b/src/util.c
+@@ -280,8 +280,15 @@ static int IntPow(int arg0, int arg1)
+ void SetMatrixScale(s16 xScale, s16 yScale, s16 matrixNum)
+ {
+     vu16 pa, pb, pc, pd;
++#ifdef PORTABLE
++    // Boards set up with a zero scale (the charge indicator before its first
++    // update). ARM's division by zero gives 0; x86's traps.
++    u16 xScaleInv = xScale != 0 ? 0x10000 / xScale : 0;
++    u32 yScaleInv = yScale != 0 ? 0x10000 / yScale : 0;
++#else
+     u16 xScaleInv = 0x10000 / xScale;
+     u32 yScaleInv = 0x10000 / yScale;
++#endif
+ 
+     pa = xScaleInv;
+     pb = 0;

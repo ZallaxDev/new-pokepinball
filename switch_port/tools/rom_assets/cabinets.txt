@@ -1,0 +1,104 @@
+# The art of the cabinets and their backglasses (src/nx_rom_cabinets.c), the
+# four pieces of sprites on the models' sheets and the Pokédex's entries
+# (src/nx_rom_texts.c): one file per line, for scripts/rom_assets.py.
+
+# The logo, on every backglass.
+graphics/titlescreen/titlescreen_bg.8bpp
+graphics/titlescreen/titlescreen_bg_tilemap.bin
+graphics/titlescreen/titlescreen_bg.gbapal
+
+# The two main boards.
+graphics/stage/main/default_timer.gbapal
+graphics/stage/ruby/ruby_board.gbapal
+graphics/stage/ruby/ruby_board_bgtop_tiles.4bpp.lz
+graphics/stage/ruby/ruby_board_bgbottom_tiles.4bpp.lz
+graphics/stage/ruby/ruby_board_bg1_tiles.4bpp
+graphics/stage/ruby/ruby_board_bgramp_tiles.4bpp.lz
+graphics/stage/ruby/ruby_board_bg1_tilemap.bin
+graphics/stage/ruby/ruby_board_bg3_tilemap.bin
+graphics/stage/ruby/ruby_board_ramp_tilemap.bin
+graphics/stage/sapphire/sapphire_board.gbapal
+graphics/stage/sapphire/sapphire_board_bgtop_tiles.4bpp.lz
+graphics/stage/sapphire/sapphire_board_bgbottom_tiles.4bpp.lz
+graphics/stage/sapphire/sapphire_board_bg1_tiles.4bpp
+graphics/stage/sapphire/sapphire_board_bgramp_tiles.4bpp.lz
+graphics/stage/sapphire/sapphire_board_bg1_tilemap.bin
+graphics/stage/sapphire/sapphire_board_bg3_tilemap.bin
+graphics/stage/sapphire/sapphire_board_bgramp_tilemap.bin
+
+# Ruby's shop plaque and the multiplier's digits.
+graphics/stage/ruby/shopsign.gbapal
+graphics/stage/ruby/intro_sprite_intro_sprite_shop_roof.4bpp
+graphics/stage/ruby/progress_digits/digit0_tens.4bpp
+graphics/stage/ruby/progress_digits/digit1_tens.4bpp
+graphics/stage/ruby/progress_digits/digit2_tens.4bpp
+graphics/stage/ruby/progress_digits/digit3_tens.4bpp
+graphics/stage/ruby/progress_digits/digit4_tens.4bpp
+graphics/stage/ruby/progress_digits/digit5_tens.4bpp
+graphics/stage/ruby/progress_digits/digit6_tens.4bpp
+graphics/stage/ruby/progress_digits/digit7_tens.4bpp
+graphics/stage/ruby/progress_digits/digit8_tens.4bpp
+graphics/stage/ruby/progress_digits/digit9_tens.4bpp
+graphics/stage/ruby/progress_digits/digit0_ones.4bpp
+graphics/stage/ruby/progress_digits/digit1_ones.4bpp
+graphics/stage/ruby/progress_digits/digit2_ones.4bpp
+graphics/stage/ruby/progress_digits/digit3_ones.4bpp
+graphics/stage/ruby/progress_digits/digit4_ones.4bpp
+graphics/stage/ruby/progress_digits/digit5_ones.4bpp
+graphics/stage/ruby/progress_digits/digit6_ones.4bpp
+graphics/stage/ruby/progress_digits/digit7_ones.4bpp
+graphics/stage/ruby/progress_digits/digit8_ones.4bpp
+graphics/stage/ruby/progress_digits/digit9_ones.4bpp
+
+# The bonus boards.
+graphics/stage/dusclops/dusclops_board_bg_tiles.4bpp.lz
+graphics/stage/dusclops/dusclops_board_bg3_tilemap.bin
+graphics/stage/dusclops/anim_frame_20.gbapal
+graphics/stage/dusclops/anim_frame_21.gbapal
+graphics/stage/dusclops/anim_frame_22.gbapal
+graphics/stage/dusclops/anim_frame_23.gbapal
+graphics/stage/dusclops/anim_frame_24.gbapal
+graphics/stage/kecleon/kecleon_board_bg_tiles.4bpp.lz
+graphics/stage/kecleon/kecleon_board_bg2_tilemap.bin
+graphics/stage/kecleon/kecleon_board_bg3_tilemap.bin
+graphics/stage/kecleon/kecleon_board.gbapal
+graphics/stage/kyogre/kyogre_board_bg_tiles.4bpp.lz
+graphics/stage/kyogre/kyogre_board_bg2_tilemap.bin
+graphics/stage/kyogre/kyogre_board_bg3_tilemap.bin
+graphics/stage/kyogre/kyogre_board.gbapal
+graphics/stage/groudon/groudon_board_bg_tiles.4bpp.lz
+graphics/stage/groudon/groudon_board_bg2_tilemap.bin
+graphics/stage/groudon/groudon_board_bg3_tilemap.bin
+graphics/stage/groudon/groudon_lava.gbapal
+graphics/stage/rayquaza/rayquaza_board_bg_tiles.4bpp.lz
+graphics/stage/rayquaza/rayquaza_board_bg2_tilemap.bin
+graphics/stage/rayquaza/rayquaza_board_bg3_tilemap.bin
+graphics/stage/rayquaza/rayquaza_board.gbapal
+graphics/stage/spheal/spheal_board_bg_tiles.4bpp.lz
+graphics/stage/spheal/spheal_board_bg_tilemap.bin
+graphics/stage/spheal/spheal_board_bgwater_tilemap.bin
+graphics/stage/spheal/spheal_board.gbapal
+
+# Who waits there, on the backglass.
+graphics/mon_portraits/dusclops_portrait.4bpp
+graphics/mon_portraits/dusclops_portrait.gbapal
+graphics/mon_portraits/kyogre_portrait.4bpp
+graphics/mon_portraits/kyogre_portrait.gbapal
+graphics/mon_portraits/groudon_portrait.4bpp
+graphics/mon_portraits/groudon_portrait.gbapal
+graphics/mon_portraits/rayquaza_portrait.4bpp
+graphics/mon_portraits/rayquaza_portrait.gbapal
+graphics/mon_portraits/spheal_portrait.4bpp
+graphics/mon_portraits/spheal_portrait.gbapal
+graphics/mon_catch_sprites/catch_mon_58_kecleon_0.4bpp
+graphics/mon_catch_sprites/catch_mon_58_kecleon_0.gbapal
+
+# The pieces of sprites (scripts/ruby_models.py).
+graphics/stage/main/pika_spinner.4bpp
+graphics/stage/ruby/ruby_board_palset_0.gbapal
+graphics/stage/main/lotad_bumper.4bpp
+graphics/stage/ruby/gulpin.4bpp
+graphics/stage/ruby/nuzleaf.4bpp
+
+# The Pokédex's entries (data/pokedex_entries/dex.inc).
+symbol gPokedexEntries

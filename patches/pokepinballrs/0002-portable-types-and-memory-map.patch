@@ -1,0 +1,405 @@
+Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, portable types and memory map.
+Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
+
+diff --git a/include/agb_sram.h b/include/agb_sram.h
+index fe1ea8534044417c9f70782755ec021e9b168218..c2de9979e0557b9c5b9c333850bdf43422cf7d51 100644
+--- a/include/agb_sram.h
++++ b/include/agb_sram.h
+@@ -1,7 +1,14 @@
+ #ifndef GUARD_AGB_SRAM_H
+ #define GUARD_AGB_SRAM_H
+ 
++#ifdef PORTABLE
++extern unsigned char SRAM_[0x8000]; // 3ds_port/bridge/3ds_game_bridge.c
++#define SRAM ((uintptr_t)SRAM_)
++void Platform_SramWritten(void);
++void Platform_GameSaved(void); // switch_port: what it keeps beside the saved game
++#else
+ #define SRAM 0x0E000000
++#endif
+ 
+ void SetSramFastFunc(void);
+ void WriteSramFast(const u8 *src, u8 *dest, u32 size);
+diff --git a/include/gba/defines.h b/include/gba/defines.h
+index 8c746e647b08f76ea32ba84192970a1d71250ac0..24364ab2531f1ca6cbc8530d62fd53ad3b9445de 100644
+--- a/include/gba/defines.h
++++ b/include/gba/defines.h
+@@ -12,8 +12,26 @@
+ #define IWRAM_START 0x03000000
+ #define IWRAM_END   (IWRAM_START + 0x8000)
+ 
+-#define PLTT      0x5000000
+ #define PLTT_SIZE 0x400
++#define VRAM_SIZE 0x18000
++#define OAM_SIZE 0x400
++
++// PORTABLE builds replace the GBA memory map with arrays defined in
++// src/platform/bios.c. Data files (.s) see them as plain symbols.
++#if !defined(PORTABLE)
++#define PLTT      0x5000000
++#define VRAM      0x6000000
++#define OAM       0x7000000
++#elif defined(__ASSEMBLER__)
++#define VRAM      VRAM_
++#else
++extern unsigned char PLTT[PLTT_SIZE] __attribute__((aligned(4)));
++extern unsigned char VRAM_[VRAM_SIZE] __attribute__((aligned(4)));
++extern unsigned char OAM[OAM_SIZE] __attribute__((aligned(4)));
++// An address as an integer, as the GBA code uses VRAM: pointer-sized, so it
++// survives 64-bit builds (u32 truncated it wherever VRAM_ lay above 4 GiB).
++#define VRAM      ((uintptr_t)VRAM_)
++#endif
+ 
+ #define BG_PLTT      PLTT
+ #define BG_PLTT_SIZE 0x200
+@@ -21,8 +39,6 @@
+ #define OBJ_PLTT      (PLTT + 0x200)
+ #define OBJ_PLTT_SIZE 0x200
+ 
+-#define VRAM      0x6000000
+-#define VRAM_SIZE 0x18000
+ 
+ #define BG_VRAM           VRAM
+ #define BG_VRAM_SIZE      0x10000
+@@ -33,6 +49,9 @@
+ #define BG_CHAR_SIZE      0x4000
+ #define BG_SCREEN_SIZE    0x800  // Char block is 8 screens
+ 
++#define BG_CHAR_ADDR(n)   (BG_VRAM + (BG_CHAR_SIZE * (n)))
++#define BG_SCREEN_ADDR(n) (BG_VRAM + (BG_SCREEN_SIZE * (n)))
++
+ #define BG_TILE_H_FLIP(n) (0x400 + (n))
+ #define BG_TILE_V_FLIP(n) (0x800 + (n))
+ 
+@@ -44,8 +63,6 @@
+ #define OBJ_VRAM1      (VRAM + 0x14000)
+ #define OBJ_VRAM1_SIZE 0x4000
+ 
+-#define OAM      0x7000000
+-#define OAM_SIZE 0x400
+ 
+ #define ROM_HEADER_SIZE   0xC0
+ 
+diff --git a/include/gba/gba_c_defines.h b/include/gba/gba_c_defines.h
+index 2096d07de51b9d31f9c7810afd46395cd5a219b1..341c78f500dd1646395ded98d9e7d1d1bccabaf6 100644
+--- a/include/gba/gba_c_defines.h
++++ b/include/gba/gba_c_defines.h
+@@ -3,13 +3,25 @@
+ 
+ #include <stddef.h>
+ 
++#ifdef PORTABLE
++#define IWRAM_DATA
++#define EWRAM_DATA
++#else
+ #define IWRAM_DATA __attribute__((section("iwram_data")))
+ #define EWRAM_DATA __attribute__((section("ewram_data")))
++#endif
+ 
+ #define ALIGNED(n) __attribute__((aligned(n)))
+ 
++#ifdef PORTABLE
++// Defined in src/platform/bios.c.
++extern struct SoundInfo *SOUND_INFO_PTR;
++extern unsigned short INTR_CHECK;
++extern void *INTR_VECTOR;
++#else
+ #define SOUND_INFO_PTR (*(struct SoundInfo **)0x3007FF0)
+ #define INTR_CHECK     (*(u16 *)0x3007FF8)
+ #define INTR_VECTOR    (*(void **)0x3007FFC)
++#endif
+ 
+ #endif
+\ No newline at end of file
+diff --git a/include/gba/io_reg.h b/include/gba/io_reg.h
+index 2eb9a9dfc3be5033893c43c7d16e48bb8f49973a..9770fc3dd010fdf92d14ce82844de39b1d015f49 100644
+--- a/include/gba/io_reg.h
++++ b/include/gba/io_reg.h
+@@ -1,7 +1,13 @@
+ #ifndef GUARD_GBA_IO_REG_H
+ #define GUARD_GBA_IO_REG_H
+ 
++#if defined(PORTABLE) && !defined(__ASSEMBLER__)
++extern unsigned char REG_BASE[]; // src/platform/bios.c
++#elif defined(PORTABLE)
++// Data files see the register block as a symbol.
++#else
+ #define REG_BASE 0x4000000 // I/O register base address
++#endif
+ 
+ // I/O register offsets
+ 
+@@ -633,9 +639,11 @@
+ #define DMA_DEST_DEC      0x0020
+ #define DMA_DEST_FIXED    0x0040
+ #define DMA_DEST_RELOAD   0x0060
++#define DMA_DEST_MASK     0x0060
+ #define DMA_SRC_INC       0x0000
+ #define DMA_SRC_DEC       0x0080
+ #define DMA_SRC_FIXED     0x0100
++#define DMA_SRC_MASK      0x0180
+ #define DMA_REPEAT        0x0200
+ #define DMA_16BIT         0x0000
+ #define DMA_32BIT         0x0400
+diff --git a/include/gba/m4a_internal.h b/include/gba/m4a_internal.h
+index 7fc0738750c3203315d26d719fa757c168ae90a4..9aef0e20ee93ccc941609c2fdee006c6b1285175 100644
+--- a/include/gba/m4a_internal.h
++++ b/include/gba/m4a_internal.h
+@@ -1,6 +1,11 @@
+ #ifndef GUARD_GBA_M4A_INTERNAL_H
+ #define GUARD_GBA_M4A_INTERNAL_H
+ 
++#ifdef PORTABLE
++// The C sound engine (src/platform/) uses its own MP2K definitions.
++#include "platform/m4a_internal.h"
++#else
++
+ #include "gba/gba.h"
+ 
+ // ASCII encoding of 'Smsh' in reverse
+@@ -465,4 +470,6 @@ void ply_xswee(struct MusicPlayerInfo *, struct MusicPlayerTrack *);
+ void ply_xwait(struct MusicPlayerInfo *, struct MusicPlayerTrack *);
+ void ply_xcmd_0D(struct MusicPlayerInfo *, struct MusicPlayerTrack *);
+ 
++#endif // PORTABLE
++
+ #endif // GUARD_GBA_M4A_INTERNAL_H
+diff --git a/include/gba/macro.h b/include/gba/macro.h
+index 3b35a1946466363be6c1bc936929f0e929e80769..f67d78892ea27cb22446e80b69bc61e61f723ff7 100644
+--- a/include/gba/macro.h
++++ b/include/gba/macro.h
+@@ -31,6 +31,9 @@
+ 
+ #define CpuFastCopy(src, dest, size) CpuFastSet(src, dest, ((size)/(32/8) & 0x1FFFFF))
+ 
++#ifdef PORTABLE
++extern void DmaSet(int dmaNum, const void *src, void *dest, u32 control); // src/platform/dma.c
++#else
+ #define DmaSet(dmaNum, src, dest, control)        \
+ {                                                 \
+     vu32 *dmaRegs = (vu32 *)REG_ADDR_DMA##dmaNum; \
+@@ -39,6 +42,7 @@
+     dmaRegs[2] = (vu32)(control);                 \
+     dmaRegs[2];                                   \
+ }
++#endif
+ 
+ #define DMA_FILL(dmaNum, value, dest, size, bit)                                              \
+ {                                                                                             \
+@@ -50,8 +54,13 @@
+          | ((size)/(bit/8)));                                                                 \
+ }
+ 
++#ifdef PORTABLE
++#define DmaFill16(dmaNum, value, dest, size) CpuFill16(value, dest, size)
++#define DmaFill32(dmaNum, value, dest, size) CpuFill32(value, dest, size)
++#else
+ #define DmaFill16(dmaNum, value, dest, size) DMA_FILL(dmaNum, value, dest, size, 16)
+ #define DmaFill32(dmaNum, value, dest, size) DMA_FILL(dmaNum, value, dest, size, 32)
++#endif
+ 
+ // Note that the DMA clear macros cause the DMA control value to be calculated
+ // at runtime rather than compile time. The size is divided by the DMA transfer
+diff --git a/include/gba/types.h b/include/gba/types.h
+index 2436cb327e4346e292959ed4e22a79e2c59ff743..b4bdc252739b1877fa9203547616df22cfa71d4f 100644
+--- a/include/gba/types.h
++++ b/include/gba/types.h
+@@ -6,11 +6,21 @@
+ 
+ typedef uint8_t   u8;
+ typedef uint16_t u16;
++#ifdef PORTABLE
++// newlib's int32_t is long; agbcc's was int, and the decomp mixes s32 and int
++// freely in declarations of the same function.
++typedef unsigned int u32;
++#else
+ typedef uint32_t u32;
++#endif
+ typedef uint64_t u64;
+ typedef int8_t    s8;
+ typedef int16_t  s16;
++#ifdef PORTABLE
++typedef int      s32;
++#else
+ typedef int32_t  s32;
++#endif
+ typedef int64_t  s64;
+ 
+ typedef volatile u8   vu8;
+@@ -25,10 +35,29 @@ typedef volatile s64 vs64;
+ typedef float  f32;
+ typedef double f64;
+ 
++// agbcc pads every struct to a multiple of 4 bytes, and the game's data
++// tables and memory layout (struct strides, the sprite group pointers in ROM)
++// rely on it. Structs modern compilers would make smaller say AGB_STRUCT.
++#ifdef PORTABLE
++#define AGB_STRUCT __attribute__((aligned(4)))
++#else
++#define AGB_STRUCT
++#endif
++
+ typedef u8  bool8;
+ typedef u16 bool16;
+ typedef u32 bool32;
+ 
++#ifdef PORTABLE
++// Used by the C sound engine (src/platform).
++typedef int_fast8_t sf8;
++typedef uint_fast8_t uf8;
++typedef int_fast16_t sf16;
++typedef uint_fast16_t uf16;
++typedef int_fast32_t sf32;
++typedef uint_fast32_t uf32;
++#endif
++
+ typedef u16 Palette[16];
+ 
+ struct BgCnt
+diff --git a/include/global.h b/include/global.h
+index 95f4a8cc4d6272885fc677ec93138af42f1adb2f..f9452d1a0e8a6f865d34f4726ddfaf456e766bae 100644
+--- a/include/global.h
++++ b/include/global.h
+@@ -14,6 +14,27 @@
+ #include "constants/palette_mappings.h"
+ #include "constants/mem_layout/shared.h"
+ 
++#if defined(PLATFORM_3DS) || defined(PLATFORM_SWITCH)
++// The 3D table (3DS, Switch) shows the whole board at once: entities the game only runs
++// near its camera (camera bands) run everywhere while it is set.
++extern bool8 gPortWholeBoard;
++// Set while the bridge runs the entities' drawing a second time on a copy of
++// the game state (3ds_game_bridge.c, nx_board_bridge.c): sound and save writes are dropped.
++extern bool8 gPortSandbox;
++#define CAMERA_BAND(cond) (gPortWholeBoard || (cond))
++// Entities clamp their position into the GBA camera's view when far from
++// it: not while the whole board is drawn.
++#define CAMERA_CLAMP(cond) (!gPortWholeBoard && (cond))
++#else
++#define CAMERA_BAND(cond) (cond)
++#define CAMERA_CLAMP(cond) (cond)
++#endif
++
++#ifdef PORTABLE
++// Diagnostics of the portable layer (src/platform), compiled out.
++#define DBGPRINTF(...) ((void)0)
++#endif
++
+ // Prevent cross-jump optimization.
+ #define BLOCK_CROSS_JUMP asm("");
+ 
+@@ -925,7 +946,7 @@ struct ReplayInputFrame
+     /*0x0*/ u8 newButtonBits;
+     /*0x1*/ u8 releasedButtonBits;
+     /*0x2*/ u8 heldButtonBits;
+-};
++} AGB_STRUCT;
+ 
+ struct BoardCollisionDataSet
+ {
+diff --git a/include/link.h b/include/link.h
+index a2c6b4ac24e6531da0be4d2ccf711b135b2d79ba..37448b074cfa696135b941061a74ba80a8099e0d 100644
+--- a/include/link.h
++++ b/include/link.h
+@@ -17,14 +17,14 @@ struct SendQueue
+     u16 data[CMD_LENGTH][QUEUE_CAPACITY];
+     u8 pos;
+     u8 count;
+-};
++} AGB_STRUCT;
+ 
+ struct RecvQueue
+ {
+     u16 data[MAX_LINK_PLAYERS][CMD_LENGTH][QUEUE_CAPACITY];
+     u8 pos;
+     u8 count; // 0x621
+-};
++} AGB_STRUCT;
+ 
+ struct Link
+ {
+diff --git a/include/titlescreen.h b/include/titlescreen.h
+index b25e5e8c38552974d94bb5672dac0b46af6574bb..db538cdd5467c206c8568aa19afe42d7bc15d24e 100644
+--- a/include/titlescreen.h
++++ b/include/titlescreen.h
+@@ -20,6 +20,6 @@ struct TitlescreenStruct
+     /*0x11*/ s8 deleteSaveWindowVisible;
+     /*0x12*/ s16 idleFadeoutCounter;
+     /*0x14*/ s16 idleFramesCounter;
+-};
++} AGB_STRUCT;
+ 
+ #endif // GUARD_TITLESCREEN_H
+diff --git a/include/types.h b/include/types.h
+index e4517a90ae17f00cbd2735a43e2f87b5bc9e0e8a..a4d2d59c021258f3d12f3165466e4a77eacb5e49 100644
+--- a/include/types.h
++++ b/include/types.h
+@@ -14,14 +14,14 @@ struct SpriteSet
+ {
+     u16 count;
+     u8 oamData[0];
+-};
++} AGB_STRUCT;
+ 
+ struct OamDataSimple
+ {
+     /*0x00*/ u16 oamId;
+     /*0x02*/ s16 xOffset;
+     /*0x04*/ s16 yOffset;
+-};
++} AGB_STRUCT;
+ // size: 0x8
+ 
+ struct SpriteGroup
+@@ -81,7 +81,7 @@ struct PokemonSpecies {
+     // specialEggFlag list: Azurill, Skitty, Zubat, Plusle, Minun, Igglybuff, Shuppet, Chimecho, Pichu, Natu
+     /*0x14*/ s8 evolutionMethod; // Exp, Stone, etc.
+     /*0x15*/ u8 evolutionTarget; // Uses the standard index numbers; e.g. Treecko is 0x00 (SPECIES_TREECKO)
+-};
++} AGB_STRUCT;
+ 
+ 
+ #define RGB5_GET_R(color) ((color) & 0x1F)
+diff --git a/src/agb_sram.c b/src/agb_sram.c
+index 9c9ca31c2218427784d909c5b326f9d5ee5732e8..f44ad9f636e3f261bca165d49eb357a927ad6b1d 100644
+--- a/src/agb_sram.c
++++ b/src/agb_sram.c
+@@ -19,9 +19,16 @@ void ReadSramFast_Core(const u8 *src, u8 *dest, u32 size)
+ 
+ void WriteSramFast(const u8 *src, u8 *dest, u32 size)
+ {
++#if defined(PLATFORM_3DS) || defined(PLATFORM_SWITCH)
++    if (gPortSandbox)
++        return;
++#endif
+     REG_WAITCNT = (REG_WAITCNT & ~3) | 3;
+     while (--size != -1)
+         *dest++ = *src++;
++#ifdef PORTABLE
++    Platform_SramWritten();
++#endif
+ }
+ 
+ u32 VerifySramFast_Core(const u8 *src, u8 *dest, u32 size)
+@@ -36,6 +43,13 @@ u32 VerifySramFast_Core(const u8 *src, u8 *dest, u32 size)
+ }
+ 
+ void SetSramFastFunc(void)
++#ifdef PORTABLE
++{
++    // No code copying into RAM: call the functions where they are.
++    ReadSramFast = ReadSramFast_Core;
++    VerifySramFast = VerifySramFast_Core;
++}
++#else
+ {
+     u16 *src;
+     u16 *dest;
+@@ -73,6 +87,7 @@ void SetSramFastFunc(void)
+ 
+     REG_WAITCNT = (REG_WAITCNT & ~3) | 3;
+ }
++#endif
+ 
+ u32 WriteAndVerifySramFast(const u8 *src, u8 *dest, u32 size)
+ {

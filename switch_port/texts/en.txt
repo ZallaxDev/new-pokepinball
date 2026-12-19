@@ -1,0 +1,525 @@
+# The game's texts, in English: the reference for the other languages.
+# languages.txt says how to add a text or a language; scripts/texts.py reads
+# this and checks it.
+#
+#   key = text     in its [section]; the code knows it as TX_SECTION_KEY
+#   \n             a new line
+#   {coins:d}      a value put in when it is shown: a number (:d, :03d with
+#                  three digits) or, without it, a text
+#
+# Each text is a whole sentence, so that a language can order it as it needs.
+
+
+# How numbers are written. thousands goes between groups of three digits, decimal before
+# the tenths; {number} is already written with them.
+[format]
+thousands = ,
+decimal = .
+percent = {number:d}%
+degrees = {number:d}°
+metres = {number} m
+kilograms = {number} kg
+feet_inches = {feet:d}'{inches:02d}"
+pounds = {number} lbs
+megabytes = {number} MB
+
+# The words beside the buttons at the bottom of a screen, and on dialogs' buttons: short.
+[hint]
+choose = Choose
+back = Back
+close = Close
+cancel = Cancel
+delete = Delete
+continue = Continue
+quit = Quit
+open = Open
+
+# The link cable's message, in the Pokédex and the high scores.
+[link]
+title = Link cable
+no_partner = No link partner found.
+no_dex = Exchanging the Pokédex by link is not available.
+no_scores = Exchanging scores by link is not available.
+
+# The two tables' names, in capitals; {table} in other texts is one of them.
+[table]
+ruby = RUBY
+sapphire = SAPPHIRE
+
+# The title screen, its menu and the field select: in capitals, short (they shrink to fit
+# their boxes). The game's name, in the logo, is a picture and stays in English.
+[title]
+press_start = PRESS START
+tap_to_start = TAP TO START
+game_start = GAME START
+continue = CONTINUE
+pokedex = POKéDEX
+options = OPTIONS
+hi_score = HI-SCORE
+# The game's own question, from a key combination on the title screen.
+delete_save = DELETE SAVE DATA?
+yes = YES
+no = NO
+# The words beside the A and B buttons at the bottom of these screens.
+select = SELECT
+back = BACK
+field_select = FIELD SELECT
+# The next game's mode: the remastered one or the original's.
+mode_new = NEW
+mode_classic = CLASSIC
+# Above the chosen table's best score, in portrait.
+best_score = {table} BEST SCORE
+ball_speed = BALL SPEED
+speed_normal = NORMAL
+speed_slow = SLOW
+
+# The places of a table. They are used alone, in travel.question and in travel.from.
+[area]
+forest = Forest
+plains = Plains
+ocean = Ocean
+cave = Cave
+safari = Safari Zone
+volcano = Volcano
+lake = Lake
+wilderness = Wilderness
+ruins = Ruins
+
+# The balls, as the official games call them.
+[ball]
+poke = Poké Ball
+great = Great Ball
+ultra = Ultra Ball
+master = Master Ball
+
+# The shop on a table. {latios} is shop.latios or shop.latias; {seconds} 30, 60 or 90. A
+# text under an item can have two lines (\n).
+[shop]
+title = POKéMON MART
+latios = Latios
+latias = Latias
+ball_saver = Ball Saver {seconds:d} s
+ball_upgrade = Ball upgrade
+bonus_time = +30 s bonus stage
+pichu = Pichu Saver
+spheal_whiscash = Spheal with Whiscash
+spheal_pelipper = Spheal with Pelipper
+extra_ball = Extra ball
+saver_30_help = If the ball drains in the next 30 s, {latios} brings it back to the launcher.
+saver_60_help = If the ball drains in the next minute, {latios} brings it back to the launcher.
+saver_90_help = Ninety seconds of {latios} watching the drain.
+ball_upgrade_help = The ball goes up a level: every hit scores more.\nFrom {from} to {to}
+bonus_time_help = Thirty more seconds in the next bonus stage.
+pichu_help = Pichu joins Pikachu to cover the outlanes.
+spheal_help = Takes you to Spheal's bonus stage.
+extra_ball_help = One more ball for this game.
+need_coins = You need {coins:d} more coins
+sold_out = SOLD OUT
+bought = BOUGHT!
+buy = Buy
+leave = Leave
+
+# Choosing who evolves, the evolution itself and the card after it.
+[evolution]
+title = EVOLUTION
+from = from {name}
+stage = Stage
+evolve = Evolve
+done = EVOLVED!
+
+# The card of a Pokémon caught. {number} is its number in the Pokédex.
+[caught]
+title = CAUGHT!
+number = No. {number:03d} · Pokédex
+new = NEW IN THE POKéDEX
+
+# A mode starts: one or two big words, and a line on what to do.
+[banner]
+catch = CATCH 'EM!
+catch_help = Hit the bumpers to uncover the Pokémon
+evolution = EVOLUTION!
+evolution_help = Choose who evolves
+travel = TRAVEL!
+travel_help = Take a lane, then into the centre
+jirachi = JIRACHI!
+jirachi_help = A wish upon a star
+triple = TRIPLE HIT!
+triple_help = {name} uncovers the Pokémon
+ball_saved = BALL SAVED!
+time_up = TIME UP!
+
+# Going to another area. The question is in two lines: a small one, and a big one under
+# it.
+[travel]
+title = TRAVEL
+question = Travel to\n{area}?
+from = You are in: {area}
+go = Travel
+stay = Stay
+painting = Painting the way…
+welcome = Welcome!
+new_area = NEW AREA
+
+# The end of a ball: what it scored.
+[bonus]
+title = BALL BONUS
+balls_left = {balls:d} left
+last_ball = Last ball
+caught = Pokémon caught
+evolutions = Evolutions
+areas = Areas visited
+slots = Slots played
+pika_saver = Pika Saver
+score = SCORE
+subtotal = Subtotal
+total = TOTAL
+skip = Skip
+speed_up = Speed up
+
+# The end of the game.
+[over]
+final_score = FINAL SCORE
+caught = {count:d} caught
+high_score = NEW HIGH SCORE! · No. {rank:d} ON {table}
+
+# The end of a bonus stage.
+[stage]
+title = BONUS STAGE
+cleared = CLEARED!
+yours = {name} is yours!
+beaten = You beat {name}
+spheal = SPHEAL RESULTS
+spheal_in = Spheal in the net
+balls_in = Balls in the net
+
+# The pause on a table.
+[pause]
+title = PAUSE
+options = Options
+save = Save and quit
+quit = Quit without saving
+continue_help = Back to the table, where you left it.
+options_help = Sound, picture, controls and camera.
+save_help = The game is kept: carry on from the title.
+quit_help = Back to the title. This game is lost.
+accept = OK
+resume = Resume
+quit_question = Quit without saving?
+quit_text = This game will be lost.
+
+# The high scores, and entering a name after a game.
+[scores]
+title = HI-SCORE
+title_new = NEW RECORD
+you = YOU
+new = NEW HIGH SCORE!
+best = BEST SCORE!
+enter_name = No. {rank:d} on {table} - enter your name
+key_delete = DEL
+key_ok = OK
+key_space = SPACE
+letter = Letter
+move = Move
+next = Next
+previous = Back
+board = Board
+tap = Tap to go on
+press_start = Press START
+dex_complete = POKéDEX COMPLETED!
+dex_complete_text = You caught every Pokémon. Congratulations!
+dex_complete_ok = OK
+delete = Delete high scores?
+delete_text = Both tables go back to the default scores.
+
+# The Pokédex. The names, categories and descriptions of the Pokémon are not here: they
+# come from the game.
+[dex]
+title = POKéDEX
+caught = Caught
+by_link = By link
+seen = Seen
+unseen = Unseen
+caught_count = Caught {count:d}/{all:d}
+seen_count = Seen {count:d}
+height = Height
+weight = Weight
+category = Category
+not_seen = You have not seen this Pokémon yet.
+not_caught = Catch it to see its full entry.
+read = Read its entry
+page = Page
+entry = Entry
+delete = Delete the Pokédex?
+delete_text = Every Pokémon seen and caught is forgotten.
+
+# The first run's language list. step is the name of this part of the first run, beside its number;
+# system marks the system's language, soon the ones still to come.
+[language]
+badge = LANGUAGE
+step = Language
+title = Choose your language
+later = You can change it later in the options.
+system = System
+soon = Soon
+
+# The first run's step for the player's own ROM, and what can be wrong with it. {file}
+# is a file's name, {region} the code of another region's game (BPPJ), {have},
+# {total} and {size} are format.megabytes. The words in capitals are buttons.
+[rom]
+badge = YOUR GAME
+step = Game
+title = You need your own ROM
+why = This program comes without the original game. Choose your copy of Pokémon Pinball: Ruby & Sapphire: the American version, a .gba file.
+choose = CHOOSE THE FILE
+once = It is read only once. Your file is not changed or sent anywhere.
+drop = You can also drop the file on this window.
+again = The ROM is needed again
+again_text = The game's data was damaged and cannot be mended. Choose your ROM again: your saved games are kept.
+list = Choose the file
+above = Folder above
+empty = There are no .gba files or folders here.
+checking = Checking the ROM…
+preparing = Preparing the tables…
+moment = It takes a moment, only this time.
+ready = The ROM is right!
+ready_text = You will not be asked for the ROM again.
+last = The last preparations…
+last_text = It takes a moment, only this time.
+stop = Stop now?
+stop_text = What has been done is lost, and you will choose the file again. Your ROM is not touched.
+stop_yes = Stop
+stop_no = Go on
+another = CHOOSE ANOTHER
+try_again = TRY AGAIN
+close = CLOSE THE GAME
+not_game = This is not the game
+not_game_text = “{file}” is not Pokémon Pinball: Ruby & Sapphire.
+region = It is another region's version
+region_text = Your file is the {region} version. The American one is needed: its code is BPPE.
+cut = The file is not complete
+cut_text = It has {have} of {total}. Copy it again from the original and try once more.
+long = The file is too long
+long_text = It has more than the 8 MB of the original: this ROM has been changed. An exact copy is needed.
+changed = It is not an exact copy
+changed_text = The ROM is damaged or has been changed (a translation, cheats or a patch). A copy just like the original is needed.
+zip = The file is compressed
+zip_text = Take the .gba file out of “{file}” and choose it.
+unopened = The file cannot be opened
+unopened_text = It is no longer there, or there is no permission to read it.
+unread = The file cannot be read whole
+unread_text = Reading it failed half way. Check the card or the disk where it is, or copy it somewhere else.
+space = There is not enough room
+space_text = The game needs {size} free to save its data. Make some room and try again.
+folder = The game cannot save its data
+folder_text = Its folder cannot be written to. Check its permissions, or that the card is not locked:
+memory = There is not enough memory
+memory_text = Close other programs and try again.
+applet = Open it through a game
+applet_text = This first time needs all of the console's memory. Close this, hold R while you start any game, and open it from the homebrew menu that appears. Afterwards, the album will do too.
+pack = The game's data cannot be opened
+pack_text = Close other programs that may be using it and try again.
+failed = It could not be finished
+failed_text = Something went wrong while preparing the game. Try again; if it happens again, the file log.txt says why.
+
+# The first run's download of the 3D Pokémon. models.pack is a file's name. {have},
+# {total} and {size} are format.megabytes.
+[models]
+badge = 3D MODELS
+step = Models
+title = The Pokémon in 3D
+why = The game needs them to play. They are downloaded once: {size}.
+download = DOWNLOAD
+go_on = GO ON DOWNLOADING
+try_again = TRY AGAIN
+part_here = {have} of {total} already here
+by_hand = Without a connection, copy models.pack into:
+connecting = Connecting…
+downloading = Downloading the 3D Pokémon…
+checking = Checking the file…
+ready = Ready!
+progress = {have} of {total}
+percent = {number:d}%
+stop = Stop
+failed = It could not be finished
+no_connection = There is no connection. Check the network and try again: what has come is kept.
+server = The server does not have the file right now. Try again later, or look for a newer version of the game.
+disk = The file cannot be saved. Make some room and try again.
+wrong = What was downloaded is not the right file. Try again, or look for a newer version of the game.
+wrong_copy = The models.pack in the game's folder is damaged or of another version.
+
+# The options screen: tabs, words on its buttons and the card beside the rows.
+[options]
+title = OPTIONS
+tab_game = Game
+tab_controls = Controls
+tab_sound = Sound
+tab_picture = Picture
+tab_camera = Camera
+tab_room = Room
+tag_gba = GBA
+tag_new = NEW
+tag_pc = PC ONLY
+change = Change
+set = Set
+restore = Restore
+play = Play
+press_button = Press a button
+off = Off
+on = On
+card_game = Language and hints change at once; the board's Pokémon and backgrounds show on the next table.
+card_touch = Changes show on the table. In a game, the pause button opens a menu with these options.
+card_pad = Changes show on the table. In a game, Y opens these options over it to see them at once.
+sound_test = SOUND TEST
+sound_tap = Tap a track to hear it
+sound_pick = Pick a track and press
+
+# The card beside the controls: what each button or finger does.
+[controls]
+gba_buttons = GBA BUTTONS · {setup}
+own = OWN
+on_this_port = ON THIS PORT
+left_flipper = Left flipper
+right_flipper = Right flipper
+nudge_left = Nudge left
+nudge_right = Nudge right
+nudge_up = Nudge up
+flippers = Flippers
+nudge = Nudge
+zoom = Zoom
+options = Options
+fingers = WITH YOUR FINGERS
+finger_flippers = Bottom, left or right
+finger_nudge = Tap the middle
+finger_look = Drag the middle
+finger_zoom = Pinch
+finger_tilt = Two fingers, up or down
+look = Look up or down the table
+tilt = Tilt the camera
+
+# The options: each one's name, its help (_help; _touch when played with the finger) and
+# its choices.
+[opt]
+language = Language
+language_help = Language of the menus and the game's texts.
+pokemon = Board Pokémon
+pokemon_help = Use 3D models where available or keep the original sprites.
+pokemon_sprites = Original sprites
+pokemon_3d = 3D models
+backgrounds = Board backgrounds
+backgrounds_help = Choose the board artwork independently of pixel filtering.
+backgrounds_original = Original
+backgrounds_remastered = Remastered
+hints = Button hints
+hints_help = The buttons each screen takes, at the bottom.
+motion = Reduce motion
+motion_help = A plain fade in place of the pokeball wipe, and no bounce in this screen.
+setup = Button setup
+setup_help = The GBA's four setups and your own. ZL/ZR and B keep flipping and nudging whatever is chosen.
+setup_own = Own
+left_flipper = Left flipper
+right_flipper = Right flipper
+nudge_left = Nudge left
+nudge_right = Nudge right
+nudge_up = Nudge up
+bind_help = Press A, then the new button (or two at once). START cancels.
+touch = Touch controls
+touch_help = Screen zones flip and nudge; drag and pinch move the camera.
+touch_only = Screen zones flip and nudge. They stay on while the finger is the only control: connect a controller to turn them off.
+touch_handheld = In handheld mode, screen zones flip and nudge; drag and pinch move the camera. Docked, the screen cannot be touched.
+rumble = Rumble
+rumble_help = The controller rumbles with the ball's knocks, as the original did.
+rumble_phone = The controller rumbles with the ball's knocks, as the original did; played with the finger, the phone vibrates.
+volume = Volume
+volume_help = The whole game's sound.
+menu_sounds = Menu sounds
+menu_sounds_help = The new menus' own sounds (tabs, switches, transitions).
+music_test = Music test
+music_test_help = The game's 34 songs. A plays one.
+music_test_touch = The game's 34 songs.
+sound_test = Sound test
+sound_test_help = The game's 184 sounds. A plays one.
+sound_test_touch = The game's 184 sounds.
+default_look = Default look
+default_look_help = Picture, effects and room as they come. The camera stays.
+head_quality = QUALITY
+resolution = Resolution
+resolution_screen_help = Size the table is drawn at; Auto follows the screen.
+resolution_auto = Auto
+resolution_window_help = Drawn at the window's size or one of the screen's.
+resolution_window = Window size
+display = Display mode
+display_help = Full screen or a window (F11).
+display_window = Window
+display_full = Full screen
+orientation = Orientation
+orientation_help = In handheld mode, Auto turns the picture as you turn the console. Docked, it is always landscape.
+orientation_auto = Auto
+orientation_landscape = Landscape
+orientation_portrait = Portrait
+antialias = Anti-aliasing
+antialias_help = Smooths the edges of the 3D model.
+art = Pixel art
+art_help = Sharp: original pixels. HQ: edges redrawn smooth. Auto: HQ on a big screen.
+art_sharp = Sharp
+art_smooth = Smooth
+art_auto = Auto
+head_effects = EFFECTS
+lights = Table lights
+lights_help = Lit lamps glow and light the floor around them.
+bloom = Bloom
+bloom_help = Halo around bright lights.
+bloom_low = Low
+bloom_high = High
+shadows = Shadows
+shadows_help = Ramps, walls, flippers and the ball cast shadows (fast: harder edges).
+shadows_soft = Soft
+shadows_fast = Fast
+occlusion = Ambient occlusion
+occlusion_help = Soft darkening where surfaces meet.
+reflections = Ball reflections
+reflections_help = The ball reflects the table and the room.
+trail = Motion trail
+trail_help = A faint trail when the ball is fast.
+glass = Glass
+glass_help = Reflections on the glass over the playfield.
+vignette = Vignette
+vignette_help = Darker screen corners.
+colour = Colour
+colour_help = Colour grading of the whole picture.
+colour_neutral = Neutral
+colour_vivid = Vivid
+colour_warm = Warm
+colour_cool = Cool
+head_classic = CLASSIC MODE
+classic_size = Picture size
+classic_size_help = The original's pixels, enlarged. Automatic: the whole table in sight, if not too small.
+classic_size_auto = Automatic
+view = View
+view_help = Playfield fills the screen; Whole machine shows the backbox.
+view_playfield = Playfield
+view_machine = Whole machine
+tilt = Tilt
+tilt_help = Camera angle (hold the D-pad up/down on a board).
+tilt_touch = Camera angle (two fingers up or down on a board).
+zoom = Zoom
+zoom_help = Hold L/R on a board.
+zoom_touch = Pinch on a board.
+bonus_zoom = Bonus stages' zoom
+bonus_zoom_help = Their own zoom; 100% shows the board's whole width.
+height = Height
+height_help = Look up or down the table (right stick up/down on a board).
+height_touch = Look up or down the table (drag on a board).
+background = Room background
+background_help = What surrounds the machine.
+background_black = Black
+background_arcade = Arcade
+background_beach = Hoenn beach
+background_night = Night sky
+background_neon = Neon arcade
+background_bedroom = Trainer bedroom
+blur = Edge blur
+blur_help = Softens the sides of Neon arcade and Trainer bedroom.
+blur_soft = Soft
+blur_strong = Strong
+backbox = Backbox display
+backbox_help = Score on the backbox's display (Whole machine view).

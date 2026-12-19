@@ -1,0 +1,66 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Built before Gradle (scripts/build.sh): native libraries per ABI, the
+// bundled packs, the launcher icon. SDL2's Java side comes from its source
+// (deps/SDL2, scripts/setup_sdk.sh).
+def portBuild = file("$rootDir/build")
+def sdlJava = file("$rootDir/deps/SDL2/android-project/app/src/main/java")
+
+android {
+    namespace 'dev.zallax.pinball'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'dev.zallax.pinball'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += [sdlJava]
+            jniLibs.srcDirs = ["$portBuild/jniLibs"]
+            // (ROM_DATA=import has files of its own: none is made from the ROM.)
+            assets.srcDirs = [System.getenv("ROM_DATA") == "import" ? "$portBuild/assets-import" : "$portBuild/assets"]
+            res.srcDirs += ["$portBuild/res"]
+        }
+    }
+
+    // The packs are read in place (AASSET_MODE_RANDOM), not inflated.
+    androidResources {
+        noCompress += ['pack']
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+            keepDebugSymbols += ['**/libmain.so']
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+        }
+        release {
+            minifyEnabled false
+            // Signed with the debug key unless a release key is set up: the
+            // APK is for the owner's own devices.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

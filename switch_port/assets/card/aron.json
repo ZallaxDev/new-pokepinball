@@ -1,0 +1,12 @@
+{"view": {"yaw": 0.9, "pitch": 0.1, "roll": -0.08, "zoom": 1.95, "x": -0.32, "y": -0.27},
+ "rig": {
+  "Body": {"at": [0, 0.45, -0.2], "to": [0, 0.8, -0.2], "part": 0, "island": 1},
+  "Head": {"at": [0, 0.5, 0.1], "to": [0, 0.9, 0.3], "parent": "Body", "part": 0, "island": 0},
+  "Eyes": {"at": [0, 0.6, 0.4], "to": [0, 0.7, 0.5], "parent": "Head", "part": 1},
+  "Mouth": {"at": [0, 0.3, 0.3], "to": [0, 0.2, 0.4], "parent": "Head", "part": 2},
+  "LFore": {"at": [0.2, 0.25, 0.02], "to": [0.24, 0, 0.02], "parent": "Body", "part": 0, "island": 2},
+  "RFore": {"at": [-0.2, 0.25, 0.02], "to": [-0.24, 0, 0.02], "parent": "Body", "part": 0, "island": 3},
+  "RHind": {"at": [-0.2, 0.25, -0.44], "to": [-0.24, 0, -0.44], "parent": "Body", "part": 0, "island": 4},
+  "LHind": {"at": [0.2, 0.25, -0.44], "to": [0.24, 0, -0.44], "parent": "Body", "part": 0, "island": 5}},
+ "bends": {
+  "Head": {"turn": [-4, 0, 0], "scale": 1.2, "shift": [0, 0.02, 0.07]}}}

@@ -1,0 +1,4 @@
+/* The Windows build's resources (windows.mk). Its name and icon are placeholders. */
+#include <winuser.h>
+
+CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "pinballnx.manifest"

@@ -1,0 +1,845 @@
+Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, board hooks.
+Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
+
+diff --git a/src/all_board_portrait_display.c b/src/all_board_portrait_display.c
+index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41fbfeda39 100644
+--- a/src/all_board_portrait_display.c
++++ b/src/all_board_portrait_display.c
+@@ -238,7 +238,7 @@ void UpdatePortraitSpritePositions(void)
+     group->baseY = var1;
+     gCurrentPinballGame->rouletteBasePos.x = baseX;
+     gCurrentPinballGame->rouletteBasePos.y = group->baseY;
+-    if (group->baseY >= 200)
++    if (CAMERA_CLAMP(group->baseY >= 200))
+         group->baseY = 200;
+ 
+     for (i = 0; i < 6; i++)
+@@ -255,7 +255,7 @@ void UpdatePortraitSpritePositions(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1];
+         group->baseX = baseX;
+         group->baseY = var1 - 0x20;
+-        if (group->baseY >= 180)
++        if (CAMERA_CLAMP(group->baseY >= 180))
+             group->baseY = 180;
+ 
+         for (i = 0; i < 6; i++)
+@@ -269,7 +269,7 @@ void UpdatePortraitSpritePositions(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM];
+         group->baseX = baseX;
+         group->baseY = 267 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -282,7 +282,7 @@ void UpdatePortraitSpritePositions(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM];
+         group->baseX = baseX;
+         group->baseY = 333 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -296,7 +296,7 @@ void UpdatePortraitSpritePositions(void)
+     group = gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_PORTRAIT_BORDERS];
+     group->baseX = baseX - 8;
+     group->baseY = var2 - 8;
+-    if (group->baseY >= 200)
++    if (CAMERA_CLAMP(group->baseY >= 200))
+         group->baseY = 200;
+ 
+     for (i = 0; i < 6; i++)
+@@ -326,7 +326,7 @@ void ClampPortraitSpritesToOffscreen(void)
+ 
+         group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1];
+         group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 180)
++        if (CAMERA_CLAMP(group->baseY >= 180))
+             group->baseY = 180;
+ 
+         for (i = 0; i < 6; i++)
+diff --git a/src/all_board_process0_sprite_init.c b/src/all_board_process0_sprite_init.c
+index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed19f57c86 100644
+--- a/src/all_board_process0_sprite_init.c
++++ b/src/all_board_process0_sprite_init.c
+@@ -46,20 +46,20 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
+         gMain.spriteGroups[i].active = FALSE;
+ 
+     gCurrentPinballGame->randomSpriteVariantSeed = gMain.systemFrameCount % 25;
+-    if (gCurrentPinballGame->cameraYViewport < 110)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 110))
+     {
+         gMain.spriteGroups[SG_RUBY_MART_DOOR].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_NUZLEAF].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_RAMP_PRIZE].active = TRUE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport < 168)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 168))
+     {
+         gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport < 220)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 220))
+     {
+         gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;
+@@ -70,22 +70,22 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
+             gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport > 63)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 63))
+     {
+         gMain.spriteGroups[SG_RUBY_CHIKORITA].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_GULPIN_STACK].active = TRUE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport > 115)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 115))
+         gMain.spriteGroups[SG_RUBY_MAKUHITA].active = TRUE;
+ 
+-    if (gCurrentPinballGame->cameraYViewport > 130)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 130))
+     {
+         gMain.spriteGroups[SG_RUBY_LINOONE_LEFT].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_LINOONE_RIGHT].active = TRUE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport > 216)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 216))
+     {
+         gMain.spriteGroups[SG_RUBY_SPOINK_LAUNCHER].active = TRUE;
+         gMain.spriteGroups[SG_RUBY_PIKACHU_KICKBACK_ENTITY].active = TRUE;
+@@ -139,26 +139,26 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+     gMain.spriteGroups[SG_MAIN_BOARD_LEFT_FLIPPER].active = FALSE;
+     gMain.spriteGroups[SG_MAIN_BOARD_RIGHT_FLIPPER].active = FALSE;
+     gCurrentPinballGame->randomSpriteVariantSeed = gMain.systemFrameCount % 25;
+-    if (gCurrentPinballGame->cameraYViewport < 90)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 90))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 220)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 220))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 150)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 150))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_PELIPPER].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_MART_SIGN].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 196)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 196))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_SHROOMISH_BUMPERS].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 202)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 202))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;
+@@ -166,7 +166,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+         gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport > 118)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 118))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;
+@@ -176,7 +176,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+         gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;
+     }
+-    if (gCurrentPinballGame->cameraYViewport > 216)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 216))
+     {
+         gMain.spriteGroups[SG_SAPPHIRE_SPOINK_LAUNCHER].active = TRUE;
+         gMain.spriteGroups[SG_SAPPHIRE_PIKACHU_KICKBACK_ENTITY].active = TRUE;
+diff --git a/src/all_board_process4.c b/src/all_board_process4.c
+index e30170b7942bdbd3bce73ed0d42488183f6a37c7..2078e78d1eb58a837cdc5e1f870b46095ad123f0 100644
+--- a/src/all_board_process4.c
++++ b/src/all_board_process4.c
+@@ -197,7 +197,7 @@ void UpdateFrameProcess4_FlipperLogic_BonusBoards(void)
+ 
+             DmaCopy16(3, gFlipper_Gfx[flipperTileIndex], OBJ_VRAM_ADDR_FLIPPER_LEFT_TILES + i * SIZE_OF_VRAM_FLIPPER_TILES, SIZE_OF_VRAM_FLIPPER_TILES);
+ 
+-            if (spriteGroup->baseY > 180)
++            if (CAMERA_CLAMP(spriteGroup->baseY > 180))
+                 spriteGroup->baseY = 180;
+ 
+             oamData = &spriteGroup->oam[0];
+diff --git a/src/all_board_process7.c b/src/all_board_process7.c
+index 4673a5382e4adaf9e71fa549858a74763dd4139d..01ca367fc3617e01f5797b8791b8d21d92d4c033 100644
+--- a/src/all_board_process7.c
++++ b/src/all_board_process7.c
+@@ -87,10 +87,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
+         r8 = r8; // this fools the compiler into thinking r8 holds something that could need sign extending/truncation
+         DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);
+ 
+-        if (spriteGroup->baseY > 200)
++        if (CAMERA_CLAMP(spriteGroup->baseY > 200))
+             spriteGroup->baseY = 200;
+ 
+-        if (spriteGroup->baseY < -20)
++        if (CAMERA_CLAMP(spriteGroup->baseY < -20))
+             spriteGroup->baseY = -20;
+ 
+         oamData->x = oam->xOffset + spriteGroup->baseX;
+@@ -128,10 +128,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
+ 
+         DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);
+ 
+-        if (spriteGroup->baseY > 200)
++        if (CAMERA_CLAMP(spriteGroup->baseY > 200))
+             spriteGroup->baseY = 200;
+ 
+-        if (spriteGroup->baseY < -20)
++        if (CAMERA_CLAMP(spriteGroup->baseY < -20))
+             spriteGroup->baseY = -20;
+ 
+         oamData->x = oam->xOffset + spriteGroup->baseX;
+@@ -291,10 +291,10 @@ void UpdateFrameProcess7_DrawBall_BonusBoards()
+         - gCurrentPinballGame->screenShakeY
+         - (gCurrentPinballGame->ballWhirlwindLiftY / 10);
+ 
+-    if (spriteGroup->baseY < -60)
++    if (CAMERA_CLAMP(spriteGroup->baseY < -60))
+         spriteGroup->baseY = -60;
+ 
+-    if (spriteGroup->baseY > 180)
++    if (CAMERA_CLAMP(spriteGroup->baseY > 180))
+         spriteGroup->baseY = 180;
+ 
+     primaryBall->screenPosition.x = spriteGroup->baseX;
+diff --git a/src/all_board_setup.c b/src/all_board_setup.c
+index aca58326c967db733bc7211ddc7ebf33e081876c..6f675d86f95589abedd31da01cf9fe07c25aa04c 100644
+--- a/src/all_board_setup.c
++++ b/src/all_board_setup.c
+@@ -72,7 +72,7 @@ extern const u8 gSphealIntroSprites_Gfx[];
+ // Rom_2 data
+ extern const struct BoardCollisionDataSet gBoardCollisionDataSets[][2];
+ extern const struct FieldBoardLayout gFieldBoardConfigs[];
+-extern const s16 gScrollTileUpdateTable[][4];
++extern const s16 gScrollTileUpdateTable[35][4];
+ 
+ void loadFieldBoardGraphics(void)
+ {
+@@ -212,7 +212,17 @@ void UpdateScrollingBackgroundTiles(void)
+     s16 scrollYTileIx;
+     const s16 *scrollTargetDataTable;
+ 
++#ifdef PORTABLE
++    // Shake can move BG3 past either end of the playfield. Clamp only the
++    // streamed row, keeping the signed camera displacement for rendering.
++    scrollYTileIx = (s16)gMain.bgOffsets[3].yOffset / 8;
++    if (scrollYTileIx < 0)
++        scrollYTileIx = 0;
++    else if (scrollYTileIx >= (s16)ARRAY_COUNT(gScrollTileUpdateTable))
++        scrollYTileIx = ARRAY_COUNT(gScrollTileUpdateTable) - 1;
++#else
+     scrollYTileIx = gMain.bgOffsets[3].yOffset / 8;
++#endif
+     scrollTargetDataTable = gScrollTileUpdateTable[scrollYTileIx];
+     if (scrollYTileIx == gCurrentPinballGame->prevScrollYTileIx)
+         return;
+diff --git a/src/groudon_process3.c b/src/groudon_process3.c
+index 5e9a145c01ba87ab54979b3f815b3a12ea0b0290..282a6c32bd8d8ffee9f607b93cabee455c8e76e1 100644
+--- a/src/groudon_process3.c
++++ b/src/groudon_process3.c
+@@ -848,9 +848,9 @@ void RenderGroudonSprites(void)
+         gCurrentPinballGame->catchTargetY = gCurrentPinballGame->bossPositionY / 10 + 60;
+         gCurrentPinballGame->bossCollisionX = (gCurrentPinballGame->bossPositionX / 10) * 2 + 184;
+         gCurrentPinballGame->bossCollisionY = (gCurrentPinballGame->bossPositionY / 10) * 2 + 156;
+-        if (group->baseY < -60)
++        if (CAMERA_CLAMP(group->baseY < -60))
+             group->baseY = -60;
+-        if (group->baseY > 180)
++        if (CAMERA_CLAMP(group->baseY > 180))
+             group->baseY = 180;
+ 
+         if (gCurrentPinballGame->legendaryFlashState > 9)
+@@ -985,7 +985,7 @@ void UpdateGroudonFieldEntities(void)
+ 
+         gCurrentPinballGame->rouletteBasePos.x = group->baseX;
+         gCurrentPinballGame->rouletteBasePos.y = group->baseY;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (j = 0; j < 6; j++)
+@@ -1000,7 +1000,7 @@ void UpdateGroudonFieldEntities(void)
+         group = &gMain.spriteGroups[SG_LEGENDARY_CATCH_PORTRAIT_BORDERS];
+         group->baseX = gCurrentPinballGame->rouletteBasePos.x - 8;
+         group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (j = 0; j < 6; j++)
+diff --git a/src/kyogre_process3.c b/src/kyogre_process3.c
+index e90e848525ce46e1e1668b210e8fbc0c0f5092c8..23793249aa9595146bc246d8d83a445e5aff7d3e 100644
+--- a/src/kyogre_process3.c
++++ b/src/kyogre_process3.c
+@@ -770,7 +770,7 @@ void RenderKyogreSprites(void)
+     {
+         group->baseX = gCurrentPinballGame->bossPositionX / 10 + 108 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = gCurrentPinballGame->bossPositionY / 10 +  82 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         frameId = gKyogreSplashAnimIndices[(gCurrentPinballGame->shockwaveAnimTimer % 84) / 6];
+@@ -839,7 +839,7 @@ void UpdateKyogreFieldEntities(void)
+ 
+         gCurrentPinballGame->rouletteBasePos.x = group->baseX;
+         gCurrentPinballGame->rouletteBasePos.y = group->baseY;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -854,7 +854,7 @@ void UpdateKyogreFieldEntities(void)
+         group = &gMain.spriteGroups[SG_LEGENDARY_CATCH_PORTRAIT_BORDERS];
+         group->baseX = gCurrentPinballGame->rouletteBasePos.x - 8;
+         group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -1016,7 +1016,7 @@ void UpdateKyogreFieldEntities(void)
+ 
+         group->baseX = gCurrentPinballGame->ball->screenPosition.x;
+         group->baseY = gCurrentPinballGame->ball->screenPosition.y;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];
+diff --git a/src/main_board_catch_holes.c b/src/main_board_catch_holes.c
+index 613312dc9ec6effd848e2044b0d2d6ab474a4c77..9aa9b42bbdf4ea93344630f078324e3d3879ff12 100644
+--- a/src/main_board_catch_holes.c
++++ b/src/main_board_catch_holes.c
+@@ -17,7 +17,12 @@ extern const u8 gMartEvoForegroundMenuUx_Gfx[SIZE_OF_VRAM_MART_EVO_FOREGROUND_UX
+ // Rom_2 data
+ extern const u16 gShopItemData[][4];
+ extern const u16 gShopCursorToItemMap[];
++#ifdef PORTABLE
++// A table of pointers (data/rom_2.s), 8 bytes each on a 64-bit build.
++extern const u8 *const gShopEvoBGAnimFrames[];
++#else
+ extern const u32 gShopEvoBGAnimFrames[];
++#endif
+ 
+ /// @brief 
+ /// @param arg0 0 = shop, 1= evolution selection
+diff --git a/src/main_board_catch_normal_and_jirachi_modes.c b/src/main_board_catch_normal_and_jirachi_modes.c
+index 933b698487a14c3f24d71ea8be9e15d24768810b..7b54b9ee025896137fdcdca4c850943cc1cc1e19 100644
+--- a/src/main_board_catch_normal_and_jirachi_modes.c
++++ b/src/main_board_catch_normal_and_jirachi_modes.c
+@@ -647,7 +647,7 @@ void DrawCatchMonBoardSprite(void)
+     else
+         priority = 1;
+ 
+-    if (group->baseY >= 200)
++    if (CAMERA_CLAMP(group->baseY >= 200))
+         group->baseY = 200;
+ 
+     for (i = 0; i < 4; i++)
+@@ -741,9 +741,9 @@ void DrawJirachiSprites(void)
+                 priority = 1;
+         }
+ 
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+-        else if (group->baseY < -60)
++        else if (CAMERA_CLAMP(group->baseY < -60))
+             group->baseY = -60;
+ 
+         for (i = 0; i < 4; i++)
+@@ -764,9 +764,9 @@ void DrawJirachiSprites(void)
+             group->baseX = gCurrentPinballGame->jirachiStarTagPos[j].x - gCurrentPinballGame->cameraXOffset;
+             group->baseY = gCurrentPinballGame->jirachiStarTagPos[j].y - gCurrentPinballGame->cameraYOffset;
+             var1 = gJirachiStarFrameIndices[j][9 - gCurrentPinballGame->jirachiTagTimer[j] / 4];
+-            if (group->baseY >= 200)
++            if (CAMERA_CLAMP(group->baseY >= 200))
+                 group->baseY = 200;
+-            else if (group->baseY < -60)
++            else if (CAMERA_CLAMP(group->baseY < -60))
+                 group->baseY = -60;
+ 
+             for (i = 0; i < 3; i++)
+@@ -891,7 +891,7 @@ void PlayCatchMonAppearsAnimation(void)
+     {
+         group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 296 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+diff --git a/src/main_board_catch_tile_logic.c b/src/main_board_catch_tile_logic.c
+index 0cb57fb04b02fa5d3176bc450f221e53550e9d03..c4df1020384a57fed164cfc3f8b215e370e3ae9f 100644
+--- a/src/main_board_catch_tile_logic.c
++++ b/src/main_board_catch_tile_logic.c
+@@ -157,7 +157,7 @@ void RevealCatchTilesSequential(void)
+         group->baseY = 200;
+     }
+ 
+-    if (group->baseY >= 200)
++    if (CAMERA_CLAMP(group->baseY >= 200))
+         group->baseY = 200;
+ 
+     for (i = 0; i < 6; i++)
+@@ -227,7 +227,7 @@ void RevealCatchTilesBurst(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_LIGHTNING_STRIKE];
+         group->baseX = 124 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 244 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -268,7 +268,7 @@ void RevealCatchTilesBurst(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_TILE_FLASH_FX];
+         group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 6; i++)
+@@ -363,7 +363,7 @@ void RevealCatchTilesBurst(void)
+         group = gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_PANEL_ELECTRIFY_FX];
+         group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 4; i++)
+diff --git a/src/main_board_evolution_mode.c b/src/main_board_evolution_mode.c
+index ac7b77352538f707319c033a3025c7fac6b8cea1..c8e9570bf9d9abfe1fcfe14be6423f8d7838a2d9 100644
+--- a/src/main_board_evolution_mode.c
++++ b/src/main_board_evolution_mode.c
+@@ -422,9 +422,9 @@ void UpdateEvolutionItemAnimation(void)
+ 
+         group->baseX = gCurrentPinballGame->evoItemPosX - gCurrentPinballGame->cameraXOffset + 8;
+         group->baseY = gCurrentPinballGame->evoItemPosY - gCurrentPinballGame->cameraYOffset + 8;
+-        if (group->baseY < -30)
++        if (CAMERA_CLAMP(group->baseY < -30))
+             group->baseY = -30;
+-        if (group->baseY > 200)
++        if (CAMERA_CLAMP(group->baseY > 200))
+             group->baseY = 200;
+ 
+         for (i = 0; i < 5; i++)
+@@ -467,9 +467,9 @@ void UpdateEvolutionItemAnimation(void)
+ 
+         group->baseX = gCurrentPinballGame->evoItemPosX - gCurrentPinballGame->cameraXOffset - 8;
+         group->baseY = gCurrentPinballGame->evoItemPosY - gCurrentPinballGame->cameraYOffset - 8;
+-        if (group->baseY < -30)
++        if (CAMERA_CLAMP(group->baseY < -30))
+             group->baseY = -30;
+-        if (group->baseY > 200)
++        if (CAMERA_CLAMP(group->baseY > 200))
+             group->baseY = 200;
+ 
+         if (index > 14)
+diff --git a/src/main_board_intro_mode.c b/src/main_board_intro_mode.c
+index 92b30dc01e2d7f52b681c1863b08cba9e94045d4..542a29b789c955eb788fe2f6ec0c633a73cc283d 100644
+--- a/src/main_board_intro_mode.c
++++ b/src/main_board_intro_mode.c
+@@ -244,7 +244,7 @@ void UpdateBoardIntroMode(void)
+             {
+                 group->baseX = 96u - gCurrentPinballGame->cameraXOffset;
+                 group->baseY = gCurrentPinballGame->rouletteSubOffset + 300u - gCurrentPinballGame->cameraYOffset;
+-                if (group->baseY >= 200)
++                if (CAMERA_CLAMP(group->baseY >= 200))
+                     group->baseY = 200;
+ 
+                 for (i = 0; i < 9; i++)
+diff --git a/src/main_board_launcher_and_cutscenes.c b/src/main_board_launcher_and_cutscenes.c
+index 761eaad00692fc52930271acd39e25f699a586df..819a6b72ac1e74972feab073251bcb0cde091597 100644
+--- a/src/main_board_launcher_and_cutscenes.c
++++ b/src/main_board_launcher_and_cutscenes.c
+@@ -687,7 +687,7 @@ void RunEvolutionCutscene(void)
+             group = gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_PANEL_ELECTRIFY_FX];
+             group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
+             group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
+-            if (group->baseY >= 200)
++            if (CAMERA_CLAMP(group->baseY >= 200))
+                 group->baseY = 200;
+ 
+             for (i = 0; i < 4; i++)
+diff --git a/src/main_board_pichu_entity.c b/src/main_board_pichu_entity.c
+index b7d9985119dfde5f97308c72e64ba9a446ebf6c4..528639cadd01a774640b85cab33dda7f6093caf5 100644
+--- a/src/main_board_pichu_entity.c
++++ b/src/main_board_pichu_entity.c
+@@ -387,9 +387,9 @@ void PichuArrivalSequence(void)
+         {
+             group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
+             group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
+-            if (group->baseY > 180)
++            if (CAMERA_CLAMP(group->baseY > 180))
+                 group->baseY = 180;
+-            else if (group->baseY < -30)
++            else if (CAMERA_CLAMP(group->baseY < -30))
+                 group->baseY = -30;
+ 
+             //Load Pichu's hatch wandering mon sprite, for the direction he's moving
+diff --git a/src/main_board_to_be_split.c b/src/main_board_to_be_split.c
+index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda404e5a4a 100644
+--- a/src/main_board_to_be_split.c
++++ b/src/main_board_to_be_split.c
+@@ -9,7 +9,13 @@
+ 
+ #define HATCH_MODE_SAVER_TIME TICKS_FOR_TIME(0,30)
+ 
++#ifdef PORTABLE
++// Filled by DMA (main_board_catch_normal_and_jirachi_modes.c): writable here,
++// where const data is read-only (on the GBA the section made it RAM anyway).
++EWRAM_DATA u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];
++#else
+ EWRAM_DATA const u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];
++#endif
+ EWRAM_DATA Palette gCatchSpritePaletteBuffer;
+ 
+ // Rom_1 data
+@@ -404,7 +410,7 @@ void AnimateBonusTrapSprite(void)
+     {
+         group->baseX = 120 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 280 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         if (gCurrentPinballGame->ballCatchState == TRAP_EVO_SHOP_HOLE)
+@@ -552,7 +558,7 @@ void UpdateRubyEvolutionShopSignSprite(void)
+ 
+         group->baseX = 181 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = 48 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY < -50)
++        if (CAMERA_CLAMP(group->baseY < -50))
+             group->baseY = -50;
+ 
+         for (i = 0; i < 3; i++)
+@@ -1816,9 +1822,9 @@ void UpdateEggMode(void)
+         gCurrentPinballGame->waypointSubTimer++;
+         group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY > 180)
++        if (CAMERA_CLAMP(group->baseY > 180))
+             group->baseY = 180;
+-        else if (group->baseY < -30)
++        else if (CAMERA_CLAMP(group->baseY < -30))
+             group->baseY = -30;
+ 
+         for (i = 0; i < 4; i++)
+@@ -1892,9 +1898,9 @@ void UpdateEggMode(void)
+ 
+         group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;;
+-        if (group->baseY > 180)
++        if (CAMERA_CLAMP(group->baseY > 180))
+             group->baseY = 180;
+-        else if (group->baseY < -30)
++        else if (CAMERA_CLAMP(group->baseY < -30))
+             group->baseY = -30;
+ 
+         DmaCopy16(3, gHatchedWalkerAnimTileBuffer[var0], OBJ_VRAM_ADDR_HATCH_MON_ENTITY_TILES, SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES);
+@@ -1960,7 +1966,7 @@ void UpdateEggMode(void)
+         gCurrentPinballGame->boardSubState++;
+         group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
+         group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY > 180)
++        if (CAMERA_CLAMP(group->baseY > 180))
+             group->baseY = 180;
+ 
+         DmaCopy16(3, gHatchedWalkerAnimTileBuffer[14], OBJ_VRAM_ADDR_HATCH_MON_ENTITY_TILES, SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES);
+diff --git a/src/rayquaza_process3.c b/src/rayquaza_process3.c
+index 1f8d12b65cd1d27d11399b0cfa572b78fd60ac7e..2f6171d52b68ffc1a4701d90445ba4e7e936c894 100644
+--- a/src/rayquaza_process3.c
++++ b/src/rayquaza_process3.c
+@@ -793,9 +793,9 @@ void RenderRayquazaSprites(void)
+                 gCurrentPinballGame->bossCollisionY = -160;
+             }
+ 
+-            if (group->baseY < -70)
++            if (CAMERA_CLAMP(group->baseY < -70))
+                 group->baseY = -70;
+-            if (group->baseY > 180)
++            if (CAMERA_CLAMP(group->baseY > 180))
+                 group->baseY = 180;
+ 
+             var1 = gRayquazaAnimFramesetTable[gCurrentPinballGame->bossFramesetIndex][0];
+@@ -972,7 +972,7 @@ void UpdateRayquazaMinionsAndEffects(void)
+ 
+         gCurrentPinballGame->rouletteBasePos.x = group->baseX;
+         gCurrentPinballGame->rouletteBasePos.y = group->baseY;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (j = 0; j < 6; j++)
+@@ -987,7 +987,7 @@ void UpdateRayquazaMinionsAndEffects(void)
+         group = &gMain.spriteGroups[SG_LEGENDARY_CATCH_PORTRAIT_BORDERS];
+         group->baseX = gCurrentPinballGame->rouletteBasePos.x - 8;
+         group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;
+-        if (group->baseY >= 200)
++        if (CAMERA_CLAMP(group->baseY >= 200))
+             group->baseY = 200;
+ 
+         for (j = 0; j < 6; j++)
+@@ -1926,12 +1926,12 @@ void UpdateRayquazaIntroSequence(void)
+             {
+                 group->baseX = gCurrentPinballGame->minionLogicPosition[0].x / 10;
+                 group->baseY = gCurrentPinballGame->minionLogicPosition[0].y / 10;
+-                if (group->baseY <= -60)
++                if (CAMERA_CLAMP(group->baseY <= -60))
+                     group->baseY = -60;
+                 else
+                     gCurrentPinballGame->minionLogicPosition[0].y -= 20;
+ 
+-                if (group->baseY > 200)
++                if (CAMERA_CLAMP(group->baseY > 200))
+                     group->baseY = 180;
+ 
+                 for (i = 0; i < 4; i++)
+@@ -1947,12 +1947,12 @@ void UpdateRayquazaIntroSequence(void)
+             {
+                 group->baseX = gCurrentPinballGame->minionLogicPosition[1].x / 10;
+                 group->baseY = gCurrentPinballGame->minionLogicPosition[1].y / 10;
+-                if (group->baseY <= -60)
++                if (CAMERA_CLAMP(group->baseY <= -60))
+                     group->baseY = -60;
+                 else
+                     gCurrentPinballGame->minionLogicPosition[1].y -= 12;
+ 
+-                if (group->baseY > 200)
++                if (CAMERA_CLAMP(group->baseY > 200))
+                     group->baseY = 180;
+ 
+                 for (i = 0; i < 6; i++)
+@@ -1968,12 +1968,12 @@ void UpdateRayquazaIntroSequence(void)
+             {
+                 group->baseX = gCurrentPinballGame->minionLogicPosition[2].x / 10;
+                 group->baseY = gCurrentPinballGame->minionLogicPosition[2].y / 10;
+-                if (group->baseY <= -60)
++                if (CAMERA_CLAMP(group->baseY <= -60))
+                     group->baseY = -60;
+                 else
+                     gCurrentPinballGame->minionLogicPosition[2].y -= 18;
+ 
+-                if (group->baseY > 200)
++                if (CAMERA_CLAMP(group->baseY > 200))
+                     group->baseY = 180;
+ 
+                 for (i = 0; i < 5; i++)
+@@ -2002,9 +2002,9 @@ void UpdateRayquazaIntroSequence(void)
+                 group->baseX = gCurrentPinballGame->orbCollisionPosition.x / 10;
+                 group->baseY = gCurrentPinballGame->orbCollisionPosition.y / 10;
+ 
+-                if (group->baseY < -60)
++                if (CAMERA_CLAMP(group->baseY < -60))
+                     group->baseY = -60;
+-                if (group->baseY > 180)
++                if (CAMERA_CLAMP(group->baseY > 180))
+                     group->baseY = 180;
+ 
+                 oamSimple = &group->oam[0];
+@@ -2052,12 +2052,12 @@ void UpdateRayquazaIntroSequence(void)
+         {
+             group->baseX = gCurrentPinballGame->minionLogicPosition[0].x / 10;
+             group->baseY = gCurrentPinballGame->minionLogicPosition[0].y / 10;
+-            if (group->baseY > 180)
++            if (CAMERA_CLAMP(group->baseY > 180))
+                 group->baseY = 180;
+             else if (gCurrentPinballGame->introFrameCounter < 256)
+                 gCurrentPinballGame->minionLogicPosition[0].y += 20;
+ 
+-            if (group->baseY < -60)
++            if (CAMERA_CLAMP(group->baseY < -60))
+                 group->baseY = -60;
+ 
+             for (i = 0; i < 4; i++)
+@@ -2073,12 +2073,12 @@ void UpdateRayquazaIntroSequence(void)
+         {
+             group->baseX = gCurrentPinballGame->minionLogicPosition[1].x / 10;
+             group->baseY = gCurrentPinballGame->minionLogicPosition[1].y / 10;
+-            if (group->baseY > 180)
++            if (CAMERA_CLAMP(group->baseY > 180))
+                 group->baseY = 180;
+             else if (gCurrentPinballGame->introFrameCounter < 256)
+                 gCurrentPinballGame->minionLogicPosition[1].y += 10;
+ 
+-            if (group->baseY < -60)
++            if (CAMERA_CLAMP(group->baseY < -60))
+                 group->baseY = -60;
+ 
+             for (i = 0; i < 6; i++)
+@@ -2100,9 +2100,9 @@ void UpdateRayquazaIntroSequence(void)
+             group->baseX = gCurrentPinballGame->orbCollisionPosition.x / 10;
+             group->baseY = gCurrentPinballGame->orbCollisionPosition.y / 10;
+ 
+-            if (group->baseY < -60)
++            if (CAMERA_CLAMP(group->baseY < -60))
+                 group->baseY = -60;
+-            if (group->baseY > 180)
++            if (CAMERA_CLAMP(group->baseY > 180))
+                 group->baseY = 180;
+ 
+             oamSimple = &group->oam[0];
+diff --git a/src/ruby_process3_entities.c b/src/ruby_process3_entities.c
+index 7da34e77fa1b093d0dac39fd89853ea5d078ddf7..a7585ac059a4896b32479c735fea06d8babfc917 100644
+--- a/src/ruby_process3_entities.c
++++ b/src/ruby_process3_entities.c
+@@ -21,18 +21,18 @@ void UpdateRubyBoardEntityRendering(void)
+         }
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport < 110)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 110))
+     {
+         UpdateNuzleafEntity();
+         AnimateRubyShopDoor();
+         DrawRubyRampPrize();
+     }
+     AnimateOneUpSprite();
+-    if (gCurrentPinballGame->cameraYViewport < 168)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 168))
+     {
+         UpdateRubyEggHatchAnimation();
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 220)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 220))
+     {
+         UpdateHatchCave();
+         if (gCurrentPinballGame->shouldProcessWhiscash)
+@@ -47,21 +47,21 @@ void UpdateRubyBoardEntityRendering(void)
+         DrawPikachuSpinner();
+     }
+     UpdateChikoritaAttackAnimation();
+-    if (gCurrentPinballGame->cameraYViewport > 63)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 63))
+     {
+         AnimateChikoritaSprite();
+         UpdateGulpinBossState();
+     }
+-    if (gCurrentPinballGame->cameraYViewport > 115)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 115))
+     {
+         UpdateMakuhitaEntity();
+     }
+-    if (gCurrentPinballGame->cameraYViewport > 130)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 130))
+     {
+         DrawRubySideBumperSprites();
+     }
+     UpdateSpoinkAnimation();
+-    if (gCurrentPinballGame->cameraYViewport > 168)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport > 168))
+     {
+         DrawSpoinkSprite();
+     }
+diff --git a/src/ruby_process3_entities_2.c b/src/ruby_process3_entities_2.c
+index b5be91b9fa48c97aaadb5fd408ccb8307ef2113f..691a2c22a4786e6e37e9b42023988742e83d1ec1 100644
+--- a/src/ruby_process3_entities_2.c
++++ b/src/ruby_process3_entities_2.c
+@@ -862,7 +862,7 @@ void RubyPondTriBumperHandleHitAndDraw(void)
+         group->baseY = gCurrentPinballGame->rubyBumperLogicPosition[i].y / 10 - gCurrentPinballGame->cameraYOffset - 4;
+         gCurrentPinballGame->rubyBumperCollisionPosition[i].x = (-(gCurrentPinballGame->rubyBumperLogicPosition[i].x / 10) + 8) * 2;
+         gCurrentPinballGame->rubyBumperCollisionPosition[i].y = (-(gCurrentPinballGame->rubyBumperLogicPosition[i].y / 10) + 7) * 2;
+-        if (group->baseY < -40)
++        if (CAMERA_CLAMP(group->baseY < -40))
+             group->baseY = -40;
+ 
+         //sprites have a left/right half.
+diff --git a/src/ruby_trigger_targets.c b/src/ruby_trigger_targets.c
+index 08cf884b61023f69c92aab18c7abc376e35cf500..c69efe1ae19d8f66a2896b8246dd9a2d6a42201a 100644
+--- a/src/ruby_trigger_targets.c
++++ b/src/ruby_trigger_targets.c
+@@ -62,7 +62,7 @@ void UpdateChikoritaAttackAnimation(void)
+     if (group->active)
+     {
+         group->baseY = 296 - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY > 180)
++        if (CAMERA_CLAMP(group->baseY > 180))
+             group->baseY = 180;
+ 
+         for (i = 0; i < 2; i++)
+@@ -135,7 +135,7 @@ void UpdateChikoritaAttackAnimation(void)
+ 
+         group->baseX = (gCurrentPinballGame->chikoritaProjectileX / 20) + 71u - gCurrentPinballGame->cameraXOffset;
+         group->baseY = gCurrentPinballGame->chikoritaProjectileY + 248u - gCurrentPinballGame->cameraYOffset;
+-        if (group->baseY > 190)
++        if (CAMERA_CLAMP(group->baseY > 190))
+             group->baseY = 190;
+ 
+         oamSimple = &group->oam[0];
+diff --git a/src/sapphire_process3.c b/src/sapphire_process3.c
+index 6efd3749f69ce3989aa4825c5e91fb27c44077ec..ede2d94ef2648d1eddcf5355f39625ca6b6d0532 100644
+--- a/src/sapphire_process3.c
++++ b/src/sapphire_process3.c
+@@ -58,7 +58,7 @@ void UpdateSapphireBoardEntityRendering(void)
+     ProcessBannerCameraTransition();
+     AnimateOneUpSprite();
+ 
+-    if (gCurrentPinballGame->cameraYViewport < 0x5a)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 0x5a))
+     {
+         UpdateSapphireEggHatchAnimation();
+         UpdateSapphireHatchMachine();
+@@ -81,28 +81,28 @@ void UpdateSapphireBoardEntityRendering(void)
+         gCurrentPinballGame->catchArrowPaletteActive = FALSE;
+     }
+ 
+-    if (gCurrentPinballGame->cameraYViewport < 0x96)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 0x96))
+     {
+         UpdatePelipperPondEntity();
+         DrawSapphireShopSignSprite();
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 0xC4)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 0xC4))
+     {
+         HandleSapphireBumperHit();
+         AnimateWailmerEntity();
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 0xCA)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 0xCA))
+     {
+         DrawSapphireShopGuards();
+     }
+-    if (gCurrentPinballGame->cameraYViewport < 0xDC)
++    if (CAMERA_BAND(gCurrentPinballGame->cameraYViewport < 0xDC))
+     {
+         DrawPikachuSpinner();
+     }
+ 
+     UpdateSapphireSeedotCollection();
+ 
+-    if (0x76 < gCurrentPinballGame->cameraYViewport)
++    if (CAMERA_BAND(0x76 < gCurrentPinballGame->cameraYViewport))
+     {
+         DrawZigzagoonAndRouletteStopPrompt();
+         DrawSapphireSeedotAndBasketSprites();
+@@ -110,7 +110,7 @@ void UpdateSapphireBoardEntityRendering(void)
+ 
+     UpdateSpoinkAnimation();
+ 
+-    if (0xA8 < gCurrentPinballGame->cameraYViewport)
++    if (CAMERA_BAND(0xA8 < gCurrentPinballGame->cameraYViewport))
+         DrawSpoinkSprite();
+ 
+     UpdateKickbackLogic();

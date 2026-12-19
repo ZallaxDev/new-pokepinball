@@ -1,0 +1,9 @@
+# The tables of the intro's sprite sets: bridge/nx_rom_record.c knows each
+# picture by its set's place in the ROM, as tools/intro_pack does.
+symbol gIntroScene1Torchic_SpriteSets
+symbol gIntroScene3Treecko_SpriteSets
+symbol gIntroScene5Mudkip_SpriteSets
+symbol gIntroScene6Chinchou_SpriteSets
+symbol gIntroScene7Parade_SpriteSets
+symbol gIntroScene8WailmerLaunch_SpriteSets
+symbol gIntroScene9BallFlight_SpriteSets

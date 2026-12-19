@@ -1,0 +1,7 @@
+# pret's files this repository does not have. upstream_bootstrap.py deletes them
+# before applying the patches.
+# Written by switch_port/scripts/upstream_patches.py.
+.github/calcrom/calcrom.pl
+.github/calcrom/webhook.sh
+.github/pull_request_template.md
+.github/workflows/build.yml

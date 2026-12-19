@@ -1,0 +1,6 @@
+# The 3D Pokémon (models.pack) that a build without them downloads on its
+# first run: scripts/models_release.py writes this file when it prepares a
+# release of the models' repository. The game refuses any other file.
+url https://github.com/ZallaxDev/assets/releases/download/models-1/models.pack
+size 52869844
+sha256 c44c44c8aeceaa1634b3565c145b31a62967d7ffe20ee0e927fcd4096d444dac

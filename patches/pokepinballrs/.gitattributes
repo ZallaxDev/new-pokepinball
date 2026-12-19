@@ -1,0 +1,2 @@
+# Patches must keep LF line ends on every system (git apply refuses CRLF ones).
+* -text

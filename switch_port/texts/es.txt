@@ -1,0 +1,480 @@
+# The game's texts in Spanish. The same keys as en.txt, which is the reference
+# and explains each section and the format. A {value} goes where the sentence
+# needs it, without the :d of the English.
+
+
+[format]
+thousands = .
+decimal = ,
+percent = {number}%
+degrees = {number}°
+metres = {number} m
+kilograms = {number} kg
+feet_inches = {feet}'{inches}"
+pounds = {number} lbs
+megabytes = {number} MB
+
+[hint]
+choose = Elegir
+back = Volver
+close = Cerrar
+cancel = Cancelar
+delete = Borrar
+continue = Continuar
+quit = Salir
+open = Abrir
+
+[link]
+title = Cable link
+no_partner = No se ha encontrado otra consola.
+no_dex = El intercambio de la Pokédex por cable no está disponible.
+no_scores = El intercambio por cable no está disponible.
+
+[table]
+ruby = RUBY
+sapphire = SAPPHIRE
+
+[title]
+press_start = PULSA START
+tap_to_start = TOCA PARA EMPEZAR
+game_start = JUGAR
+continue = CONTINUAR
+pokedex = POKéDEX
+options = OPCIONES
+hi_score = RÉCORDS
+delete_save = ¿BORRAR LOS DATOS GUARDADOS?
+yes = SÍ
+no = NO
+select = ELEGIR
+back = VOLVER
+field_select = ELIGE MESA
+mode_new = NUEVO
+mode_classic = CLÁSICO
+best_score = RÉCORD EN {table}
+ball_speed = VELOCIDAD DE BOLA
+speed_normal = NORMAL
+speed_slow = LENTA
+
+[area]
+forest = Bosque
+plains = Llanura
+ocean = Océano
+cave = Cueva
+safari = Zona Safari
+volcano = Volcán
+lake = Lago
+wilderness = Páramo
+ruins = Ruinas
+
+[ball]
+poke = Poké Ball
+great = Super Ball
+ultra = Ultra Ball
+master = Master Ball
+
+[shop]
+title = TIENDA
+latios = Latios
+latias = Latias
+ball_saver = Salvabolas {seconds} s
+ball_upgrade = Mejora de bola
+bonus_time = +30 s de fase bonus
+pichu = Pichu Saver
+spheal_whiscash = Spheal con Whiscash
+spheal_pelipper = Spheal con Pelipper
+extra_ball = Bola extra
+saver_30_help = Si la bola se cuela en los próximos 30 s, {latios} la devuelve al lanzador.
+saver_60_help = Si la bola se cuela en el próximo minuto, {latios} la devuelve al lanzador.
+saver_90_help = Noventa segundos con {latios} vigilando el desagüe.
+ball_upgrade_help = Sube un nivel la bola: cada golpe da más puntos.\nDe {from} a {to}
+bonus_time_help = Treinta segundos más en la próxima fase de bonus.
+pichu_help = Pichu se une a Pikachu para cubrir las calles laterales.
+spheal_help = Te lleva a la fase de bonus de Spheal.
+extra_ball_help = Una bola más para esta partida.
+need_coins = Te faltan {coins} monedas
+sold_out = AGOTADO
+bought = ¡COMPRADO!
+buy = Comprar
+leave = Salir
+
+[evolution]
+title = EVOLUCIÓN
+from = de {name}
+stage = Fase
+evolve = Evolucionar
+done = ¡HA EVOLUCIONADO!
+
+[caught]
+title = ¡CAPTURADO!
+number = Nº {number} · Pokédex
+new = NUEVO EN LA POKéDEX
+
+[banner]
+catch = ¡A CAPTURAR!
+catch_help = Golpea los bumpers y destapa al Pokémon
+evolution = ¡EVOLUCIÓN!
+evolution_help = Elige quién evoluciona
+travel = ¡DE VIAJE!
+travel_help = Toma un carril y entra por el centro
+jirachi = ¡JIRACHI!
+jirachi_help = Un deseo a las estrellas
+triple = ¡GOLPE TRIPLE!
+triple_help = {name} destapa al Pokémon
+ball_saved = ¡BOLA SALVADA!
+time_up = ¡TIEMPO!
+
+[travel]
+title = VIAJE
+question = ¿Viajar a\n{area}?
+from = Ahora en: {area}
+go = Viajar
+stay = Quedarse
+painting = Pintando el camino…
+welcome = ¡Bienvenido!
+new_area = NUEVA ZONA
+
+[bonus]
+title = BONUS DE BOLA
+balls_left = Quedan {balls}
+last_ball = Última bola
+caught = Pokémon capturados
+evolutions = Evoluciones
+areas = Zonas visitadas
+slots = Tragaperras
+pika_saver = Pika Saver
+score = PUNTOS
+subtotal = Subtotal
+total = TOTAL
+skip = Saltar
+speed_up = Acelerar
+
+[over]
+final_score = PUNTUACIÓN FINAL
+caught = {count} capturados
+high_score = ¡NUEVO RÉCORD! · {rank}.º EN {table}
+
+[stage]
+title = FASE DE BONUS
+cleared = ¡SUPERADA!
+yours = ¡{name} es tuyo!
+beaten = Has vencido a {name}
+spheal = RESULTADOS SPHEAL
+spheal_in = Spheal encestados
+balls_in = Bolas encestadas
+
+[pause]
+title = PAUSA
+options = Opciones
+save = Guardar y salir
+quit = Salir sin guardar
+continue_help = Vuelve a la mesa, tal como la dejaste.
+options_help = Sonido, imagen, controles y cámara.
+save_help = La partida se guarda: sigue desde el título.
+quit_help = Vuelve al título. Esta partida se pierde.
+accept = Aceptar
+resume = Continuar
+quit_question = ¿Salir sin guardar?
+quit_text = Se perderá la partida en curso.
+
+[scores]
+title = RÉCORDS
+title_new = NUEVO RÉCORD
+you = TÚ
+new = ¡NUEVO RÉCORD!
+best = ¡MEJOR PUNTUACIÓN!
+enter_name = N.º {rank} en {table} - escribe tu nombre
+key_delete = BORRAR
+key_ok = OK
+key_space = ESPACIO
+letter = Letra
+move = Mover
+next = Siguiente
+previous = Atrás
+board = Tablero
+tap = Toca para seguir
+press_start = Pulsa START
+dex_complete = ¡POKÉDEX COMPLETA!
+dex_complete_text = Has capturado todos los Pokémon. ¡Enhorabuena!
+dex_complete_ok = Vale
+delete = ¿Borrar los récords?
+delete_text = Las dos tablas vuelven a las puntuaciones iniciales.
+
+[dex]
+title = POKéDEX
+caught = Capturado
+by_link = Por cable
+seen = Visto
+unseen = Sin ver
+caught_count = Capturados {count}/{all}
+seen_count = Vistos {count}
+height = Altura
+weight = Peso
+category = Categoría
+not_seen = Todavía no has visto a este Pokémon.
+not_caught = Captúralo para ver su ficha completa.
+read = Leer su ficha
+page = Página
+entry = Ficha
+delete = ¿Borrar la Pokédex?
+delete_text = Se olvidan todos los Pokémon vistos y capturados.
+
+[language]
+badge = IDIOMA
+step = Idioma
+title = Elige tu idioma
+later = Podrás cambiarlo más tarde en las opciones.
+system = Sistema
+soon = Pronto
+
+[rom]
+badge = TU JUEGO
+step = Juego
+title = Necesitas tu propia ROM
+why = Este programa no incluye el juego original. Elige tu copia de Pokémon Pinball: Ruby & Sapphire: la versión americana, en un archivo .gba.
+choose = ELEGIR EL ARCHIVO
+once = Se lee una sola vez. Tu archivo no se modifica ni se envía a ningún sitio.
+drop = También puedes soltar el archivo en esta ventana.
+again = Hace falta la ROM otra vez
+again_text = Los datos del juego se han dañado y no se pueden reparar. Elige otra vez tu ROM: tus partidas guardadas se conservan.
+list = Elige el archivo
+above = Carpeta anterior
+empty = Aquí no hay archivos .gba ni carpetas.
+checking = Comprobando la ROM…
+preparing = Preparando las mesas…
+moment = Tarda un momento, solo esta vez.
+ready = ¡La ROM es correcta!
+ready_text = No se te volverá a pedir la ROM.
+last = Últimos preparativos…
+last_text = Tarda un momento, solo esta vez.
+stop = ¿Quieres parar?
+stop_text = Se pierde lo hecho y tendrás que elegir otra vez el archivo. Tu ROM no se toca.
+stop_yes = Parar
+stop_no = Seguir
+another = ELEGIR OTRO
+try_again = REINTENTAR
+close = CERRAR EL JUEGO
+not_game = Este archivo no es el juego
+not_game_text = «{file}» no es Pokémon Pinball: Ruby & Sapphire.
+region = Es la versión de otra región
+region_text = Tu archivo es la versión {region}. Hace falta la americana, que tiene el código BPPE.
+cut = El archivo está incompleto
+cut_text = Tiene {have} de {total}. Vuelve a copiarlo del original y prueba otra vez.
+long = El archivo es demasiado largo
+long_text = Pasa de los 8 MB del original: esta ROM está modificada. Hace falta una copia exacta.
+changed = No es una copia exacta
+changed_text = La ROM está dañada o modificada (una traducción, trucos o un parche). Hace falta una copia igual que la original.
+zip = El archivo está comprimido
+zip_text = Saca el archivo .gba de «{file}» y elígelo.
+unopened = No se puede abrir el archivo
+unopened_text = Ya no está en su sitio o no hay permiso para leerlo.
+unread = No se puede leer entero
+unread_text = La lectura ha fallado a medias. Revisa la tarjeta o el disco donde está, o cópialo en otro sitio.
+space = No hay espacio suficiente
+space_text = El juego necesita {size} libres para guardar sus datos. Libera espacio y vuelve a intentarlo.
+folder = El juego no puede guardar sus datos
+folder_text = No se puede escribir en su carpeta. Revisa los permisos, o que la tarjeta no esté bloqueada:
+memory = No hay memoria suficiente
+memory_text = Cierra otros programas y vuelve a intentarlo.
+applet = Ábrelo a través de un juego
+applet_text = Esta primera vez hace falta toda la memoria de la consola. Cierra esto, mantén pulsado R mientras abres cualquier juego y entra desde el menú homebrew que aparece. Después también valdrá el álbum.
+pack = No se abren los datos del juego
+pack_text = Cierra otros programas que puedan estar usándolos y vuelve a intentarlo.
+failed = No se ha podido terminar
+failed_text = Algo ha fallado al preparar el juego. Vuelve a intentarlo; si se repite, el archivo log.txt dice por qué.
+
+[models]
+badge = MODELOS 3D
+step = Modelos
+title = Los Pokémon en 3D
+why = El juego los necesita para jugar. Se descargan una sola vez: {size}.
+download = DESCARGAR
+go_on = SEGUIR DESCARGANDO
+try_again = REINTENTAR
+part_here = Ya hay {have} de {total}
+by_hand = Sin conexión, copia models.pack en:
+connecting = Conectando…
+downloading = Descargando los Pokémon en 3D…
+checking = Comprobando el archivo…
+ready = ¡Listo!
+progress = {have} de {total}
+percent = {number} %
+stop = Parar
+failed = No se ha podido terminar
+no_connection = No hay conexión. Comprueba la red y vuelve a intentarlo: lo descargado se conserva.
+server = El servidor no tiene el archivo ahora mismo. Prueba más tarde o busca una versión más nueva del juego.
+disk = No se puede guardar el archivo. Libera espacio y vuelve a intentarlo.
+wrong = Lo descargado no es el archivo correcto. Vuelve a intentarlo o busca una versión más nueva del juego.
+wrong_copy = El models.pack de la carpeta del juego está dañado o es de otra versión.
+
+[options]
+title = OPCIONES
+tab_game = Juego
+tab_controls = Controles
+tab_sound = Sonido
+tab_picture = Imagen
+tab_camera = Cámara
+tab_room = Sala
+tag_gba = GBA
+tag_new = NUEVO
+tag_pc = SOLO PC
+change = Cambiar
+set = Asignar
+restore = Restaurar
+play = Reproducir
+press_button = Pulsa un botón
+off = No
+on = Sí
+card_game = El idioma y las ayudas cambian al momento; los Pokémon y fondos del tablero se ven en la próxima mesa.
+card_touch = Los cambios se ven en la mesa. Durante la partida, el botón de pausa abre un menú con estas opciones.
+card_pad = Los cambios se ven en la mesa. Durante la partida, Y abre estas opciones sobre ella para verlos al momento.
+sound_test = PRUEBA DE SONIDO
+sound_tap = Toca una pista para oírla
+sound_pick = Elige una pista y pulsa
+
+[controls]
+gba_buttons = BOTONES GBA · {setup}
+own = PROPIA
+on_this_port = EN ESTE PORT
+left_flipper = Flipper izq.
+right_flipper = Flipper der.
+nudge_left = Golpe izq.
+nudge_right = Golpe der.
+nudge_up = Golpe arriba
+flippers = Flippers
+nudge = Golpe
+zoom = Zoom
+options = Opciones
+fingers = CON LOS DEDOS
+finger_flippers = Abajo, izquierda o derecha
+finger_nudge = Toca en el centro
+finger_look = Arrastra en el centro
+finger_zoom = Pellizca
+finger_tilt = Dos dedos, arriba o abajo
+look = Mirar arriba o abajo
+tilt = Inclinar la cámara
+
+[opt]
+language = Idioma
+language_help = Idioma de los menús y textos del juego.
+pokemon = Pokémon del tablero
+pokemon_help = Usa los modelos 3D disponibles o conserva los sprites originales.
+pokemon_sprites = Sprites originales
+pokemon_3d = Modelos 3D
+backgrounds = Fondos del tablero
+backgrounds_help = Elige los fondos del tablero sin cambiar el filtro de píxeles.
+backgrounds_original = Originales
+backgrounds_remastered = Remasterizados
+hints = Ayudas de botones
+hints_help = Los botones de cada pantalla, abajo.
+motion = Reducir movimiento
+motion_help = Un fundido simple en lugar de la transición de pokéball, y sin rebotes en esta pantalla.
+setup = Configuración
+setup_help = Las cuatro del GBA y una propia. ZL/ZR y B siguen siendo flippers y golpe elijas la que elijas.
+setup_own = Propia
+left_flipper = Flipper izquierdo
+right_flipper = Flipper derecho
+nudge_left = Golpe a la izquierda
+nudge_right = Golpe a la derecha
+nudge_up = Golpe hacia arriba
+bind_help = Pulsa A y luego el botón nuevo (o dos a la vez). START cancela.
+touch = Controles táctiles
+touch_help = Zonas de la pantalla para flippers y golpe; arrastra y pellizca para la cámara.
+touch_only = Zonas de la pantalla para flippers y golpe. Siguen activos mientras el dedo es el único control: conecta un mando para quitarlos.
+touch_handheld = En modo portátil, zonas de la pantalla para flippers y golpe; arrastra y pellizca para la cámara. En la base, la pantalla no se puede tocar.
+rumble = Vibración
+rumble_help = El mando vibra con los golpes de la bola, como en el original.
+rumble_phone = El mando vibra con los golpes de la bola, como en el original; jugando con el dedo, vibra el teléfono.
+volume = Volumen
+volume_help = Todo el sonido del juego.
+menu_sounds = Sonidos de los menús
+menu_sounds_help = Los sonidos propios de los menús nuevos (pestañas, interruptores, transiciones).
+music_test = Prueba de música
+music_test_help = Las 34 músicas del juego. A reproduce.
+music_test_touch = Las 34 músicas del juego.
+sound_test = Prueba de efectos
+sound_test_help = Los 184 efectos del juego. A reproduce.
+sound_test_touch = Los 184 efectos del juego.
+default_look = Aspecto por defecto
+default_look_help = Imagen, efectos y sala como vienen. La cámara no cambia.
+head_quality = CALIDAD
+resolution = Resolución
+resolution_screen_help = Tamaño al que se dibuja la mesa; Auto sigue a la pantalla.
+resolution_auto = Auto
+resolution_window_help = Se dibuja al tamaño de la ventana o a uno de la pantalla.
+resolution_window = Tamaño de la ventana
+display = Modo de pantalla
+display_help = Pantalla completa o ventana (F11).
+display_window = Ventana
+display_full = Pantalla completa
+orientation = Orientación
+orientation_help = En modo portátil, Auto gira la imagen al girar la consola. En la base, siempre horizontal.
+orientation_auto = Auto
+orientation_landscape = Horizontal
+orientation_portrait = Vertical
+antialias = Antialiasing
+antialias_help = Suaviza los bordes del modelo 3D.
+art = Pixel art
+art_help = Nítido: píxeles originales. HQ: bordes redibujados. Auto: HQ en pantalla grande.
+art_sharp = Nítido
+art_smooth = Suave
+art_auto = Auto
+head_effects = EFECTOS
+lights = Luces del tablero
+lights_help = Las luces encendidas brillan e iluminan el suelo alrededor.
+bloom = Resplandor
+bloom_help = Halo alrededor de las luces brillantes.
+bloom_low = Bajo
+bloom_high = Alto
+shadows = Sombras
+shadows_help = Rampas, paredes, flippers y bola proyectan sombra (rápidas: bordes más duros).
+shadows_soft = Suaves
+shadows_fast = Rápidas
+occlusion = Oclusión ambiental
+occlusion_help = Oscurecimiento suave donde se juntan las superficies.
+reflections = Reflejos de la bola
+reflections_help = La bola refleja la mesa y la sala.
+trail = Estela
+trail_help = Una estela tenue cuando la bola va rápida.
+glass = Cristal
+glass_help = Reflejos en el cristal sobre el tablero.
+vignette = Viñeta
+vignette_help = Esquinas de la pantalla más oscuras.
+colour = Color
+colour_help = Corrección de color de toda la imagen.
+colour_neutral = Neutro
+colour_vivid = Vivo
+colour_warm = Cálido
+colour_cool = Frío
+head_classic = MODO CLÁSICO
+classic_size = Tamaño de la imagen
+classic_size_help = Aumento de los píxeles originales. Automático: la mesa entera a la vista, si no queda pequeña.
+classic_size_auto = Automático
+view = Vista
+view_help = Tablero llena la pantalla; Máquina entera muestra la caja trasera.
+view_playfield = Tablero
+view_machine = Máquina entera
+tilt = Inclinación
+tilt_help = Ángulo de la cámara (mantén la cruceta arriba/abajo en el tablero).
+tilt_touch = Ángulo de la cámara (dos dedos arriba o abajo en el tablero).
+zoom = Zoom
+zoom_help = Mantén L/R en el tablero.
+zoom_touch = Pellizca en el tablero.
+bonus_zoom = Zoom en fases de bonus
+bonus_zoom_help = Tienen su propio zoom; al 100% se ve el tablero a lo ancho.
+height = Altura
+height_help = Mirar arriba o abajo de la mesa (stick derecho en el tablero).
+height_touch = Mirar arriba o abajo de la mesa (arrastra en el tablero).
+background = Fondo de la sala
+background_help = Lo que rodea a la máquina.
+background_black = Negro
+background_arcade = Salón recreativo
+background_beach = Playa de Hoenn
+background_night = Cielo nocturno
+background_neon = Arcade de neón
+background_bedroom = Cuarto de entrenador
+blur = Desenfoque lateral
+blur_help = Suaviza los lados de Arcade de neón y Cuarto de entrenador.
+blur_soft = Suave
+blur_strong = Intenso
+backbox = Marcador trasero
+backbox_help = Puntuación en la pantalla de la caja trasera (vista Máquina entera).

@@ -1,0 +1,11 @@
+# Kecleon
+
+The built-in image generator used the original BG2 composite and a canopy crop as references. The ground and the leaves occupy separate texture atlases. Only the tree meshes sample the leaves.
+
+## kecleon_ground.png
+
+Edit this reference into a clean, high-resolution hand-painted top-down ground-only UV map for a stylized Japanese handheld pinball game. Keep exact same framing, aspect ratio, path geometry, fork positions and widths. The path is buttery yellow sand with warm soft orange shading and a few tiny pebble flecks along borders, the grass is smooth saturated turquoise teal (original hues!) with subtle patches of short lush grass blades and dappled mint tufts on edges. Soft, clean linework, cel-shaded, high quality smooth animation background, no pixels, no dithering. IMPORTANT remove EVERY object. Remove all trees, trunks, shadows, foliage, flowers, sign, boulder, ropes, fences, brown walls and black bar. Continue turquoise grassy meadow to all four edges of the rectangle except where the sandy trails exit. Replace the central blue lake with the SAME smooth sand as the path, NO WATER AT ALL. It is critical the center at 52% x 46% y is pure sand because the pond is drawn separately in 3D. Completely flat overhead texture. No additional plants, foreground props, writing, borders or margins.
+
+## kecleon_leaves.png
+
+Using this crop as color palette and leaf design reference, paint a square seamless game texture of dense bright stylized tree foliage for the canopy of a Japanese handheld game tree. Entire frame, edge to edge, is ONLY overlapping bright green leaves. Broad pointed almond-shaped leaves in loose cascading layers, like the reference. Looking directly at the foliage, interlocking like shingles, natural bunches, each leaf about one-sixth of the image height and one-tenth wide. Vary directions slightly with tips facing mostly DOWN. Clean forest green outlines, deep green shadows under each row, vivid middle green and apple green facets, thin lime highlights on central veins and sunlit upper edges. Charming detailed hand painted cel shaded anime style, smooth crisp edges instead of pixels. Uniform brightness throughout. Flat UV sheet, seamless tile. Absolutely NO trunk, wood, branches, bare areas, turquoise background, sky, grass, rocks, flowers, border, letters or symbols.

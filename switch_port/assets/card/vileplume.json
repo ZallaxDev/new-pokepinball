@@ -1,0 +1,5 @@
+{"view": {"yaw": 0.4, "pitch": 0.42, "roll": 0.05, "zoom": 1.85, "x": -0.05, "y": -0.02},
+ "bends": {
+  "Head": {"bend": [0, 0, 0], "scale": 0.8},
+  "LShoulder": [0, 0, -50],
+  "RShoulder": [0, 0, 50]}}

@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# The first run's language list (src/fe_language.c): who is asked and who is
+# not, what is chosen and kept, with keys and with the finger.
+#   switch_port/scripts/check_language.sh
+# KEEP: a folder to leave the screens in (NAME_language_*.bmp).
+set -uo pipefail
+PORT="$(cd "$(dirname "$0")/.." && pwd)"
+ROM="$(realpath "${ROM:-$PORT/../pokepinballrs.gba}")"
+make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all models >/dev/null || { echo "the build fails"; exit 1; }
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+mkdir "$WORK/game"
+cp "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack "$PORT/build/models/models.pack" "$WORK/game/"
+DATA="$WORK/data"
+export PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$DATA" PINBALL_SIZE=640x360
+FAILED=0
+say() { printf '%-6s %s\n' "$1" "$2"; [ "$1" = ok ] || FAILED=1; }
+
+# NAME: an empty data folder (settings.txt from stdin, if there is something).
+new() { NAME=$1; rm -rf "$DATA"; mkdir "$DATA"; }
+# SYSTEM KEYS [VARIABLE=VALUE or ARGUMENT...]: KEYS an input script in one
+# line; the game is left at frame 60 of the last screen.
+run() {
+    local system=$1 vars=() args=()
+    printf '%b\n' "$2" >"$DATA/input_script.txt"
+    shift 2
+    for a in "$@"; do case $a in [A-Z]*) vars+=("$a") ;; *) args+=("$a") ;; esac; done
+    rm -f "$DATA"/*.bmp
+    (cd "$WORK" && env "${vars[@]}" LANG="$system" PINBALL_EXIT_FRAME=60 timeout 60 "$WORK/game/pinballnx" save=0 \
+        "rom=$ROM" dump=8,50 "${args[@]}" >/dev/null 2>"$WORK/err")
+    STATUS=$?
+    [ -z "${KEEP:-}" ] || { mkdir -p "$KEEP"; for f in "$DATA"/language_*.bmp; do [ ! -e "$f" ] || cp "$f" "$KEEP/${NAME// /-}_${f##*/}"; done; }
+}
+asked() { [ -f "$DATA/language_00008.bmp" ]; }
+waits() { [ -f "$DATA/language_00050.bmp" ] && [ ! -e "$DATA/game.pack" ]; }
+kept() { grep -sqx "language $1" "$DATA/settings.txt"; }  # 0 English, 1 Spanish
+unsaved() { ! grep -sq language "$DATA/settings.txt"; }
+played() { [ $STATUS = 0 ] && [ -f "$DATA/game.pack" ] && ! grep -q '\[error\]' "$WORK/err"; }
+check() {
+    local what=$1
+    shift
+    if eval "$@"; then say ok "$what"; else say WRONG "$what (status $STATUS): $(ls "$DATA" | tr '\n' ' '); $(grep -E 'language|error' "$WORK/err" | tail -3)"; fi
+}
+A='20 A\n23 -'
+
+new spanish; run es_ES.UTF-8 ''
+check "asked before anything else, and it waits" 'asked && waits && unsaved'
+run es_ES.UTF-8 "$A"
+check "A: the system's is kept, and the game goes on" 'asked && kept 1 && played'
+run en_US.UTF-8 ''
+check "   not asked again, whatever the system says now" '! asked && kept 1 && played'
+rm "$DATA/game.pack"; run en_US.UTF-8 ''
+check "   nor if it was left before the import" '! asked && kept 1 && played'
+rm "$DATA/settings.txt"; run en_US.UTF-8 ''
+check "the game's data and no settings: not asked" '! asked && played'
+new override; run en_US.UTF-8 "10 DOWN\n13 -\n$A" volume=30
+check "with another setting in the arguments: kept, and only it" 'asked && kept 1 && played && ! grep -q volume "$DATA/settings.txt" && grep -qx "remastered 1" "$DATA/settings.txt"'
+new start; run es_MX.UTF-8 '20 START\n23 -'
+check "another country's Spanish; START as A" 'asked && kept 1 && played'
+new english; run en_GB.UTF-8 "$A"; check "English" 'asked && kept 0 && played'
+new down; run en_US.UTF-8 "10 DOWN\n13 -\n$A"; check "down: Spanish" 'kept 1 && played'
+new wrap; run en_US.UTF-8 "10 UP\n13 -\n$A"; check "up from the first passes those still to come: Spanish" 'kept 1 && played'
+new around; run en_US.UTF-8 "6 DOWN\n9 -\n12 DOWN\n15 -\n$A"; check "down twice: English again" 'kept 0 && played'
+for system in fr_FR.UTF-8 ja_JP.UTF-8 zh_CN.UTF-8 C ''; do
+    new "system-${system:-none}"; run "$system" "$A"; check "a system in \"$system\": English" 'asked && kept 0 && played'
+done
+new held; run es_ES.UTF-8 '0 A\n40 -'
+check "a button held from before chooses nothing" 'asked && waits && unsaved'
+new quit; run en_US.UTF-8 '10 DOWN\n13 -\n20 B\n23 -'
+check "B leaves: nothing imported nor kept" '[ $STATUS = 0 ] && asked && ! waits && unsaved && [ ! -e "$DATA/game.pack" ]'
+run en_US.UTF-8 ''; check "   and asked the next time" 'asked && waits'
+
+# Those who have played already.
+new save; head -c 32768 /dev/zero >"$DATA/pokepinball.sav"; run es_ES.UTF-8 ''
+check "a saved game and no settings: not asked" '! asked && played'
+new settings; echo 'language 0' >"$DATA/settings.txt"; run es_ES.UTF-8 ''
+check "a language in the settings: not asked, and kept" '! asked && kept 0 && played'
+new partial; echo 'volume 40' >"$DATA/settings.txt"; run es_ES.UTF-8 "$A"
+check "settings without a language: asked, and the rest of them kept" 'asked && kept 1 && grep -qx "volume 40" "$DATA/settings.txt"'
+new argument; run es_ES.UTF-8 '' language=0; check "language= in the arguments: not asked" '! asked && played'
+
+# The finger: the rows, then the button (of 16:9 and 9:16). And with the touch
+# controls off, as they are at first but on Android.
+tap() { printf '%d TOUCH 0 down %s\\n%d TOUCH 0 up %s\\n' "$1" "$2" $(($1 + 3)) "$2"; }
+finger() { new "$1"; echo 'touch 1' >"$DATA/settings.txt"; }
+finger tap; run en_US.UTF-8 "$(tap 10 '.5 .381')"
+check "a tap on Spanish chooses it, and waits" 'asked && waits'
+run en_US.UTF-8 "$(tap 10 '.5 .381')$(tap 25 '.91 .928')"
+check "   and the button goes on" 'asked && kept 1 && played'
+finger tap-soon; run en_US.UTF-8 "$(tap 10 '.5 .455')$(tap 25 '.91 .928')"
+check "a tap on one still to come does nothing" 'kept 0 && played'
+finger tap-quit; run en_US.UTF-8 "$(tap 10 '.79 .928')"
+check "the other button leaves" '[ $STATUS = 0 ] && asked && ! waits && unsaved'
+finger tap-portrait; run en_US.UTF-8 "$(tap 10 '.5 .3875')$(tap 25 '.6 .959')" PINBALL_SIZE=360x640
+check "the same in 9:16" 'asked && kept 1 && played'
+new untouched; run en_US.UTF-8 "$(tap 10 '.5 .381')$(tap 25 '.92 .941')"
+check "the same with the touch controls off, on the buttons' names" 'asked && kept 1 && played'
+new tap-choose; run en_US.UTF-8 "$(tap 10 '.74 .941')"
+check "a tap on the arrows' name does nothing" 'asked && waits'
+[ $FAILED = 0 ] && echo "All right." || exit 1

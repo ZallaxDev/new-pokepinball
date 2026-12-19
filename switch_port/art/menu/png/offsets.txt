@@ -1,0 +1,14 @@
+# name x y: where a picture sits in its whole (logo pixels)
+logo_0 81 5
+logo_1 181 616
+logo_2 911 616
+logo_3 0 343
+logo_4 57 182
+logo_5 269 627
+logo_6 219 51
+logo_ball 83 7
+logo_trail 83 7
+logo_outline 0 0
+logo_base 0 0
+logo_shadow -60 -60
+pokeball 0 0

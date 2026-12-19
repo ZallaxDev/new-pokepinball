@@ -1,0 +1,107 @@
+Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, repository files.
+Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
+
+diff --git a/.gitattributes b/.gitattributes
+old mode 100755
+new mode 100644
+index c200040f66b8b5fa4d3774acade71d9240a3f3b5..b1b429325ed6c8d151d6f05961f47777c9cd3eba
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -1,18 +1,2 @@
+-
+-*.s text eol=lf
+-*.txt text eol=lf
+-Makefile text eol=lf
+-*.mk text eol=lf
+-*.c text eol=lf
+-*.h text eol=lf
+-*.pl text eol=lf
+-*.inc text eol=lf
+-*.sha1 text eol=lf
+-*.sed text eol=lf
+-*.sh text eol=lf
+-
+-*.png binary
+-*.bin binary
+-
+-*.h linguist-language=C
+-*.inc linguist-language=Assembly
++# Auto detect text files and perform LF normalization
++* text=auto
+diff --git a/.gitignore b/.gitignore
+old mode 100755
+new mode 100644
+index 1b7f5648e9a1a935521c50f154e7b16673ceb7aa..2dd5cc9b3d8507e69fbb13b46ad3c0c9c57bdbf5
+--- a/.gitignore
++++ b/.gitignore
+@@ -1,47 +1,33 @@
+-*.exe
+-*.o
+-!expected_objs/*.o
+-*.i
+-*.elf
++# Original decomp build outputs
+ *.gba
+-*.sgm
+-*.sa1
+-*.sg1
++*.elf
++*.map
+ *.1bpp
+ *.4bpp
+ *.8bpp
+ *.gbapal
+ *.lz
+ *.rl
+-*.latfont
+-*.hwjpnfont
+-*.fwjpnfont
+-sound/**/*.bin
+-sound/songs/midi/*.s
+-tools/agbcc
+-*.map
+-*.ld
+-*.bat
+-*.dump
+-*.sa*
+-*.ss*
+-Thumbs.db
+ build/
+-.DS_Store
+-*.ddump
+-baserom.*
+-*.swp
+-*.swo
+-.vscode/
+-
+-# cmake
+-build-cmake-*/
+-compile_commands.json
+-CMakeLists.txt
++tools/agbcc/
+ graphics_rules_generated.mk
+-
+-# clangd
+-.cache/
+-
+-# python
++sound/**/*.bin
++# 3DS port outputs
++*.3dsx
++*.smdh
++3ds_port/build/
++3ds_port/romfs/
++3ds_port/local.mk
++.DS_Store
++3ds_port/scripts/emu/.winid
++# Switch port outputs
++*.nro
++*.nacp
++switch_port/build/
++switch_port/local.mk
++# Android port outputs and downloaded toolchain pieces
++android_port/deps/
++android_port/.gradle/
++android_port/local.properties
++*.apk
+ __pycache__/

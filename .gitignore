@@ -1,0 +1,31 @@
+# The decompilation, fetched and patched by switch_port/scripts/upstream_bootstrap.py,
+# with this repository's folders copied in: everything is built there.
+/build/
+
+# Build outputs, if something is built outside build/upstream
+switch_port/build/
+switch_port/local.mk
+android_port/deps/
+android_port/.gradle/
+android_port/build/
+android_port/app/build/
+android_port/local.properties
+__pycache__/
+*.pyc
+
+# The game's data and anything made from it: never in this repository
+*.gba
+*.sav
+*.pack
+*.glb
+*.nro
+*.nacp
+*.apk
+*.aab
+*.elf
+*.zip
+*.AppImage
+
+# Signing keys
+*.jks
+*.keystore

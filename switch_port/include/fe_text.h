@@ -1,0 +1,43 @@
+#ifndef FE_TEXT_H
+#define FE_TEXT_H
+/*
+ * The texts the player reads, in the language of the settings. They are in
+ * texts/ (one table per language; texts/languages.txt lists them and says how
+ * to add one); scripts/texts.py makes the keys (fe_text_ids.h) and the tables.
+ *
+ *   FeText(TX_SHOP_TITLE)                           shop.title
+ *   FeTextf(TX_SHOP_NEED_COINS, buf, size, coins)   a text with {values}
+ *
+ * A whole sentence is one text: its values go where each language wants them.
+ */
+#include <stdbool.h>
+
+#include "fe_text_ids.h"
+#include "nx_settings.h"
+
+typedef struct
+{
+    const char *code; /* es, pt-BR */
+    const char *name; /* in its own language */
+    bool metric;      /* metres and kilograms */
+} FeLanguage;
+
+/* In the order of NxSettings.language. */
+extern const FeLanguage kFeLanguages[FE_LANGUAGE_COUNT];
+extern const char *const kFeTexts[FE_LANGUAGE_COUNT][TX_COUNT];
+
+static inline const char *FeText(int id) { return kFeTexts[gNxSettings.language][id]; }
+/* Into out (cut at a whole letter if it does not fit); the values in the
+ * order of the English text, checked by the compiler. */
+#define FeTextf(id, out, size, ...) id##_F(out, size, __VA_ARGS__)
+
+static inline bool FeText_Metric(void) { return kFeLanguages[gNxSettings.language].metric; }
+/* The language for a system's code ("es_ES.UTF-8", "es-419", "pt-BR"): that
+ * one, or the same language of another country, or -1. */
+int FeText_FindLanguage(const char *code);
+
+/* n with thousands separators; tenths / 10 with its decimal. */
+void FeText_Number(char *out, int size, unsigned long long n);
+void FeText_Tenths(char *out, int size, unsigned tenths);
+
+#endif
