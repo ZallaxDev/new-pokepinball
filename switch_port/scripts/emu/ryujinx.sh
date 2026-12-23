@@ -20,8 +20,8 @@ REPO="$(cd "$HERE/../../.." && pwd)"
 APP="$(command -v ryujinx || command -v Ryujinx || true)"
 CONF="${RYUJINX_DIR:-$HOME/.config/Ryujinx}"
 SD="$CONF/sdcard"
-DATA="$SD/switch/pokepinball"
-NRO_DEFAULT="$REPO/switch_port/pinballnx.nro"
+DATA="$SD/switch/new-pokepinball"
+NRO_DEFAULT="$REPO/switch_port/new-pokepinball.nro"
 
 running() { pgrep -f -i '(^|/)ryujinx( |$)' >/dev/null; }
 

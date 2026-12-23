@@ -27,7 +27,7 @@ public class PinballActivity extends SDLActivity {
     /**
      * Test runs (debug builds only): the game's options from the launching
      * intent, as on the other platforms' command lines:
-     * adb shell am start -n dev.zallax.pinball/.PinballActivity --es args "script=@soak_ruby exit=3600"
+     * adb shell am start -n dev.zallax.newpokepinball/dev.zallax.pinball.PinballActivity --es args "script=@soak_ruby exit=3600"
      */
     @Override
     protected String[] getArguments() {
@@ -50,6 +50,15 @@ public class PinballActivity extends SDLActivity {
     /** For the native side, whose threads cannot look classes up by name. */
     public ModelsDownload openDownload(String url, long from, boolean test) {
         return new ModelsDownload(url, from, test);
+    }
+
+    /** A new version of the game (UpdateInstall), for the native side too. */
+    public void installUpdate(String path, String sha256) {
+        UpdateInstall.start(this, path, sha256);
+    }
+
+    public int installAnswer() {
+        return UpdateInstall.answer();
     }
 
     /**
@@ -113,6 +122,43 @@ public class PinballActivity extends SDLActivity {
         if (over) {
             Process.killProcess(Process.myPid());
         }
+    }
+
+    /* ── Rumble: the phone's vibrator (Rumble.java), for the native side ── */
+
+    private Rumble rumble;
+
+    private Rumble rumble() {
+        if (rumble == null) {
+            rumble = new Rumble(this);
+        }
+        return rumble;
+    }
+
+    /** Rumble.NONE, ON_OFF, AMPLITUDE or PRIMITIVE. */
+    public int rumbleKind() {
+        return rumble().kind();
+    }
+
+    public void rumbleStart(int ms, int strength, int level) {
+        rumble().start(ms, strength, level);
+    }
+
+    public void rumbleEnd() {
+        rumble().end();
+    }
+
+    public void rumbleStop() {
+        rumble().stop();
+    }
+
+    /** Away from the game, the vibrator stops at once. */
+    @Override
+    protected void onPause() {
+        if (rumble != null) {
+            rumble.stop();
+        }
+        super.onPause();
     }
 
     private void preferSixtyHertz() {

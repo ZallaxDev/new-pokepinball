@@ -19,7 +19,8 @@ vec3 Shaded() {
     float rim = (1.0 - smoothstep(.08, .55, max(dot(n, view), 0.0))) * smoothstep(.0, .8, n.y);
     float spec = max(dot(n, normalize(key + view)), 0.0);
     vec3 colour = paint * ToonShade(n, key, 1.0) + vec3(.25, .48, .68) * rim;
-    colour += vec3(.86, .95, 1.0) * pow(spec, 38.0) * (.22 + .48 * gold);
+    if (spec > 0.65)
+        colour += vec3(.86, .95, 1.0) * pow(spec, 38.0) * (.22 + .48 * gold);
     colour = mix(colour, paint * vec3(1.18, 1.03, .76), .48) * uTint.rgb;
     // Over 1.0 towards white, as post_compose.glsl ends the boards' picture.
     float m = max(colour.r, max(colour.g, colour.b));
@@ -28,6 +29,10 @@ vec3 Shaded() {
 }
 void main() {
     vec3 ink = vec3(.035, .066, .235);
-    vec3 colour = uTint.w > 0.0 ? ink : Shaded() * uKnown.y;
+    vec3 colour;
+    if (uTint.w > 0.0)
+        colour = ink;
+    else
+        colour = Shaded() * uKnown.y;
     fragColour = vec4(mix(colour, vec3(.17, .22, .38), uKnown.x), 1.0);
 }

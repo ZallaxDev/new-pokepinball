@@ -10,7 +10,11 @@
 
 #include "fe_intro.h"
 #include "fe_menu.h"
+#include "fe_collection.h"
+#include "fe_unlock.h"
 #include "fe_first_run.h"
+#include "fe_update.h"
+#include "fe_guide.h"
 #include "fe_options.h"
 #include "fe_board.h"
 #include "fe_ui.h"
@@ -50,6 +54,7 @@ enum
     ROLE_TAP,    /* the intro, the menus: a tap on lifting */
     ROLE_MENU,   /* the options screen (FeOptions_Touch) */
     ROLE_BOARD_UI, /* a screen over the board (FeBoard_Touch) */
+    ROLE_GUIDE,    /* the first game's guide's skip button: acts when lifted on it */
 };
 
 enum
@@ -87,8 +92,8 @@ static unsigned sQueueCount, sPulseFrames;
 static unsigned sPadFrames; /* the pad has been wanted for these */
 static unsigned sClassicFrames; /* and a classic game's buttons */
 
-/* A tap on the remastered menus: the game's cursor is walked to what was
- * tapped (its own keys, one step a pulse), then it is chosen. */
+/* A tap on the remastered menus: what was tapped is marked and chosen as
+ * soon as the screen takes it (the high scores' pages turn by their keys). */
 static struct
 {
     int kind, index; /* FE_HIT_*; FE_HIT_NONE when idle */
@@ -145,7 +150,7 @@ static bool OnRemasteredScreen(void)
 
     if (Context() != NX_INPUT_SCREEN)
         return false;
-    return FeFirstRun_Active() || FeIntro_Active() || NxFrontend_MenuState(&st);
+    return FeFirstRun_Active() || FeIntro_Active() || NxFrontend_DemoShown() || NxFrontend_MenuState(&st);
 }
 
 /* A classic game: the original's keys its screen waits for now (0: none, the
@@ -365,11 +370,6 @@ void NxTouch_PadsGone(void)
     sPadConnected = false;
 }
 
-float NxTouch_PixelsPerInch(void)
-{
-    return sPpi;
-}
-
 void NxTouch_SetScreen(int width, int height, float pixelsPerInch)
 {
     if (width > 0 && height > 0)
@@ -427,17 +427,30 @@ static float FlipperTop(void)
     return sHeight * (sHeight > sWidth ? 0.70f : 0.60f);
 }
 
+/* A finger on one of the port's own screens over the game. */
+static void MenuTouch(int phase, float x, float y)
+{
+    if (FeUnlock_Active())
+        FeUnlock_Touch(phase, x, y);
+    else if (FeCollection_IsOpen())
+        FeCollection_Touch(phase, x, y);
+    else
+        FeOptions_Touch(phase, x, y);
+}
+
 static int RoleAt(Finger *f)
 {
     float x = f->x, y = f->y;
 
     /* (Also over a board: the one an import takes its pictures from, unseen.) */
-    if (FeFirstRun_Active())
+    if (FeFirstRun_Active() || FeUpdate_IsOpen())
         return ROLE_TAP;
-    if (FeOptions_IsOpen())
+    if (FeOptions_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
         return ROLE_MENU;
     if ((f->button = ButtonAt(x, y)) != BUTTON_NONE)
         return ROLE_BUTTON;
+    if (OnBoard() && FeGuide_SkipAt(x, y))
+        return ROLE_GUIDE;
     if ((OnBoard() || Context() == NX_INPUT_PAUSED) && FeBoard_TakesTouch())
         return ROLE_BOARD_UI;
     if (ClassicButtons() != 0)
@@ -461,7 +474,7 @@ static void MenuTap(float x, float y)
     FeMenuState st;
     FeMenuHit hit;
 
-    if (FeFirstRun_Active())
+    if (FeFirstRun_Active() || FeUpdate_IsOpen())
     {
         hit = FeUi_HitTest(x, y);
         if (hit.kind == FE_HIT_BUTTON && (hit.index == FE_BTN_A || hit.index == FE_BTN_B))
@@ -472,7 +485,7 @@ static void MenuTap(float x, float y)
             FeRom_Pick(hit.index);
         return;
     }
-    if (FeIntro_Active())
+    if (FeIntro_Active() || NxFrontend_DemoShown())
     {
         Pulse(KEY_A);
         return;
@@ -536,7 +549,8 @@ static uint16_t ScoresGoal(const FeMenuState *st)
     case FE_HIT_SLOT:
         if (st->subState != HS_NAME)
             return 0;
-        return sGoal.index > st->hs.nameIndex ? KEY_RIGHT : sGoal.index < st->hs.nameIndex ? KEY_LEFT : 0;
+        NxFrontend_SetNameSlot(sGoal.index);
+        return 0;
     case FE_HIT_KEY:
         if (st->subState != HS_NAME)
             return 0;
@@ -619,25 +633,20 @@ static void StepGoal(void)
             break;
         if (st.subState != FE_TITLE_MENU_INPUT && st.subState != FE_TITLE_MENU_INPUT_SAVED)
             return; /* still opening: wait */
-        key = st.cursor < sGoal.index ? KEY_DOWN : st.cursor > sGoal.index ? KEY_UP : KEY_A;
+        /* Straight to it, however far: no steps, no moving sounds. */
+        NxFrontend_TitleSelect(sGoal.index);
+        FeMenu_CursorJump();
+        key = KEY_A;
         break;
     case FE_HIT_CARD:
         if (st.screen != FE_MENU_FIELD_SELECT)
             break;
-        if (st.fieldState == FE_FIELD_BALL_SPEED)
-        {
-            /* The drawer is out: the chosen card confirms, the other closes it. */
-            key = st.field == sGoal.index ? KEY_A : KEY_B;
-            if (key == KEY_B)
-            {
-                Pulse(KEY_B);
-                return; /* then the walk to the other card */
-            }
-            break;
-        }
-        if (st.fieldState != FE_FIELD_CHOOSE)
+        if (st.fieldState != FE_FIELD_CHOOSE && st.fieldState != FE_FIELD_BALL_SPEED)
             return;
-        key = st.field < sGoal.index ? KEY_RIGHT : st.field > sGoal.index ? KEY_LEFT : KEY_A;
+        /* With the drawer out, the chosen card confirms and the other one
+         * takes the drawer. */
+        NxFrontend_SelectField(sGoal.index);
+        key = KEY_A;
         break;
     case FE_HIT_TAB:
     case FE_HIT_SLOT:
@@ -662,7 +671,8 @@ static void StepGoal(void)
     case FE_HIT_SPEED:
         if (st.screen != FE_MENU_FIELD_SELECT || st.fieldState != FE_FIELD_BALL_SPEED)
             break;
-        key = st.ballSpeed < sGoal.index ? KEY_RIGHT : st.ballSpeed > sGoal.index ? KEY_LEFT : KEY_A;
+        NxFrontend_SelectSpeed(sGoal.index);
+        key = KEY_A;
         break;
     default:
         break;
@@ -687,6 +697,10 @@ static void Lifted(Finger *f)
         if (ButtonAt(f->x, f->y) == f->button)
             Pulse(KEY_START);
         break;
+    case ROLE_GUIDE:
+        if (FeGuide_SkipAt(f->x, f->y))
+            FeGuide_Skip();
+        break;
     case ROLE_CENTRE:
         /* A quick tap that did not move: a nudge (the game's L+R through B). */
         if (tap)
@@ -697,7 +711,7 @@ static void Lifted(Finger *f)
             MenuTap(f->x, f->y);
         break;
     case ROLE_MENU:
-        FeOptions_Touch(2, f->x, f->y);
+        MenuTouch(2, f->x, f->y);
         break;
     case ROLE_BOARD_UI:
     {
@@ -741,12 +755,13 @@ void NxTouch_Finger(int64_t id, int phase, float x, float y)
         if (f->role == ROLE_CLASSIC)
             f->padKeys = ClassicKeysAt(x, y);
         if (f->role == ROLE_MENU)
-            FeOptions_Touch(0, x, y);
+            MenuTouch(0, x, y);
         if (f->role == ROLE_BOARD_UI)
             FeBoard_Touch(0, x, y, NULL, 0);
         f->dragFrom = -1;
-        /* The intro skips as soon as it is touched. */
-        if (f->role == ROLE_TAP && FeIntro_Active())
+        /* The intro skips as soon as it is touched, and the title's
+         * demonstration ends. */
+        if (f->role == ROLE_TAP && (FeIntro_Active() || NxFrontend_DemoShown()))
         {
             Pulse(KEY_A);
             f->role = ROLE_NONE;
@@ -778,7 +793,7 @@ void NxTouch_Finger(int64_t id, int phase, float x, float y)
         f->padKeys = ClassicKeysAt(x, y);
         break;
     case ROLE_MENU:
-        FeOptions_Touch(1, x, y);
+        MenuTouch(1, x, y);
         break;
     case ROLE_BOARD_UI:
         FeBoard_Touch(1, x, y, NULL, 0);
@@ -857,7 +872,7 @@ void NxTouch_Frame(void)
             f->padKeys &= ClassicButtons();
         if (f->role >= ROLE_FLIPPER_LEFT && f->role <= ROLE_CENTRE && ClassicButtons() != 0)
             f->role = ROLE_NONE;
-        if (f->role == ROLE_MENU && !FeOptions_IsOpen())
+        if (f->role == ROLE_MENU && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeUnlock_Active())
             f->role = ROLE_NONE;
         if (f->role == ROLE_BOARD_UI && !FeBoard_TakesTouch())
             f->role = ROLE_NONE;
@@ -1034,7 +1049,7 @@ static void DrawZones(void)
 
 void NxTouch_Draw(int width, int height)
 {
-    if (!NxTouch_Enabled() || FeOptions_IsOpen())
+    if (!NxTouch_Enabled() || FeOptions_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
         return;
     sWidth = width, sHeight = height;
     if (OnBoard())

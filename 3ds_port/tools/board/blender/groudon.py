@@ -16,7 +16,7 @@ def prepare(data):
 
 
 def backglass(atlas, cabinet, background):
-    machine.bonus_backglass(atlas, cabinet, background, 'groudon')
+    machine.bonus_backglass(atlas, background is not None, 'groudon')
     legendary.pack_texture(cabinet, 'groudon_shore.png')
     legendary.pack_texture(atlas, 'groudon_lava.png')
 

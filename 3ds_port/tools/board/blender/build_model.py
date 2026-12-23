@@ -576,6 +576,15 @@ def open_field(name):
                                            (40, 200, 392, 440, 2), (230, 252, 406, 426, lip)]:
         solid[start:end, left:right] = np.minimum(solid[start:end, left:right],
                                                  solid[start-trim:end-trim, left:right])
+    if name == 'sapphire':
+        # The launcher pocket widens at the spring on the collision page.
+        # Keep the visible channel straight through that step, including
+        # the chamfers. Leave the rounded end and the upper merge intact.
+        # A six-pixel shoulder separates the two chamfers at the fork.
+        columns = np.arange(220, 231) + .5
+        solid[158:240, 220:231] = np.maximum(solid[158:240, 220:231], columns - 225)
+        x = np.arange(230, 256) + .5
+        solid[148:418, 230:] = abs(x - 242) - 11
     # Leave the collision outline closed at its last sampled row.
     rows = np.arange(D['L'], dtype=np.float32)[:, None] - (D['floor_end'] - 1) + .5
     return np.maximum(solid, np.minimum(rows, 4.0))
@@ -626,6 +635,21 @@ def cabinet(collection, name='ruby'):
     for f in b.bm.faces:
         p = f.calc_center_median()
         if 0 < p.x < 256 and 0 < -p.y < D['floor_end']:
+            # Continue the navy arch over the entire upper chamfer.
+            # The projected bitmap would break it into pale and dark facets.
+            if name == 'sapphire' and 78 < -p.y <= 299 and p.z < CABINET_HEIGHT - .1 and p.x < 228:
+                f.material_index = 1
+                for corner in f.loops:
+                    corner[b.col] = encoded(CABINET_WALL)
+                continue
+            # Keep the flat drawing of the wire supports off the two
+            # upright faces. The launch wires have their own geometry.
+            if name == 'sapphire' and p.x > 228 and 145 < -p.y < 426 and p.z < CABINET_HEIGHT - .1:
+                f.material_index = 1
+                for corner in f.loops:
+                    z = corner.vert.co.z
+                    corner[b.col] = encoded((75, 141, 228) if z > 11 else (24, 50, 114))
+                continue
             # Sapphire's white keyline belongs on the lip only. Projecting
             # the floor down these vertical faces paints the sand across
             # the returns and breaks the violet lining at the elbows.
@@ -764,7 +788,7 @@ def finish_ruby(objs, texture, ours):
     for face in east.polygons:
         x, y = face.center.x, -face.center.y
         # Continue the lip around the whole outer bend below Sharpedo.
-        if 160 < y and (x < 198 or y > 210):
+        if 160 < y:
             outer = x + y * .5 > 279
             enamel(east, face, (24, 189, 24) if outer and face.normal.z > .6 else
                    GUIDE_SIDE if face.normal.z > .1 else CABINET_WALL)
@@ -802,6 +826,24 @@ def finish_ruby(objs, texture, ours):
             enamel(wedge, face, colour)
 
     mesh = next(o.data for o in objs if o.name == 'cabinet')
+    # The old header fold crossed the crown, lifting three cap vertices
+    # and kinking the trim. End the bend behind the entire printed arc.
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:],
+                           plane_co=(0, -74, 0), plane_no=(0, 1, 0), dist=1e-5)
+    uv_layer = bm.loops.layers.uv.active
+    for vertex in bm.verts:
+        x, y, z = vertex.co
+        if 73.99 <= -y < 80 and z >= CABINET_HEIGHT:
+            weight = np.clip((80 - abs(x - 121)) / 25, 0, 1)
+            vertex.co.z -= weight * (z - CABINET_HEIGHT)
+            for loop in vertex.link_loops:
+                if loop.face.material_index == 0:
+                    loop[uv_layer].uv.y = 1 + (y + PROJECT * vertex.co.z) / 512
+    bm.normal_update()
+    bm.to_mesh(mesh)
+    bm.free()
     # The saved cutout follows the pixel steps around the plunger. Align
     # the two inner walls and their bevels before tracing the printed trim.
     moved = set()
@@ -842,10 +884,9 @@ def finish_ruby(objs, texture, ours):
         if launcher:
             enamel(mesh, face, (214, 0, 57))
             continue
-        if x > 239 and -y > 175:
-            enamel(mesh, face, (255, 222, 222))
-        else:
-            enamel(mesh, face, (214, 0, 57))
+        # Keep the launch bevel red through the bend. The white rule
+        # follows the cap, not individual bevel faces.
+        enamel(mesh, face, (214, 0, 57))
         # Distance to the upper edge in the cap's projected texture.
         edge = [(v.x, -v.y - PROJECT * v.z) for i in face.vertices
                 if (v := mesh.vertices[i].co).z >= CABINET_HEIGHT - .01]
@@ -869,8 +910,11 @@ def finish_ruby(objs, texture, ours):
     # The upper rule continues over the outer arch of the launcher.
     mask &= (x < 235) | (y < 170) | ((x > 242) & (y < 411))
     # Smooth the crown across the mesh cuts at the rising header.
-    crown = (abs(x - 121) < 27) & (y < 85)
-    dist[crown] = 72.6 + .005 * (x[crown] - 121)**2 - y[crown]
+    crown = (abs(x - 121) < 42) & (y >= 64) & (y < 85)
+    offset = abs(x[crown] - 121)
+    weight = np.clip((42 - offset) / 18, 0, 1)
+    arc = 72.8 + .0047 * offset**2 - y[crown]
+    dist[crown] = (1 - weight) * dist[crown] + weight * arc
     mask |= (y >= 64) & (y < 85) & (x > 69) & (x < 173)
     mask &= (x >= 62) | (y >= 74)
     white = np.clip((1.15 - abs(dist[mask] - 2.3)) * scale + .5, 0, 1)
@@ -891,6 +935,35 @@ def finish_ruby(objs, texture, ours):
     apron = np.array((140, 222, 148))
     for sheet in (texture, ours):
         sheet[168*scale:236*scale, 66*scale:120*scale] = apron + coverage[..., None] * (RAMP_PLATE - apron)
+    shade_shop_doorway(next(o.data for o in objs if o.name == 'shop.body'))
+
+
+def shade_shop_doorway(mesh):
+    """Darken the shop's open doorway towards its back and under the header.
+    The shop takes no light (shop_palette: its colours are its picture), so
+    with the doors open its recess showed as a flat orange box. Its jambs,
+    floor and threshold run from the wall (radius 32.5 about the drum's
+    axis) to the back (16): their corners' colours make the gradient."""
+    corners = mesh.color_attributes['Col'].data
+    recess = (SHOP_DOOR, RAMP_PLATE, (124, 41, 12))
+
+    def colour_of(p):
+        # The colours are stored as sRGB bytes: one may come back a unit off.
+        read = [c * 255 for c in corners[p.loop_indices[0]].color[:3]]
+        return next((c for c in recess if max(abs(a - b) for a, b in zip(read, c)) < 1.5), None)
+    back = [mesh.vertices[v].co.z for p in mesh.polygons for v in p.vertices if colour_of(p) == (124, 41, 12)]
+    sill = min(back)
+    for p in mesh.polygons:
+        colour = colour_of(p)
+        # (the threshold's outer corners are 36.1 from the axis)
+        if colour is None or max(mesh.vertices[v].co.xy.length for v in p.vertices) > 37:
+            continue
+        for li in p.loop_indices:
+            co = mesh.vertices[mesh.loops[li].vertex_index].co
+            depth = min(1., max(0., (math.hypot(co.x, co.y) - 16) / 14))
+            top = min(1., max(0., (co.z - sill - 12) / 14))
+            k = (.3 + .7 * depth * depth * (3 - 2 * depth)) * (1 - .35 * top * top * (3 - 2 * top))
+            corners[li].color = tuple(c * k / 255 for c in colour) + (1.,)
 
 
 def cabinet_art(name='ruby'):
@@ -948,6 +1021,13 @@ def cabinet_art(name='ruby'):
     rim = u*u + v*v
     plaque[(rim > .91) | ((v < -.7) & (rim > .76))] = (255, 255, 255)
     out[290:330, 96:160] = plaque
+    # Its other face, for the evolutions: the last picture of the sign's turn
+    # to it on the board, drawn in the same place as the plaque.
+    tiles = np.fromfile(os.path.join(stage, 'shop.4bpp'), np.uint8)[6 * 40 * 32:7 * 40 * 32]
+    indices = np.stack((tiles & 15, tiles >> 4), axis=1).reshape(5, 8, 8, 8)
+    plaque = pal[indices.transpose(0, 2, 1, 3).reshape(40, 64)]
+    plaque[(rim > .91) | ((v < -.7) & (rim > .76))] = (255, 255, 255)
+    out[332:372, 96:160] = plaque
     # Two strips of the original BG1 multiplier digits in the unused
     # centre of the cabinet sheet. Bleed one pixel around each 8x8 tile.
     digits = np.array([rgb(v) for v in palette(os.path.join(stage, 'ruby_board.gbapal'))][48:64])
@@ -987,6 +1067,13 @@ RIGHT = [
     (160, 92, 170, 72), (168, 101, 180, 82), (174, 111, 188, 94),
     (179, 122, 194, 106), (182, 133, 199.5, 120), (183, 142, 202, 142)]
 SHOP_CONTACT = 7.5 + 1.65
+
+# The shop's sign: its middle (x to the right, y out from the drum's axis, z),
+# half its width and height, how far its long axis drops over half the width,
+# how far its ends curve back, its lean (y a unit down), its thickness, how
+# much its face stands over the bevel, and the bevel's size (1: the face).
+# The game turns it (nx_table.c's BuildShopSign: the same shape).
+SIGN = (-1., 29.1, 78.5, 26., 15., 2., 8., .29, 5., .9, 1.05)
 
 
 def shop_approach():
@@ -1378,8 +1465,9 @@ def place_shop(name):
     # the lower stroke hidden by the game door) just onto its front.
     b = Builder('shop.sign')
     def badge(u, v, depth):
-        z = 78.5 - 15*v - 2*u
-        return b.vert(cx-1+26*u, 29.1 - 8*u*u + .29*(78.5-z) + depth, z)
+        x0, y0, z0, half, tall, drop, bend, lean = SIGN[:8]
+        z = z0 - tall*v - drop*u
+        return b.vert(cx+x0+half*u, y0 - bend*u*u + lean*(z0-z) + depth, z)
 
     def oval(scale, offset):
         return [badge(scale*math.cos(i*math.tau/24), scale*math.sin(i*math.tau/24), offset)

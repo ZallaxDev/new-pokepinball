@@ -14,11 +14,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fe_credits.h"
+#include "fe_update.h"
 #include "fe_options.h"
 #include "fe_ui.h"
 #include "nx_classic.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
+#include "nx_table.h"
+#include "village_option.h"
 #include "nx_sfx.h"
 
 /* GBA key bits, as NxPlatform_Keys gives them, and the port's above. */
@@ -42,7 +46,7 @@ extern bool NxTouch_Optional(void);
 
 /* ---------- the rows ---------- */
 
-enum { OPT_HEAD, OPT_SEG, OPT_STEP, OPT_TOGGLE, OPT_SLIDER, OPT_RESET, OPT_BIND };
+enum { OPT_HEAD, OPT_SEG, OPT_STEP, OPT_TOGGLE, OPT_SLIDER, OPT_RESET, OPT_BIND, OPT_CREDITS, OPT_UPDATE };
 enum { TAG_NONE, TAG_GBA, TAG_NEW, TAG_PC };
 enum { SPECIAL_NONE, SPECIAL_CONFIG, SPECIAL_BIND, SPECIAL_BGM, SPECIAL_SE, SPECIAL_SCREEN_MODE, SPECIAL_CLASSIC_SCALE,
        SPECIAL_LANGUAGE };
@@ -51,6 +55,9 @@ enum { SPECIAL_NONE, SPECIAL_CONFIG, SPECIAL_BIND, SPECIAL_BGM, SPECIAL_SE, SPEC
 #define ONLY_SCREEN 1u
 /* About a controller's buttons: left out while the finger plays. */
 #define ONLY_PAD 2u
+/* The camera of a kind of board: over a 3D game, only the one being played's. */
+#define ONLY_MAIN 4u
+#define ONLY_BONUS 8u
 
 /* A choice's name: a text, or what is the same in every language. */
 typedef struct
@@ -79,9 +86,9 @@ static const Choice kOffOn[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPTIONS_ON, NULL}, E
 static const Choice kConfig[] = {AS("A"), AS("B"), AS("C"), AS("D"), {TX_OPT_SETUP_OWN, NULL}, END};
 static const Choice kPokemon[] = {{TX_OPT_POKEMON_SPRITES, NULL}, {TX_OPT_POKEMON_3D, NULL}, END};
 static const Choice kBoardArt[] = {{TX_OPT_BACKGROUNDS_ORIGINAL, NULL}, {TX_OPT_BACKGROUNDS_REMASTERED, NULL}, END};
-#ifdef NX_FIXED_SCREEN
+#if defined(NX_FIXED_SCREEN) && !defined(__SWITCH__)
 static const Choice kResolution[] = {{TX_OPT_RESOLUTION_AUTO, NULL}, AS("720p"), AS("900p"), AS("1080p"), END};
-#else
+#elif !defined(NX_FIXED_SCREEN)
 /* PC: the window's size, then the screen's modes (ListScreenModes); the
  * row works on sScreenMode, kept in step with NxSettings.screenWidth. */
 static char sModeText[33][16];
@@ -89,22 +96,26 @@ static Choice sModes[34];
 static int sScreenMode;
 static const Choice kFullscreen[] = {{TX_OPT_DISPLAY_WINDOW, NULL}, {TX_OPT_DISPLAY_FULL, NULL}, END};
 #endif
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
 static const Choice kAa[] = {{TX_OPTIONS_OFF, NULL}, AS("4x"), END};
 #endif
 #ifdef __SWITCH__
 static const Choice kOrientation[] = {{TX_OPT_ORIENTATION_AUTO, NULL}, {TX_OPT_ORIENTATION_LANDSCAPE, NULL},
                                       {TX_OPT_ORIENTATION_PORTRAIT, NULL}, END};
+static const Choice kArt[] = {{TX_OPT_ART_SHARP, NULL}, {TX_OPT_ART_SMOOTH, NULL}, END};
 #else
 static const Choice kArt[] = {{TX_OPT_ART_SHARP, NULL}, {TX_OPT_ART_SMOOTH, NULL}, AS("HQ 4x"), {TX_OPT_ART_AUTO, NULL}, END};
 #endif
 static const Choice kView[] = {{TX_OPT_VIEW_PLAYFIELD, NULL}, {TX_OPT_VIEW_MACHINE, NULL}, END};
+#ifndef __SWITCH__
 static const Choice kShadows[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_SHADOWS_SOFT, NULL}, {TX_OPT_SHADOWS_FAST, NULL}, END};
+#endif
+static const Choice kRumble[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_RUMBLE_LOW, NULL}, {TX_OPT_RUMBLE_MEDIUM, NULL},
+                                 {TX_OPT_RUMBLE_HIGH, NULL}, END};
+#ifndef __SWITCH__
 static const Choice kBloom[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_BLOOM_LOW, NULL}, {TX_OPT_BLOOM_HIGH, NULL}, END};
-static const Choice kBackground[] = {{TX_OPT_BACKGROUND_BLACK, NULL}, {TX_OPT_BACKGROUND_ARCADE, NULL},
-                                     {TX_OPT_BACKGROUND_BEACH, NULL}, {TX_OPT_BACKGROUND_NIGHT, NULL},
-                                     {TX_OPT_BACKGROUND_NEON, NULL},  {TX_OPT_BACKGROUND_BEDROOM, NULL}, END};
 static const Choice kBlur[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_BLUR_SOFT, NULL}, {TX_OPT_BLUR_STRONG, NULL}, END};
+#endif
 static const Choice kGrade[] = {{TX_OPT_COLOUR_NEUTRAL, NULL}, {TX_OPT_COLOUR_VIVID, NULL}, {TX_OPT_COLOUR_WARM, NULL},
                                 {TX_OPT_COLOUR_COOL, NULL}, END};
 static const Choice kClassicScale[] = {{TX_OPT_CLASSIC_SIZE_AUTO, NULL}, AS("x1"), AS("x2"), AS("x3"), AS("x4"), AS("x5"),
@@ -118,14 +129,17 @@ static void Plain(char *out, int size, int n) { snprintf(out, (size_t)size, "%d"
 static void SongNumber(char *out, int size, int n) { snprintf(out, (size_t)size, "BGM %02d", n); }
 static void SoundNumber(char *out, int size, int n) { snprintf(out, (size_t)size, "SE %03d", n); }
 
-#define HEAD(text) {OPT_HEAD, text, TX_NONE, NULL, NULL, 0, 0, 0, NULL, 0, 0, 0, 0}
+#define HEAD(text) HEAD_IF(text, 0)
+#define HEAD_IF(text, flags) {OPT_HEAD, text, TX_NONE, NULL, NULL, 0, 0, 0, NULL, 0, 0, 0, flags}
 #define CHOICE(type, text, help, field, choices, tag)                                                                \
     {type, text, help, &gNxSettings.field, choices, 0, 0, 0, NULL, SPECIAL_NONE, 0, tag, 0}
 #define SEG(text, help, field, choices) CHOICE(OPT_SEG, text, help, field, choices, TAG_NONE)
 #define TOGGLE(text, help, field, tag) CHOICE(OPT_TOGGLE, text, help, field, kOffOn, tag)
 #define SLIDER(text, help, field, lo, hi, st, format, tag)                                                           \
     {OPT_SLIDER, text, help, &gNxSettings.field, NULL, lo, hi, st, format, SPECIAL_NONE, 0, tag, 0}
-#define BIND(text, i) {OPT_BIND, text, TX_OPT_BIND_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_BIND, i, TAG_GBA, ONLY_PAD}
+#define CAMERA(text, help, field, lo, hi, st, format, flags)                                                         \
+    {OPT_SLIDER, text, help, &gNxSettings.field, NULL, lo, hi, st, format, SPECIAL_NONE, 0, TAG_NONE, flags}
+#define BIND(text, i) {OPT_BIND, text, TX_OPT_BIND_HELP_FILLED, NULL, NULL, 0, 0, 0, NULL, SPECIAL_BIND, i, TAG_GBA, ONLY_PAD}
 
 static const Opt kGame[] = {
     /* (A stepper when their names do not fit side by side.) */
@@ -136,25 +150,33 @@ static const Opt kGame[] = {
     {OPT_TOGGLE, TX_OPT_HINTS, TX_OPT_HINTS_HELP, &gNxSettings.hints, kOffOn, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NEW,
      ONLY_PAD},
     TOGGLE(TX_OPT_MOTION, TX_OPT_MOTION_HELP, reduceMotion, TAG_NEW),
+    /* A button that opens the credits (fe_credits.c) in the screen's place. */
+#ifdef ROM_IMPORT
+    TOGGLE(TX_UPDATE_AUTO, TX_UPDATE_AUTO_HELP, updates, TAG_NONE),
+    /* The updates' screen (fe_update.c), over this one. */
+    {OPT_UPDATE, TX_UPDATE_ROW, TX_UPDATE_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, ONLY_SCREEN},
+#endif
+    {OPT_CREDITS, TX_CREDITS_ROW, TX_CREDITS_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, 0},
 };
 
 static const Opt kControls[] = {
-    {OPT_SEG, TX_OPT_SETUP, TX_OPT_SETUP_HELP, &sConfig, kConfig, 0, 0, 0, NULL, SPECIAL_CONFIG, 0, TAG_GBA, ONLY_PAD},
+    {OPT_SEG, TX_OPT_SETUP, TX_OPT_SETUP_HELP_FILLED, &sConfig, kConfig, 0, 0, 0, NULL, SPECIAL_CONFIG, 0, TAG_GBA, ONLY_PAD},
     BIND(TX_OPT_LEFT_FLIPPER, 0),
     BIND(TX_OPT_RIGHT_FLIPPER, 1),
     BIND(TX_OPT_NUDGE_LEFT, 2),
     BIND(TX_OPT_NUDGE_RIGHT, 3),
     BIND(TX_OPT_NUDGE_UP, 4),
     TOGGLE(TX_OPT_TOUCH, TX_OPT_TOUCH_HELP, touch, TAG_NONE),
-    TOGGLE(TX_OPT_RUMBLE, TX_OPT_RUMBLE_HELP, rumble, TAG_NEW),
+    CHOICE(OPT_SEG, TX_OPT_RUMBLE, TX_OPT_RUMBLE_HELP, rumble, kRumble, TAG_NEW),
 };
 
 static const Opt kSound[] = {
     SLIDER(TX_OPT_VOLUME, TX_OPT_VOLUME_HELP, volume, 0, 100, 10, Percent, TAG_NEW),
     SLIDER(TX_OPT_MENU_SOUNDS, TX_OPT_MENU_SOUNDS_HELP, uiVolume, 0, 100, 10, Percent, TAG_NEW),
-    {OPT_STEP, TX_OPT_MUSIC_TEST, TX_OPT_MUSIC_TEST_HELP, &sBgm, NULL, 0, 0, 0, SongNumber, SPECIAL_BGM, 0, TAG_GBA,
+    TOGGLE(TX_OPT_CLASSIC_MUSIC, TX_OPT_CLASSIC_MUSIC_HELP, classicMusic, TAG_NEW),
+    {OPT_STEP, TX_OPT_MUSIC_TEST, TX_OPT_MUSIC_TEST_HELP_FILLED, &sBgm, NULL, 0, 0, 0, SongNumber, SPECIAL_BGM, 0, TAG_GBA,
      ONLY_SCREEN},
-    {OPT_STEP, TX_OPT_SOUND_TEST, TX_OPT_SOUND_TEST_HELP, &sSe, NULL, 0, 0, 0, SoundNumber, SPECIAL_SE, 0, TAG_GBA,
+    {OPT_STEP, TX_OPT_SOUND_TEST, TX_OPT_SOUND_TEST_HELP_FILLED, &sSe, NULL, 0, 0, 0, SoundNumber, SPECIAL_SE, 0, TAG_GBA,
      ONLY_SCREEN},
 };
 
@@ -162,8 +184,9 @@ static const Opt kPicture[] = {
     {OPT_RESET, TX_OPT_DEFAULT_LOOK, TX_OPT_DEFAULT_LOOK_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, 0},
     HEAD(TX_OPT_HEAD_QUALITY),
 #ifdef NX_FIXED_SCREEN
+#ifndef __SWITCH__
     SEG(TX_OPT_RESOLUTION, TX_OPT_RESOLUTION_SCREEN_HELP, resolution, kResolution),
-#ifdef __SWITCH__
+#else
     CHOICE(OPT_SEG, TX_OPT_ORIENTATION, TX_OPT_ORIENTATION_HELP, orientation, kOrientation, TAG_NEW),
 #endif
 #else
@@ -171,13 +194,16 @@ static const Opt kPicture[] = {
      TAG_PC, 0},
     CHOICE(OPT_SEG, TX_OPT_DISPLAY, TX_OPT_DISPLAY_HELP, fullscreen, kFullscreen, TAG_PC),
 #endif
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__SWITCH__)
     SEG(TX_OPT_ANTIALIAS, TX_OPT_ANTIALIAS_HELP, antialias, kAa),
 #endif
-#ifndef __SWITCH__
+#ifdef __SWITCH__
+    SEG(TX_OPT_ART, TX_OPT_ART_SWITCH_HELP, art, kArt),
+#else
     SEG(TX_OPT_ART, TX_OPT_ART_HELP, art, kArt),
 #endif
     HEAD(TX_OPT_HEAD_EFFECTS),
+#ifndef __SWITCH__
     TOGGLE(TX_OPT_LIGHTS, TX_OPT_LIGHTS_HELP, lights, TAG_NONE),
     SEG(TX_OPT_BLOOM, TX_OPT_BLOOM_HELP, bloom, kBloom),
     SEG(TX_OPT_SHADOWS, TX_OPT_SHADOWS_HELP, shadows, kShadows),
@@ -185,8 +211,11 @@ static const Opt kPicture[] = {
     TOGGLE(TX_OPT_OCCLUSION, TX_OPT_OCCLUSION_HELP, occlusion, TAG_NONE),
 #endif
     TOGGLE(TX_OPT_REFLECTIONS, TX_OPT_REFLECTIONS_HELP, reflections, TAG_NONE),
+#endif
     TOGGLE(TX_OPT_TRAIL, TX_OPT_TRAIL_HELP, trail, TAG_NONE),
+#ifndef __SWITCH__
     TOGGLE(TX_OPT_GLASS, TX_OPT_GLASS_HELP, glass, TAG_NONE),
+#endif
     TOGGLE(TX_OPT_VIGNETTE, TX_OPT_VIGNETTE_HELP, vignette, TAG_NONE),
     SEG(TX_OPT_COLOUR, TX_OPT_COLOUR_HELP, grade, kGrade),
     HEAD(TX_OPT_HEAD_CLASSIC),
@@ -196,15 +225,21 @@ static const Opt kPicture[] = {
 
 static const Opt kCamera[] = {
     SEG(TX_OPT_VIEW, TX_OPT_VIEW_HELP, view, kView),
-    SLIDER(TX_OPT_TILT, TX_OPT_TILT_HELP, pitch, 5, 55, 1, Degrees, TAG_NONE),
-    SLIDER(TX_OPT_ZOOM, TX_OPT_ZOOM_HELP, zoom, NX_ZOOM_MIN, NX_ZOOM_MAX, 5, Percent, TAG_NONE),
-    SLIDER(TX_OPT_BONUS_ZOOM, TX_OPT_BONUS_ZOOM_HELP, bonusZoom, NX_ZOOM_MIN, NX_ZOOM_MAX, 5, Percent, TAG_NEW),
-    SLIDER(TX_OPT_HEIGHT, TX_OPT_HEIGHT_HELP, look, -100, 100, 10, Plain, TAG_NONE),
+    TOGGLE(TX_OPT_LAUNCH_CAMERA, TX_OPT_LAUNCH_CAMERA_HELP, launchCamera, TAG_NEW),
+    HEAD_IF(TX_OPT_HEAD_MAIN_TABLES, ONLY_MAIN),
+    CAMERA(TX_OPT_TILT, TX_OPT_TILT_HELP, pitch, 5, 55, 1, Degrees, ONLY_MAIN),
+    CAMERA(TX_OPT_ZOOM, TX_OPT_ZOOM_HELP_FILLED, zoom, NX_ZOOM_MIN, NX_ZOOM_MAX, 5, Percent, ONLY_MAIN),
+    CAMERA(TX_OPT_HEIGHT, TX_OPT_HEIGHT_HELP, look, -100, 100, 10, Plain, ONLY_MAIN),
+    HEAD_IF(TX_OPT_HEAD_BONUS_BOARDS, ONLY_BONUS),
+    CAMERA(TX_OPT_TILT, TX_OPT_TILT_HELP, bonusPitch, 5, 55, 1, Degrees, ONLY_BONUS),
+    CAMERA(TX_OPT_ZOOM, TX_OPT_ZOOM_HELP_FILLED, bonusZoom, NX_ZOOM_MIN, NX_ZOOM_MAX, 5, Percent, ONLY_BONUS),
+    CAMERA(TX_OPT_HEIGHT, TX_OPT_HEIGHT_HELP, bonusLook, -100, 100, 10, Plain, ONLY_BONUS),
 };
 
 static const Opt kRoom[] = {
-    CHOICE(OPT_STEP, TX_OPT_BACKGROUND, TX_OPT_BACKGROUND_HELP, background, kBackground, TAG_NONE),
+#ifndef __SWITCH__
     SEG(TX_OPT_BLUR, TX_OPT_BLUR_HELP, roomBlur, kBlur),
+#endif
     TOGGLE(TX_OPT_BACKBOX, TX_OPT_BACKBOX_HELP, backbox, TAG_NONE),
 };
 
@@ -265,14 +300,20 @@ static struct
 } sHits[MAX_OPT_HITS];
 static int sHitCount;
 static float sUnit = 1;
+/* While the list is drawn: its rows answer only between these (y1 > y0). */
+static float sHitClipY0, sHitClipY1;
 
 static void Hit(int kind, int row, int arg, float cx, float cy, float w, float h)
 {
-    if (sHitCount >= MAX_OPT_HITS)
+    float y0 = cy - h / 2, y1 = cy + h / 2;
+
+    if (sHitClipY1 > sHitClipY0)
+        y0 = fmaxf(y0, sHitClipY0), y1 = fminf(y1, sHitClipY1);
+    if (sHitCount >= MAX_OPT_HITS || y1 <= y0)
         return;
     sHits[sHitCount].kind = kind, sHits[sHitCount].row = row, sHits[sHitCount].arg = arg;
     sHits[sHitCount].x0 = cx - w / 2, sHits[sHitCount].x1 = cx + w / 2;
-    sHits[sHitCount].y0 = cy - h / 2, sHits[sHitCount].y1 = cy + h / 2;
+    sHits[sHitCount].y0 = y0, sHits[sHitCount].y1 = y1;
     sHitCount++;
 }
 
@@ -387,12 +428,16 @@ static float Target(const Opt *o)
 
 static void BuildRows(void)
 {
+    /* (A classic game's board has no camera, and the title no board.) */
+    bool onBoard = S.overlay && !gNxClassic && NxPlatform_InputContext() != NX_INPUT_SCREEN;
+
     S.count = 0;
     S.byTouch = FeUi_ByTouch();
     for (int i = 0; i < kTabs[S.tab].count && S.count < MAX_ROWS; i++)
     {
         const Opt *o = &kTabs[S.tab].rows[i];
-        if (((o->flags & ONLY_SCREEN) && S.overlay) || ((o->flags & ONLY_PAD) && S.byTouch))
+        if (((o->flags & ONLY_SCREEN) && S.overlay) || ((o->flags & ONLY_PAD) && S.byTouch) ||
+            (onBoard && (o->flags & (NxTable_BonusCamera() ? ONLY_MAIN : ONLY_BONUS))))
             continue;
         S.rows[S.count++] = o;
     }
@@ -444,7 +489,8 @@ static void Changed(const Opt *o)
     if (o->special == SPECIAL_SCREEN_MODE)
         ApplyScreenMode();
 #endif
-    /* Turned on, it rumbles a moment, as the original's option did. */
+    /* Turned on or to another level, it rumbles a moment at it, as the
+     * original's option did. */
     if (o->value == &gNxSettings.rumble && gNxSettings.rumble)
         NxPlatform_RumbleTest();
     NxSettings_MarkChanged();
@@ -457,14 +503,19 @@ static void ResetLook(void)
     /* Everything that is not the look stays. */
     gNxSettings.language = keep.language, gNxSettings.view = keep.view;
     gNxSettings.pitch = keep.pitch, gNxSettings.zoom = keep.zoom;
-    gNxSettings.bonusZoom = keep.bonusZoom, gNxSettings.look = keep.look;
+    gNxSettings.look = keep.look, gNxSettings.bonusPitch = keep.bonusPitch;
+    gNxSettings.bonusZoom = keep.bonusZoom, gNxSettings.bonusLook = keep.bonusLook;
     gNxSettings.resolution = keep.resolution;
     gNxSettings.screenWidth = keep.screenWidth, gNxSettings.screenHeight = keep.screenHeight;
     gNxSettings.fullscreen = keep.fullscreen, gNxSettings.orientation = keep.orientation;
     gNxSettings.touch = keep.touch, gNxSettings.rumble = keep.rumble;
     gNxSettings.classic = keep.classic, gNxSettings.classicScale = keep.classicScale;
     gNxSettings.volume = keep.volume, gNxSettings.uiVolume = keep.uiVolume;
+    gNxSettings.classicMusic = keep.classicMusic;
     gNxSettings.hints = keep.hints, gNxSettings.reduceMotion = keep.reduceMotion;
+    gNxSettings.launchCamera = keep.launchCamera, gNxSettings.hand = keep.hand;
+    gNxSettings.guideSeen = keep.guideSeen;
+    gNxSettings.updates = keep.updates, gNxSettings.updateAsked = keep.updateAsked;
     NxSettings_MarkChanged();
     NxSfx_Play(NX_SFX_TOGGLE_ON);
     S.flashT = gFeUi.t; /* the rows flash */
@@ -549,7 +600,8 @@ static void Change(int row, int d, bool viaA)
         n = ChoiceCount(o);
         if (n <= 1)
             return;
-        *o->value = (Value(o) + (d != 0 ? d : 1) + n) % n;
+        v = (Value(o) + (d != 0 ? d : 1) + n) % n;
+        *o->value = v;
         S.stepT[row] = gFeUi.t, S.stepDir = d < 0 ? -1 : 1;
         NxSfx_Play(NX_SFX_SLIDER);
         break;
@@ -574,6 +626,16 @@ static void Change(int row, int d, bool viaA)
     case OPT_RESET:
         if (viaA)
             ResetLook();
+        return;
+    case OPT_CREDITS:
+        if (viaA)
+            FeCredits_Open();
+        return;
+    case OPT_UPDATE:
+#ifdef ROM_IMPORT
+        if (viaA)
+            FeUpdate_Open();
+#endif
         return;
     case OPT_BIND:
         if (viaA)
@@ -643,6 +705,7 @@ void FeOptions_Open(bool overlay)
 #endif
     S.bind = -1, S.playing = -1;
     S.configChanged = false;
+    FeCredits_Close();
     S.repeat = 0;
     S.appearT = -1; /* set by the first frame drawn */
     if (!shown)
@@ -668,6 +731,7 @@ static void Close(void)
 {
     S.open = false;
     S.bind = -1;
+    FeCredits_Close();
     NxSettings_Save();
     /* On the title menu's screen the game writes the save as it leaves. */
     if (S.configChanged && S.overlay)
@@ -686,6 +750,16 @@ bool FeOptions_Update(uint16_t pressed, uint16_t held)
     {
         StepBind(pressed, held);
         return true;
+    }
+    if (FeCredits_IsOpen())
+    {
+        /* B goes back to the options; over a game the keys that close them
+         * still do. */
+        if (S.overlay && (pressed & (KEY_Y | KEY_SELECT | KEY_START)))
+            Close();
+        else
+            FeCredits_Update(pressed, held);
+        return S.open;
     }
     /* Held directions repeat after a pause. */
     if (held & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))
@@ -1152,9 +1226,8 @@ static void Slider(int row, const Opt *o, float rx, float cy, float room, float 
     Hit(HIT_TRACK, row, 0, x0 + tw / 2, cy, tw + 60, 80);
 }
 
-static void ResetButton(int row, float rx, float cy, bool sel, float alpha)
+static void ResetButton(int row, float rx, float cy, bool sel, const char *word, float alpha)
 {
-    const char *word = FeText(TX_OPTIONS_RESTORE);
     float size = FeUi_FitSize(word, 340, 28, FE_FONT_BLACK), h = 76, w = FeUi_TextWidth(word, size, FE_FONT_BLACK) + 68;
     float cx = rx - w / 2;
 
@@ -1257,7 +1330,13 @@ static void Row(const Layout *L, int row, float ry, float alpha)
             Slider(row, o, rx, ctlY, room, alpha);
             break;
         case OPT_RESET:
-            ResetButton(row, rx, ctlY, sel, alpha);
+            ResetButton(row, rx, ctlY, sel, FeText(TX_OPTIONS_RESTORE), alpha);
+            break;
+        case OPT_CREDITS:
+            ResetButton(row, rx, ctlY, sel, FeText(TX_CREDITS_OPEN), alpha);
+            break;
+        case OPT_UPDATE:
+            ResetButton(row, rx, ctlY, sel, FeText(TX_UPDATE_CHECK), alpha);
             break;
         case OPT_BIND:
             Binding(row, o, rx, L->stacked ? labelY : ctlY, alpha);
@@ -1296,13 +1375,20 @@ static void List(const Layout *L, float alpha)
         S.selY = selTop, S.selV = 0;
     Spring(&S.selY, &S.selV, selTop);
 
+    /* The rows stay in their room, a little over it for the selection's
+     * ring and shadow: a row half scrolled out is cut there, not drawn over
+     * the tabs or the help, nor tapped there. */
+    FeDraw_Clip(true, L->list.x - 40, L->list.y - 8, L->list.x + L->list.w + 40, L->list.y + L->list.h + 16);
+    sHitClipY0 = L->list.y, sHitClipY1 = L->list.y + L->list.h;
     for (int i = 0; i < S.count; i++)
     {
         float top = RowTop(L, i), ry = L->list.y + top - S.scroll;
         float h = S.rows[i]->type == OPT_HEAD ? L->headH : L->rowH, a = alpha;
         float enter = gNxSettings.reduceMotion ? 1 : FeUi_OutCubic(FeUi_Tw(gFeUi.t, S.tabT + i * .035f, .4f));
 
-        a *= FeUi_Clamp01((ry + h - L->list.y) / 40) * FeUi_Clamp01((L->list.y + L->list.h - ry) / 40);
+        /* A row going out of the room fades as it goes: whole while most of
+         * it shows, gone when none does. */
+        a *= FeUi_Clamp01((ry + h - L->list.y) / (h * .6f)) * FeUi_Clamp01((L->list.y + L->list.h - ry) / (h * .6f));
         if (a <= 0.01f)
             continue;
         if (i == S.row)
@@ -1322,12 +1408,59 @@ static void List(const Layout *L, float alpha)
             FeUi_Box(FeUi_T(cx, sy), L->list.w, L->rowH, r, FeUi_A(FE_WHITE, 0), FeUi_A(FE_WHITE, 0), FE_BLUE_TOP, 6, a);
         }
     }
+    FeDraw_Clip(false, 0, 0, 0, 0);
+    sHitClipY0 = sHitClipY1 = 0;
     /* Scroll marks. */
     if (S.scroll > 4)
         Chevron(L->list.x + L->list.w / 2, L->list.y - 14, 26, -2, C_GREY, alpha * FeUi_Clamp01(S.scroll / 40));
     if (S.scroll < maxScroll - 4)
         Chevron(L->list.x + L->list.w / 2, L->list.y + L->list.h + 10, 26, 2, C_GREY,
                 alpha * FeUi_Clamp01((maxScroll - S.scroll) / 40));
+}
+
+/* A text that names buttons, with the keyboard's keys when it plays
+ * (nx_platform.c's KeyboardKeys); any other as it is. (A text with values
+ * is known by its _FILLED id: FeTextf fills it.) */
+static const char *KeysText(int id)
+{
+    static char text[512];
+    char pair[24];
+    bool keys = gFeUi.glyphs == FE_GLYPHS_KEYBOARD;
+    const char *a = keys ? NxPlatform_KeyLabel('X') : "A";
+
+    switch (id)
+    {
+    case TX_OPTIONS_CARD_PAD_FILLED:
+        FeTextf(TX_OPTIONS_CARD_PAD, text, sizeof(text), keys ? "Tab" : "Y");
+        return text;
+    case TX_OPT_SETUP_HELP_FILLED:
+        snprintf(pair, sizeof(pair), "%s/%s", NxPlatform_KeyLabel('A'), NxPlatform_KeyLabel('S'));
+        FeTextf(TX_OPT_SETUP_HELP, text, sizeof(text), keys ? pair : "ZL/ZR", keys ? NxPlatform_KeyLabel('Z') : "B");
+        return text;
+    case TX_OPT_BIND_HELP_FILLED:
+        FeTextf(TX_OPT_BIND_HELP, text, sizeof(text), a, keys ? "Enter" : "START");
+        return text;
+    case TX_OPT_MUSIC_TEST_HELP_FILLED:
+        FeTextf(TX_OPT_MUSIC_TEST_HELP, text, sizeof(text), a);
+        return text;
+    case TX_OPT_SOUND_TEST_HELP_FILLED:
+        FeTextf(TX_OPT_SOUND_TEST_HELP, text, sizeof(text), a);
+        return text;
+    case TX_OPT_ZOOM_HELP_FILLED:
+        snprintf(pair, sizeof(pair), "%s/%s", NxPlatform_KeyLabel('Q'), NxPlatform_KeyLabel('W'));
+        FeTextf(TX_OPT_ZOOM_HELP, text, sizeof(text), keys ? pair : "L/R");
+        return text;
+    case TX_OPT_TILT_HELP:
+        return FeText(keys ? TX_OPT_TILT_KEYS : TX_OPT_TILT_HELP);
+    case TX_OPT_HEIGHT_HELP:
+        if (!keys)
+            return FeText(TX_OPT_HEIGHT_HELP);
+        snprintf(pair, sizeof(pair), "%s/%s", NxPlatform_KeyLabel('R'), NxPlatform_KeyLabel('F'));
+        FeTextf(TX_OPT_HEIGHT_KEYS, text, sizeof(text), pair);
+        return text;
+    default:
+        return FeText(id);
+    }
 }
 
 /* A row's help; the camera's say how the finger does it while it plays. */
@@ -1345,18 +1478,18 @@ static const char *HelpText(const Opt *o)
 #endif
     if (FeUi_ByTouch())
     {
-        if (o->value == &gNxSettings.pitch)
+        if (o->value == &gNxSettings.pitch || o->value == &gNxSettings.bonusPitch)
             return FeText(TX_OPT_TILT_TOUCH);
-        if (o->value == &gNxSettings.zoom)
+        if (o->value == &gNxSettings.zoom || o->value == &gNxSettings.bonusZoom)
             return FeText(TX_OPT_ZOOM_TOUCH);
-        if (o->value == &gNxSettings.look)
+        if (o->value == &gNxSettings.look || o->value == &gNxSettings.bonusLook)
             return FeText(TX_OPT_HEIGHT_TOUCH);
         if (o->special == SPECIAL_BGM)
             return FeText(TX_OPT_MUSIC_TEST_TOUCH);
         if (o->special == SPECIAL_SE)
             return FeText(TX_OPT_SOUND_TEST_TOUCH);
     }
-    return FeText(o->help);
+    return KeysText(o->help);
 }
 
 static void Help(const Layout *L, float alpha)
@@ -1411,7 +1544,8 @@ static void Preview(const Layout *L, float alpha)
         } kPort[] = {{"ZL / ZR", TX_CONTROLS_FLIPPERS}, {"B", TX_CONTROLS_NUDGE}, {"L / R", TX_CONTROLS_ZOOM},
                      {"Y", TX_CONTROLS_OPTIONS}};
         uint16_t keys[5][2];
-        char title[96];
+        char title[96], flippers[16], zoom[16];
+        const char *port[4];
 
         if (FeUi_ByTouch())
         {
@@ -1451,9 +1585,17 @@ static void Preview(const Layout *L, float alpha)
         FeUi_Rect(x, y, b->w - 80, 3, C_LINE);
         FeUi_Flush(FE_ID, alpha);
         FeUi_TextFit(FeText(TX_CONTROLS_ON_THIS_PORT), FE_ID, x, y + 36, 24, FE_FONT_BLACK, C_GREY, 0, alpha, b->w - 80);
+        for (int i = 0; i < 4; i++)
+            port[i] = kPort[i].button;
+        if (gFeUi.glyphs == FE_GLYPHS_KEYBOARD) /* (nx_platform.c's KeyboardKeys) */
+        {
+            snprintf(flippers, sizeof(flippers), "%s / %s", NxPlatform_KeyLabel('A'), NxPlatform_KeyLabel('S'));
+            snprintf(zoom, sizeof(zoom), "%s / %s", NxPlatform_KeyLabel('Q'), NxPlatform_KeyLabel('W'));
+            port[0] = flippers, port[1] = NxPlatform_KeyLabel('Z'), port[2] = zoom, port[3] = "Tab";
+        }
         for (int i = 0; i < 4 && y + 80 + i * 42 < b->y + b->h - 24; i++)
         {
-            FeUi_Text(kPort[i].button, FE_ID, x, y + 80 + i * 42, 26, FE_FONT_BLACK, FE_BLUE_BOTTOM, 0, alpha);
+            FeUi_Text(port[i], FE_ID, x, y + 80 + i * 42, 26, FE_FONT_BLACK, FE_BLUE_BOTTOM, 0, alpha);
             FeUi_TextFit(FeText(kPort[i].text), FE_ID, x + 150, y + 80 + i * 42, 26, FE_FONT_BOLD, FE_NAVY, 0, alpha,
                          b->w - 80 - 150);
         }
@@ -1496,7 +1638,7 @@ static void Preview(const Layout *L, float alpha)
         Wrapped(S.tab == 0 ? FeText(TX_OPTIONS_CARD_GAME)
              : FeUi_ByTouch()
                  ? FeText(TX_OPTIONS_CARD_TOUCH)
-                           : FeText(TX_OPTIONS_CARD_PAD),
+                           : KeysText(TX_OPTIONS_CARD_PAD_FILLED),
                 x, iy + r + 70, b->w - 80, 28, 40, C_INK, 6, alpha);
     }
 }
@@ -1518,12 +1660,14 @@ static void Prompts(float alpha)
         int b[4];
 
         b[n] = buttons[0], words[n++] = FeText(TX_HINT_CHOOSE);
-        if (o != NULL && o->type != OPT_BIND && o->type != OPT_RESET)
+        if (o != NULL && o->type != OPT_BIND && o->type != OPT_RESET && o->type != OPT_CREDITS && o->type != OPT_UPDATE)
             b[n] = buttons[1], words[n++] = FeText(TX_OPTIONS_CHANGE);
-        if (o != NULL && (o->type == OPT_BIND || o->type == OPT_RESET || o->special == SPECIAL_BGM ||
-                          o->special == SPECIAL_SE))
-            b[n] = buttons[2], words[n++] = o->type == OPT_BIND ? FeText(TX_OPTIONS_SET)
-                                          : o->type == OPT_RESET ? FeText(TX_OPTIONS_RESTORE)
+        if (o != NULL && (o->type == OPT_BIND || o->type == OPT_RESET || o->type == OPT_CREDITS || o->type == OPT_UPDATE ||
+                          o->special == SPECIAL_BGM || o->special == SPECIAL_SE))
+            b[n] = buttons[2], words[n++] = o->type == OPT_BIND      ? FeText(TX_OPTIONS_SET)
+                                          : o->type == OPT_RESET   ? FeText(TX_OPTIONS_RESTORE)
+                                          : o->type == OPT_CREDITS ? FeText(TX_CREDITS_OPEN)
+                                          : o->type == OPT_UPDATE  ? FeText(TX_UPDATE_CHECK)
                                                                    : FeText(TX_OPTIONS_PLAY);
         if (FeUi_ByTouch())
             n = 0; /* the rows are tapped where they are */
@@ -1550,6 +1694,12 @@ static void DrawBody(const Layout *L, float alpha)
     }
     if (S.row < 0)
         S.row = FirstRow();
+    if (FeCredits_IsOpen())
+    {
+        /* In the room of the tabs, the rows, their help and the preview. */
+        FeCredits_Draw(L->tabs.x, L->tabs.y, L->tabs.w, L->help.y + L->help.h - L->tabs.y, alpha);
+        return;
+    }
     Tabs(L, alpha);
     List(L, alpha);
     Help(L, alpha);
@@ -1571,26 +1721,53 @@ void FeOptions_DrawScreen(void)
     S.lastDrawT = gFeUi.t;
     L = MakeLayout(1);
     FeUi_MenuBackground(0);
-    FeUi_Badge(FeText(TX_OPTIONS_TITLE), gFeUi.w / 2, L.badgeY, FeUi_Clamp01((gFeUi.t - S.enterT) * 3));
+    FeUi_Badge(FeText(FeCredits_IsOpen() ? TX_CREDITS_TITLE : TX_OPTIONS_TITLE), gFeUi.w / 2, L.badgeY,
+               FeUi_Clamp01((gFeUi.t - S.enterT) * 3));
     DrawBody(&L, FeUi_Clamp01((gFeUi.t - S.enterT) * 4));
+}
+
+/* The overlay's clock, and how far in its panel is at a moment of it. */
+static float sOverlayT;
+
+static float Appear(float t)
+{
+    return gNxSettings.reduceMotion ? 1 : FeUi_Clamp01((t - S.appearT) / .35f);
+}
+
+bool FeOptions_Covers(int width, int height, float part[4])
+{
+    /* Within the panel's rounded corners (48) and its smooth edge. */
+    const float inset = 16;
+    float unit = fminf((float)width, (float)height) / 1080.0f;
+    Layout L;
+
+    if (!S.open || !S.overlay || S.appearT < 0)
+        return false;
+    if (gFeUi.w != width / unit || gFeUi.h != height / unit)
+        return false; /* (the picture's size has just changed: next frame) */
+    L = MakeLayout(Appear(sOverlayT + 1 / 60.0f));
+    part[0] = fmaxf(0, (L.panel.x + inset) / gFeUi.w), part[1] = fmaxf(0, (L.panel.y + inset) / gFeUi.h);
+    part[2] = fminf(1, (L.panel.x + L.panel.w - inset) / gFeUi.w);
+    part[3] = fminf(1, (L.panel.y + L.panel.h - inset) / gFeUi.h);
+    return part[0] < part[2] && part[1] < part[3];
 }
 
 void FeOptions_DrawOverlay(NxGfxTexture *out, int width, int height)
 {
-    static float t;
+    float t;
     float unit = fminf((float)width, (float)height) / 1080.0f, appear;
     Layout L;
 
     if (!S.open || !S.overlay)
         return;
-    t += 1 / 60.0f;
+    t = sOverlayT += 1 / 60.0f;
     FeDraw_BeginOver(out, width, height, width / unit, height / unit);
     FeUi_BeginFrame(width / unit, height / unit, unit, t, 0);
     sHitCount = 0;
     sUnit = unit;
     if (S.appearT < 0)
         S.appearT = t, S.tabT = t, S.tabW = 0;
-    appear = gNxSettings.reduceMotion ? 1 : FeUi_Clamp01((t - S.appearT) / .35f);
+    appear = Appear(t);
     L = MakeLayout(appear);
     /* The rest of the picture a little darker: the panel reads over it. */
     FeDraw_Fill(0.02f, 0.04f, 0.10f, 0.30f * appear);
@@ -1599,7 +1776,7 @@ void FeOptions_DrawOverlay(NxGfxTexture *out, int width, int height)
     FeUi_Box(FeUi_T(L.panel.x + L.panel.w / 2, L.panel.y + L.panel.h / 2), L.panel.w, L.panel.h, 48,
              FE_HEX(0xf6f9ff, 1), FE_HEX(0xe6eefb, 1), FE_WHITE, 4, 1);
     Hit(HIT_PANEL, -1, 0, L.panel.x + L.panel.w / 2, L.panel.y + L.panel.h / 2, L.panel.w, L.panel.h);
-    FeUi_Badge(FeText(TX_OPTIONS_TITLE), L.panel.x + L.panel.w / 2, L.badgeY, 1);
+    FeUi_Badge(FeText(FeCredits_IsOpen() ? TX_CREDITS_TITLE : TX_OPTIONS_TITLE), L.panel.x + L.panel.w / 2, L.badgeY, 1);
     if (NxTouch_Enabled())
     {
         /* Close: a round button at the panel's top right. */
@@ -1630,6 +1807,21 @@ void FeOptions_Touch(int phase, float px, float py)
 
     if (!S.open)
         return;
+    if (FeCredits_IsOpen())
+    {
+        /* The card drags; a tap: Back, or the overlay's close button (back
+         * to the options as well). */
+        bool dragged = FeCredits_Touch(phase, x, y);
+        if (phase == 2 && !dragged)
+        {
+            FeMenuHit prompt = FeUi_HitTest(px, py);
+            int i = HitAt(x, y, -1);
+            if ((prompt.kind == FE_HIT_BUTTON && prompt.index == FE_BTN_B) || (i >= 0 && sHits[i].kind == HIT_CLOSE))
+                FeCredits_Close(), NxSfx_Play(NX_SFX_TAB);
+        }
+        sTouch.down = false;
+        return;
+    }
     if (phase == 0)
     {
         sTouch.down = true, sTouch.moved = false;
@@ -1728,7 +1920,7 @@ void FeOptions_Touch(int phase, float px, float py)
             break;
         case HIT_PLAY:
         case HIT_TOGGLE:
-        case HIT_RESET:
+        case HIT_RESET: /* (and the credits' button) */
         case HIT_BIND:
             SelectRow(sHits[i].row);
             Change(sHits[i].row, 0, true);

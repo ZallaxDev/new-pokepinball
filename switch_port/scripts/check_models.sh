@@ -6,11 +6,13 @@
 #   switch_port/scripts/check_models.sh
 # ROM: the ROM to import (default: the one the repository builds).
 # KEEP: a folder to leave the screens in (models_*.bmp), instead of removing them.
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="$(realpath "${ROM:-$PORT/../pokepinballrs.gba}")"
-MODELS="$PORT/build/models/models.pack"
-make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all models >/dev/null || { echo "the build fails"; exit 1; }
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
+make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all $([ -n "${MODELS_PACK:-}" ] || echo models) >/dev/null || { echo "the build fails"; exit 1; }
 WORK="$(mktemp -d)"
 SERVER=8765
 trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$WORK"' EXIT

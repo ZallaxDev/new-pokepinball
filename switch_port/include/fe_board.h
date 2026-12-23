@@ -26,6 +26,7 @@ enum
     FE_BOARD_TRAVEL,   /* the zone change: asked, then painted */
     FE_BOARD_BONUSEND, /* a bonus board won (or Spheal's results) */
     FE_BOARD_TIMEUP,   /* a bonus board's time ran out */
+    FE_BOARD_BONUSASK, /* the centre hole asks: into the next bonus stage (A) or not (B) */
 };
 
 /* How a bonus board ended (FE_BOARD_BONUSEND). */
@@ -68,6 +69,7 @@ typedef struct
     int step;   /* the game's own step within the screen, and its timer */
     int timer;
     bool paused; /* the pause screen, over whatever shows (any board) */
+    bool classic; /* a classic game: only what the original's own picture lacks (FE_BOARD_BONUSASK) */
     struct
     {
         uint64_t score;
@@ -133,8 +135,8 @@ typedef struct
     struct
     {
         int from, to;  /* areas (the game's AREA_*) */
-        bool asking;   /* A travels, B stays (step 0); else painting (step 1) */
-        bool arrived;  /* the new area painted in */
+        bool asking;   /* A travels, B stays (step 0); else on the way (step 1) */
+        bool arrived;  /* in the new area: its name shows */
     } travel;
     struct
     {
@@ -149,6 +151,10 @@ typedef struct
     } end;
 } FeBoardState;
 
+/* A game starts (or one saved goes on): nothing of the one before shows,
+ * neither its last screen nor its pause, still fading where it left them. */
+void FeBoard_NewGame(void);
+
 /* The moment's screen over out's picture (the table, drawn). */
 void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *state);
 
@@ -156,6 +162,9 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
 
 /* false: no board, or nothing of the frontend's to show. */
 bool NxFrontend_BoardState(FeBoardState *out);
+/* The game the title plays by itself when left alone is on the board: it asks
+ * for START as the title does, and any key or touch leaves it. */
+bool NxFrontend_DemoShown(void);
 /* The mode's countdown (the GBA's corner digits, drawn anew): false, none. */
 typedef struct
 {
@@ -175,6 +184,8 @@ bool NxFrontend_MonPortrait(int species, int flag, uint8_t rgba[48 * 32 * 4]);
  * 2 up. Taking: the screen shown takes touches (not the flippers). The
  * keys a touch means go to keys (GBA bits, pressed one after another). */
 bool FeBoard_TakesTouch(void);
+/* One of its screens, or the pause, is on the board (or leaving it). */
+bool FeBoard_Showing(void);
 int FeBoard_Touch(int phase, float x, float y, uint16_t *keys, int max);
 /* The shop's or the evolution's card a touch chose (-1: none): the game's
  * cursor is walked there a step at a time, as the game takes its keys. */

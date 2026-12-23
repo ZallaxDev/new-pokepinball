@@ -23,10 +23,8 @@ enum
     BOARD_H = 512,
     SHEET_W = NX_ROM_CABINET_WIDTH,
     TILE_BYTES = 0x8000, /* every board's set of tiles */
-    /* The logo's place on the first sheet, the backglass's on the second. */
+    /* The backglass's place on the second sheet (led.py's panel). */
     PANEL_TOP = 900,
-    LOGO_W = 200,
-    LOGO_H = 120,
 };
 
 enum { RUBY, SAPPHIRE, DUSCLOPS, KECLEON, KYOGRE, GROUDON, RAYQUAZA, SPHEAL };
@@ -49,8 +47,7 @@ typedef struct
     Layer bg3, bg2, bg1, art, piece, sheet;
     Rgb twice[2 * BOARD_H][2 * BOARD_W];
     uint8_t mask[BOARD_H][BOARD_W], mask2[BOARD_H][BOARD_W];
-    uint8_t sky[LOGO_H][LOGO_W];
-    uint16_t logo[LOGO_H][LOGO_W];
+    Rgb dot[48][48]; /* the backglass's Pokémon, a pixel each (NONE: clear) */
 } Work;
 
 /* ------------------------------------------------------------ the ROM's art */
@@ -93,15 +90,13 @@ static bool Unpack(const uint8_t *src, size_t srcSize, uint8_t *dst, size_t size
     return true;
 }
 
-#define UNPACK(rom, NAME, to) Unpack((rom) + NAME, NAME##_SIZE, to, TILE_BYTES)
-
 static Rgb Colour(unsigned c)
 {
     unsigned r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
     return RGB(r << 3 | r >> 2, g << 3 | g >> 2, b << 3 | b >> 2);
 }
 
-/* The other scale in use (the logo, Kecleon): c * 255 / 31, rounded down. */
+/* The other scale in use (Kecleon): c * 255 / 31, rounded down. */
 static Rgb ColourScaled(unsigned c)
 {
     return RGB((c & 31) * 255 / 31, (c >> 5 & 31) * 255 / 31, (c >> 10 & 31) * 255 / 31);
@@ -366,6 +361,9 @@ static void RubyCabinet(Work *w, const uint8_t *rom)
     Rgb pal[16];
     Palette(pal, rom + ROM_STAGE_RUBY_SHOPSIGN_GBAPAL, 32);
     const uint8_t *roof = rom + ROM_STAGE_RUBY_INTRO_SPRITE_INTRO_SPRITE_SHOP_ROOF_4BPP;
+    /* Its other face, for the evolutions: the last picture of the sign's turn
+     * to it on the board, drawn in the same place as the plaque. */
+    const uint8_t *evo = rom + ROM_STAGE_RUBY_SHOP_4BPP + 6 * 40 * 32;
     for (int y = 0; y < 40; y++)
         for (int x = 0; x < 64; x++)
         {
@@ -373,7 +371,9 @@ static void RubyCabinet(Work *w, const uint8_t *rom)
             int64_t u = 2 * x - 71, v = 50 * (2 * y - 41) - 8 * u; /* over 50 and 1470 */
             int64_t rim = u * u * 2160900 + v * v * 2500;          /* (u² + v²) * 2500 * 1470² */
             bool outside = rim > INT64_C(2275) * 2160900 || (v < -1029 && rim > INT64_C(1900) * 2160900);
-            out->px[290 + y][96 + x] = outside ? WHITE : pal[Pixel4(roof + (y / 8 * 8 + x / 8) * 32, x % 8, y % 8)];
+            int tile = (y / 8 * 8 + x / 8) * 32;
+            out->px[290 + y][96 + x] = outside ? WHITE : pal[Pixel4(roof + tile, x % 8, y % 8)];
+            out->px[332 + y][96 + x] = outside ? WHITE : pal[Pixel4(evo + tile, x % 8, y % 8)];
         }
     /* The multiplier's digits in the unused centre of the sheet, each with one
      * pixel of its edge repeated around for the filter. */
@@ -680,68 +680,49 @@ static void LegendEdge(Work *w, int table)
         }
 }
 
-/* -------------------------------------------------------------- the lettering */
+/* -------------------------------------------------------------- the backglass */
 
-/* machine.py's print_art: the title screen's logo, and where its striped
- * background is, the light behind it (ours, already on the sheet). The stripes
- * are followed in from the edges, to keep the white inside the letters. */
-static void Logo(Work *w, const uint8_t *rom, uint16_t *sheet)
+/* led.py: the backglass is a dot-matrix LED panel of 106 x 64 dots, their
+ * colours the panel's first texels (table.frag draws them round). The picture
+ * is ours, on the sheet; a bonus board's Pokémon is put in it here, from
+ * w->dot, under the logo (kNAMEModelBackglassLogo). led.py's sprite and
+ * compose: change both. */
+enum
 {
-    const uint8_t *tiles = rom + ROM_TITLESCREEN_TITLESCREEN_BG_8BPP;
-    const uint8_t *map = rom + ROM_TITLESCREEN_TITLESCREEN_BG_TILEMAP_BIN;
-    const uint8_t *pal = rom + ROM_TITLESCREEN_TITLESCREEN_BG_GBAPAL;
-    uint8_t(*sky)[LOGO_W] = w->sky, (*stripe)[BOARD_W] = w->mask;
-    for (int y = 0; y < LOGO_H; y++)
-        for (int x = 0; x < LOGO_W; x++)
-        {
-            /* 120 rows of the first 126, rounded to the nearest. */
-            int sy = (2 * y * 125 + 119) / (2 * 119), sx = x + 20;
-            unsigned t = U16(map + (sy / 8 * 32 + sx / 8) * 2) & 1023;
-            unsigned i = tiles[(t * 64 + (unsigned)(sy % 8 * 8 + sx % 8)) % ROM_TITLESCREEN_TITLESCREEN_BG_8BPP_SIZE];
-            stripe[y][x] = i == 129 || i == 116 || i == 239;
-            sky[y][x] = stripe[y][x] && (y == 0 || x == 0 || x == LOGO_W - 1);
-            w->logo[y][x] = Pack(ColourScaled(U16(pal + i * 2)));
-        }
-    /* 160 steps, each one pixel down, up, right and left: walked against the
-     * step, so that it does not run ahead of itself. */
-    for (int step = 0; step < 160; step++)
-    {
-        for (int y = LOGO_H - 1; y > 0; y--)
-            for (int x = 0; x < LOGO_W; x++)
-                sky[y][x] |= sky[y - 1][x] & stripe[y][x];
-        for (int y = 0; y < LOGO_H - 1; y++)
-            for (int x = 0; x < LOGO_W; x++)
-                sky[y][x] |= sky[y + 1][x] & stripe[y][x];
-        for (int y = 0; y < LOGO_H; y++)
-        {
-            for (int x = LOGO_W - 1; x > 0; x--)
-                sky[y][x] |= sky[y][x - 1] & stripe[y][x];
-            for (int x = 0; x < LOGO_W - 1; x++)
-                sky[y][x] |= sky[y][x + 1] & stripe[y][x];
-        }
-    }
-    for (int y = 0; y < LOGO_H; y++)
-        for (int x = 0; x < LOGO_W; x++)
-            if (!sky[y][x])
-                sheet[(PANEL_TOP + y) * SHEET_W + x] = w->logo[y][x];
-}
+    DOTS_W = 106,
+    DOTS_H = 64,
+    SPRITE_X = 80, /* led.py's: a whole sprite's centre */
+    SPRITE_Y = 31,
+};
 
-/* The logo again, smaller, on a bonus board's backglass. */
-static void SmallLogo(const Work *w, uint16_t *panel, int top, int rows, int cols, bool nearest)
+static void Sprite(const Work *w, int width, int height, int scale, const uint8_t *logo, uint16_t *panel)
 {
-    for (int y = 0; y < rows; y++)
-        for (int x = 0; x < cols; x++)
+    int hh = height * scale, ww = width * scale;
+    bool cut = false;
+    for (int x = 0; x < width; x++)
+        cut |= w->dot[height - 1][x] != NONE;
+    int top = cut ? DOTS_H - hh : SPRITE_Y - hh / 2, x0 = cut ? DOTS_W - ww : SPRITE_X - ww / 2;
+    for (int y = 0; y < hh; y++)
+        for (int x = 0; x < ww; x++)
         {
-            int sy = nearest ? (2 * y * (LOGO_H - 1) + rows - 1) / (2 * (rows - 1)) : y * (LOGO_H - 1) / (rows - 1);
-            int sx = nearest ? (2 * x * (LOGO_W - 1) + cols - 1) / (2 * (cols - 1)) : x * (LOGO_W - 1) / (cols - 1);
-            if (!w->sky[sy][sx])
-                panel[(top + y) * SHEET_W + x] = w->logo[sy][sx];
+            Rgb c = w->dot[y / scale][x / scale];
+            if (c == NONE)
+                continue;
+            const uint8_t *l = logo + ((top + y) * DOTS_W + x0 + x) * 4;
+            int v[3];
+            for (int i = 0; i < 3; i++)
+            {
+                v[i] = l[i] + ((int)(c >> (16 - 8 * i) & 255) * (255 - l[3]) + 127) / 255;
+                if (v[i] > 255)
+                    v[i] = 255;
+            }
+            panel[(top + y) * SHEET_W + x0 + x] = Pack(RGB(v[0], v[1], v[2]));
         }
 }
 
 /* machine.py's bonus_backglass: the portrait, 48 x 32 in six blocks of four
- * tiles, at twice its size. */
-static void Portrait(const uint8_t *rom, int table, uint16_t *panel)
+ * tiles, two dots a pixel. */
+static void Portrait(Work *w, const uint8_t *rom, int table, const uint8_t *logo, uint16_t *panel)
 {
 #define PORTRAIT(N) {ROM_MON_PORTRAITS_##N##_PORTRAIT_4BPP, ROM_MON_PORTRAITS_##N##_PORTRAIT_GBAPAL}
     static const struct { unsigned tiles, palette; } kArt[] = {
@@ -751,36 +732,34 @@ static void Portrait(const uint8_t *rom, int table, uint16_t *panel)
 #undef PORTRAIT
     const uint8_t *tiles = rom + kArt[table].tiles;
     unsigned clear = Pixel4(tiles, 0, 0);
-    for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 96; x++)
+    for (int py = 0; py < 32; py++)
+        for (int px = 0; px < 48; px++)
         {
-            int px = x / 2, py = y / 2;
             int tile = (py / 16 * 3 + px / 16) * 4 + py / 8 % 2 * 2 + px / 8 % 2;
             unsigned i = Pixel4(tiles + tile * 32, px % 8, py % 8);
-            if (i != clear)
-                panel[(28 + y) * SHEET_W + 104 + x] = Pack(Colour(U16(rom + kArt[table].palette + i * 2)));
+            w->dot[py][px] = i != clear ? Colour(U16(rom + kArt[table].palette + i * 2)) : NONE;
         }
+    Sprite(w, 48, 32, 2, logo, panel);
 }
 
-/* kecleon.py's: the catch sprite, 48 x 48 in four hardware objects, at 94 x 94. */
-static void KecleonSprite(const uint8_t *rom, uint16_t *panel)
+/* kecleon.py's: the catch sprite, 48 x 48 in four hardware objects, a dot a pixel. */
+static void KecleonSprite(Work *w, const uint8_t *rom, const uint8_t *logo, uint16_t *panel)
 {
     const uint8_t *tiles = rom + ROM_MON_CATCH_SPRITES_CATCH_MON_58_KECLEON_0_4BPP;
     Rgb clear = 0;
-    for (int y = 0; y < 94; y++)
-        for (int x = 0; x < 94; x++)
+    for (int py = 0; py < 48; py++)
+        for (int px = 0; px < 48; px++)
         {
-            int px = (2 * x * 47 + 93) / (2 * 93), py = (2 * y * 47 + 93) / (2 * 93);
             int tx = px / 8, ty = py / 8;
             int tile = ty < 4 ? (tx < 4 ? ty * 4 + tx : 16 + ty * 2 + tx - 4)
                               : (tx < 4 ? 24 + (ty - 4) * 4 + tx : 32 + (ty - 4) * 2 + tx - 4);
             unsigned i = Pixel4(tiles + tile * 32, px % 8, py % 8);
             Rgb c = ColourScaled(U16(rom + ROM_MON_CATCH_SPRITES_CATCH_MON_58_KECLEON_0_GBAPAL + i * 2));
-            if (!x && !y)
+            if (!px && !py)
                 clear = c;
-            if (c != clear)
-                panel[(10 + y) * SHEET_W + 106 + x] = Pack(c);
+            w->dot[py][px] = c != clear ? c : NONE;
         }
+    Sprite(w, 48, 48, 1, logo, panel);
 }
 
 /* ------------------------------------------------------------------ the tables */
@@ -792,7 +771,7 @@ int NxRomCabinets_RampRows(int table)
     return table == RUBY ? NX_ROM_CABINET_RUBY_RAMP_ROWS : NX_ROM_CABINET_RAMP_ROWS;
 }
 
-static bool Make(Work *w, const uint8_t *rom, int table, uint16_t *top, uint16_t *rampTop)
+static bool Make(Work *w, const uint8_t *rom, int table, const uint8_t *logo, uint16_t *top, uint16_t *rampTop)
 {
     /* The rows our pictures take. They have blacks of their own, which are 0
      * too: the game's drawing begins below them. */
@@ -842,25 +821,20 @@ static bool Make(Work *w, const uint8_t *rom, int table, uint16_t *top, uint16_t
                     table == GROUDON || table == RAYQUAZA ? PICTURE : 0);
         break;
     }
-    Logo(w, rom, top);
+    /* A bonus board's backglass, on its second sheet; a main board's is all
+     * ours, on the sheet already. */
     uint16_t *panel = rampTop + PANEL_TOP * SHEET_W;
     if (table == KECLEON)
-    {
-        SmallLogo(w, panel, 18, 72, 119, false);
-        KecleonSprite(rom, panel);
-    }
+        KecleonSprite(w, rom, logo, panel);
     else if (table > SAPPHIRE)
-    {
-        SmallLogo(w, panel, 25, 70, 116, true);
-        Portrait(rom, table, panel);
-    }
+        Portrait(w, rom, table, logo, panel);
     return true;
 }
 
 bool NxRomCabinets_Make(const uint8_t *rom, int table, const NxCabinetArt *ours, uint16_t *top, uint16_t *rampTop)
 {
     int rampRows = NxRomCabinets_RampRows(table);
-    if (!rom || !ours || !ours->top || !ours->rampTop || !top || !rampTop || !rampRows)
+    if (!rom || !ours || !ours->top || !ours->rampTop || !ours->backglassLogo || !top || !rampTop || !rampRows)
         return false;
     Work *w = malloc(sizeof(*w));
     if (!w)
@@ -869,7 +843,7 @@ bool NxRomCabinets_Make(const uint8_t *rom, int table, const NxCabinetArt *ours,
         memcpy(top, ours->top, (size_t)SHEET_W * NX_ROM_CABINET_TOP_ROWS * 2);
     if (rampTop != ours->rampTop)
         memcpy(rampTop, ours->rampTop, (size_t)SHEET_W * (size_t)rampRows * 2);
-    bool made = Make(w, rom, table, top, rampTop);
+    bool made = Make(w, rom, table, ours->backglassLogo, top, rampTop);
     free(w);
     return made;
 }

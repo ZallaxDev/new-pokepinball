@@ -1,0 +1,11 @@
+# mus_travel_mode.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 136.4 bpm: the pick-up plays once, then 28 bars loop (the recording's 14,
+# twice, each its own way): from the downbeat at 2.421 s to the one at 51.717 s,
+# where the song goes round again. The recording drags some 15 ms there, and the
+# loop is that much longer, for the first beat to fall on time. A plain jump just
+# before the beat, no fade.
+loop_start = 115125     # 2.398 s
+loop_end = 2481236      # 51.692 s: from here on from loop_start
+gain_db = -3.9        # its level beside the game's sounds (its own: -19.1 dBFS RMS)
+method = hand

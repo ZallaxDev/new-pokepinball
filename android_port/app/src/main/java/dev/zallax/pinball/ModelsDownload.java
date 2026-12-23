@@ -96,7 +96,7 @@ public final class ModelsDownload implements Runnable {
             last = END;
         } catch (IOException | RuntimeException e) {
             if (!closed) {
-                Log.i("pokepinball", "download: " + e);
+                Log.i("new-pokepinball", "download: " + e);
             }
         } finally {
             if (connection != null) {

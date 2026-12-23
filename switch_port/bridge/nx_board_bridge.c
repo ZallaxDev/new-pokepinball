@@ -15,18 +15,24 @@
 #include "main.h"
 #include "m4a.h"
 #include "gba/m4a_internal.h"
+#include "constants/ereader.h"
 #include "constants/bg_music.h"
 #include "constants/fields.h"
 #include "constants/mem_layout/dusclops.h"
+#include "constants/mem_layout/kyogre.h"
 #include "constants/mem_layout/spheal.h"
 #include "constants/mem_layout/ruby.h"
 #include "constants/board/ruby_states.h"
+#include "constants/board/sapphire_states.h"
 #include "constants/sprite_groups.h"
 #include "constants/palette_mappings.h"
 #include "constants/board/center_screen_states.h"
 #include "constants/board/main_board.h"
 #include "constants/board/groudon_states.h"
+#include "constants/board/kyogre_states.h"
+#include "constants/board/rayquaza_states.h"
 #include "constants/board/spheal_states.h"
+#include "constants/board/bonus_board.h"
 #include "platform/dma.h"
 #include "platform/framedraw.h"
 #include "nx_platform.h"
@@ -36,6 +42,8 @@
 #include "nx_boss_models.h"
 #include "nx_classic.h"
 
+extern const s16 gShockwaveSplashDistanceThresholds[];
+extern const u8 gMainStageBonusTrap_Gfx[][SIZE_OF_VRAM_FX_CENTER_HOLE_GRAVITY_TILES];
 extern const u8 gRubyBoardRampPrize_Gfx[][SIZE_OF_VRAM_RAMP_PRIZE_TILES];
 extern const u8 gRubyBoardHatchCave_Gfx[][SIZE_OF_VRAM_HATCH_CAVE_TILES];
 extern const u8 gEggFrameTilesGfx[][SIZE_OF_VRAM_HATCH_EGG_TILES];
@@ -47,7 +55,6 @@ extern const u8 gMonHatchSpriteGroup5_Gfx[];
 extern const u8 gPikachuSaverTilesGfx[][SIZE_OF_VRAM_PIKA_MON_TILES];
 extern const u8 gDxModePikachuObjTiles[];
 extern const u8 gLinooneBumperGfx[][SIZE_OF_VRAM_RUBY_LINOONE_TILES];
-extern const u8 gRubyStageNuzleaf_Gfx[][SIZE_OF_VRAM_NUZLEAF_RAW_TILES];
 extern const u8 gRubyChikoritaEntity[][SIZE_OF_VRAM_CHIKORITA_TILES];
 extern const u8 gRubyMakuhitaGfx[][SIZE_OF_VRAM_MAKUHITA_TILES];
 extern const u8 gRubyStageGulpin_Gfx[][SIZE_OF_VRAM_GULPIN_TILES];
@@ -61,6 +68,7 @@ extern const u16 gGroudonBgSpriteBaseTileNums[];
 extern const s16 gGroudonBoulderBaseSpriteIndices[];
 extern const u8 gSphealNetGfx[][SIZE_OF_VRAM_SPHEAL_NET_TILES];
 extern const u16 gKyogreBgSpriteBaseTileNums[];
+extern const u8 gKyogreFreeze_Gfx[][SIZE_OF_VRAM_KYOGRE_FREEZE_TILES];
 extern u8 gKecleonSpriteGroupOrderMap[24];
 extern const struct SpriteSet *gKecleonSpriteSets[33];
 
@@ -104,10 +112,12 @@ typedef struct
 // Not 3, 4 and 5, the ball saver's Latios, its arm and its banner: they
 // carry the ball to the launcher, so they fly over the table, the banner
 // lying on it under them (BallSaverAnimation places them with the ball,
-// the GBA camera held at the bottom).
-static const u8 sRubyScreen[] = {0, 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21, 22, 26,
+// the GBA camera held at the bottom). The charge indicator (Ruby 28,
+// Sapphire 25) is the screen's: ProcessChargeIndicator places it without
+// the camera, in the middle of the picture when the charge is full.
+static const u8 sRubyScreen[] = {0, 1, 2, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21, 22, 26, 28,
                                  30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 80};
-static const u8 sSapphireScreen[] = {0, 1, 2, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 23,
+static const u8 sSapphireScreen[] = {0, 1, 2, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 23, 25,
                                      29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 84};
 static const u8 sSapphireActors[] = {3, 4, 5, 24, 26, SG_SAPPHIRE_ZIGZAGOON_TRAIL_FX, 42,
                                      // The effects the two boards share.
@@ -119,7 +129,9 @@ static const u8 sSapphireActors[] = {3, 4, 5, 24, 26, SG_SAPPHIRE_ZIGZAGOON_TRAI
                                      SG_SAPPHIRE_CATCH_BURST_LIGHTNING_STRIKE_FX, SG_SAPPHIRE_CATCH_BURST_TILE_FLASH_FX,
                                      SG_SAPPHIRE_PANEL_ELECTRIFY_FX, SG_SAPPHIRE_PIKA_KICKBACK_LAUNCH_FX,
                                      SG_SAPPHIRE_COINS_COLLECTED, SG_SAPPHIRE_EVO_ITEM_SPAWN_FX,
-                                     47, 48, 49, 50, 51, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62,
+                                     // Not 51, the hatch machine's lower piece: it covers the egg's
+                                     // foot on the GBA, and the table's incubator is that piece.
+                                     47, 48, 49, 50, 52, 53, 55, 56, 57, 58, 59, 60, 61, 62,
                                      63, 64, 65, 66, 67, 68, 69, 70, 72, 75, SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX, 86};
 // Bonus boards: banners and the legendary catch texts and portrait.
 static const u8 sBonusScreen[] = {0, 1, 2, 5, 6};
@@ -140,7 +152,10 @@ static const BoardSprites sBoardSprites[] = {
     [FIELD_SPHEAL] = {sSphealScreen, ARRAY_COUNT(sSphealScreen)},
 };
 
+extern const u8 *gRubyShopSignTilePointers[][3];
+
 static bool8 InList(const u8 *list, int count, int value);
+static bool8 ChargeOnBackglass(const struct PinballGame *game);
 static const BoardSprites *CurrentBoardSprites(void);
 
 // Groups shown in the GBA screen's space (overlay), not on the board. The
@@ -168,13 +183,17 @@ static bool8 ScreenGroup(int group)
     // The "was caught" banner (catch and evolution) shows the Pokémon's
     // picture over its black band: on the GBA the display's sprites sit above
     // BG0 there, so they go with the banner into the screen overlay.
-    // The zone change's question too, while the frontend asks it anew.
+    // The zone change's question too, and the next bonus stage's, while the
+    // frontend asks them anew.
     if (PortraitGroup(group))
         return gCurrentPinballGame->portraitDisplayState == PORTRAIT_DISPLAY_MODE_SHOP
                || gCurrentPinballGame->activeFxType == FX_MON_WAS_CAUGHT_CUTSCENE
                || (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_TRAVEL_MODE
                    && gCurrentPinballGame->boardSubState == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE
-                   && gCurrentPinballGame->modeAnimTimer >= 145 && NxFrontend_BoardHidesScreen());
+                   && gCurrentPinballGame->modeAnimTimer >= 145 && NxFrontend_BoardHidesScreen())
+               || (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE
+                   && gCurrentPinballGame->boardSubState == BOSS_HOLE_SUBSTATE_AWAIT_CONFIRMATION
+                   && NxFrontend_BoardHidesScreen()); // (and its warp after A)
     return InList(CurrentBoardSprites()->screen, CurrentBoardSprites()->screenCount, group);
 }
 
@@ -213,9 +232,26 @@ static bool8 TableDrawsGroup(int group)
     for (i = 0; i < (main ? 3 : 1); i++)
         if (gMain.fieldSpriteGroups[i] == g)
             return TRUE;
+    // The ball again: while the catch's trail is on, the game draws it with
+    // this group instead (process7).
     if (main)
-        return group == SG_MAIN_BOARD_LEFT_FLIPPER || group == SG_MAIN_BOARD_RIGHT_FLIPPER;
+        return group == SG_MAIN_BOARD_LEFT_FLIPPER || group == SG_MAIN_BOARD_RIGHT_FLIPPER
+               || g == gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_BALL_OVERRIDE];
     return group == SG_BONUS_BOARD_LEFT_FLIPPER || group == SG_BONUS_BOARD_RIGHT_FLIPPER;
+}
+
+// RunMonCaptureSequence turns the capture's effect group on (the halo in
+// phase 4, the open ball in phase 17) after the point where it writes that
+// group's OAM. On that first frame its slots still hold other sprites, which
+// their own groups draw: the ball's among them, which would show as the
+// original sprite over the 3D ball.
+static bool CaptureFxUnwritten(const struct SpriteGroup *group)
+{
+    const struct PinballGame *game = gCurrentPinballGame;
+    return group == gMain.fieldSpriteGroups[FIELD_SG_CAPTURE_MON_BALL_FX]
+        && game->captureState == MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE
+        && (game->captureSequenceTimer == 4 || game->captureSequenceTimer == 17)
+        && game->captureSequenceFrame == 0;
 }
 
 static NxBoardFrame sBoardFrame;
@@ -232,9 +268,29 @@ static bool8 BoardFadingIn(void)
            && !(REG_DISPCNT & DISPCNT_FORCED_BLANK);
 }
 
+// The player's game, or the one the title plays by itself (game_idle.c: the
+// same boards and steps).
+static bool8 OnBoardState(void)
+{
+    return gMain.mainState == STATE_GAME_MAIN || gMain.mainState == STATE_GAME_IDLE;
+}
+
+// A game left for the title's menu: its fade-out (PinballGame_State3_4B20C,
+// after the step that waits before it) goes to white, which the menu comes in
+// from, not through black.
+static bool8 BoardLeaving(void)
+{
+    // (A game with an e-Reader card ends on the title too, without high scores.)
+    bool8 card = gMain.selectedField < MAIN_FIELD_COUNT
+                 && (gMain.eReaderBonuses[EREADER_DX_MODE_CARD] || gMain.eReaderBonuses[EREADER_RUIN_AREA_CARD]);
+
+    return gMain.mainState == STATE_GAME_MAIN && (gMain.gameExitState != 0 || card) && gMain.subState >= 2
+           && !(REG_DISPCNT & DISPCNT_FORCED_BLANK);
+}
+
 static bool8 BoardRendererActive(void)
 {
-    return gMain.mainState == STATE_GAME_MAIN && (gMain.subState == 1 || BoardFadingIn())
+    return OnBoardState() && (gMain.subState == 1 || BoardFadingIn() || BoardLeaving())
            && gMain.selectedField <= FIELD_SPHEAL;
 }
 
@@ -687,6 +743,8 @@ static void FillBoardFrame(void)
         const u8 *regs = GbaRender_LineRegs(&stride, &size);
         FeBoardClock clock;
         bool8 newClock = NxFrontend_BoardClock(&clock);
+        bool8 demo = NxFrontend_DemoShown();
+        unsigned demoRow = gMain.selectedField < MAIN_FIELD_COUNT ? 26 : 25;
 
         for (line = 0; line < 160; line++)
         {
@@ -708,6 +766,25 @@ static void FillBoardFrame(void)
             // The mode's countdown (BG0's rows 11 and 12): the frontend's own.
             if (newClock && ((line + f->bg0Scroll[line][1]) & 255) / 8 - 11 < 2)
                 f->bg0Alpha[line] = 0;
+            // The demonstration's "PRESS START" (BG0's row 26, 25 on a bonus
+            // board: Idle*FrameUpdate): the frontend's own. Its last 16 lines
+            // are not the score's as in a game (VCountIntr), but whatever BG0
+            // has there: empty, or a panel sliding in.
+            if (demo && (line >= 144 || ((line + f->bg0Scroll[line][1]) & 255) / 8 == demoRow))
+                f->bg0Alpha[line] = 0;
+        }
+        // Kecleon's Scope: BG1 blended over the board and its sprites (the
+        // lens's scan lines and sights), drawn over the whole screen.
+        {
+            const u16 *r = (const u16 *)regs;
+            u16 blend = r[REG_OFFSET_BLDCNT / 2], amount = r[REG_OFFSET_BLDALPHA / 2] & 31;
+
+            f->lensAlpha = 0;
+            if (gMain.selectedField == FIELD_KECLEON && (r[REG_OFFSET_DISPCNT / 2] & DISPCNT_BG1_ON)
+                && (blend & (BLDCNT_TGT1_BG1 | (3 << 6))) == (BLDCNT_TGT1_BG1 | BLDCNT_EFFECT_BLEND) && amount != 0)
+                f->lensAlpha = amount > 16 ? 16 : amount;
+            f->lensScroll[0] = r[REG_OFFSET_BG1HOFS / 2];
+            f->lensScroll[1] = r[REG_OFFSET_BG1VOFS / 2];
         }
     }
     f->dispControl = REG_DISPCNT;
@@ -749,7 +826,9 @@ static void FillBoardFrame(void)
         {
             const struct SpriteGroup *group = &gMain.spriteGroups[i];
 
-            if (!group->active || !ScreenGroup(i))
+            if (!group->active || !ScreenGroup(i)
+                || (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_CHARGE_INDICATOR_DEVICE]
+                    && !f->entered && NxTable_BackglassInView() && ChargeOnBackglass(gCurrentPinballGame)))
                 continue;
             for (j = 0; j < sets->spriteSets[i]->count && j < MAX_SPRITES_IN_GROUP; j++)
             {
@@ -779,6 +858,8 @@ static bool8 InList(const u8 *list, int count, int value)
 // its board position can be at one of those values for some camera rows
 // (Sharpedo at baseY 174 - camera): one that is where it was last seen
 // unparked is not parked.
+#define NEAR_PLACE 4 // pixels a thing may move while it crosses one of those rows
+#define NEAR_FALL 16 // a bonus board's, that also shakes
 static bool8 GroupParked(int index, const struct SpriteGroup *group, int camX, int camY)
 {
     // The kickback Pikachus: the free side's is parked 200 below the GBA
@@ -788,15 +869,57 @@ static bool8 GroupParked(int index, const struct SpriteGroup *group, int camX, i
             if (group == gMain.fieldSpriteGroups[FIELD_SG_PIKACHU_KICKBACK + side])
                 return !gCurrentPinballGame->kickbackOccupied[side];
 
-    static s16 lastX[NUM_SPRITE_GROUPS], lastY[NUM_SPRITE_GROUPS];
-    static bool8 seen[NUM_SPRITE_GROUPS];
+    // The evolution's item is never parked, only turned off: on Ruby's lower
+    // right lane it is at -60 with the GBA camera at rest, and it was not drawn.
+    // Classic mode's frame does clamp it into the GBA camera's view; its replay
+    // does not.
+    if (gMain.selectedField < MAIN_FIELD_COUNT && (gNxClassic ? gPortSandbox : gNxSettings.pokemon3d)
+        && (group == gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM]
+            || group == gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM_SPAWN_FX]))
+        return FALSE;
+
+    // A Seedot that left is parked at 200, its own place with the GBA camera
+    // near 92.
+    if (gMain.selectedField == FIELD_SAPPHIRE && index >= SG_SAPPHIRE_SEEDOT_ENTITY_BASE
+        && index < SG_SAPPHIRE_SEEDOT_ENTITY_BASE + 3)
+        return gCurrentPinballGame->seedotState[index - SG_SAPPHIRE_SEEDOT_ENTITY_BASE] <= SEEDOT_STATE_OFF_BOARD;
+
+    if (!gNxClassic && gMain.selectedField < MAIN_FIELD_COUNT)
+    {
+        // Pichu's walker is never parked either, only turned off: on its way it
+        // crosses those rows, and it was gone for a frame at each.
+        if (group == gMain.fieldSpriteGroups[FIELD_SG_HATCH_MON_ENTITY] && gCurrentPinballGame->pichuEntranceTimer > 0)
+            return FALSE;
+        // Nor are Shroomish's bumpers, that stay at such a row with the GBA
+        // camera at rest; and Zigzagoon's bubble goes with its wall.
+        if (gMain.selectedField == FIELD_SAPPHIRE && index == SG_SAPPHIRE_SHROOMISH_BUMPERS)
+            return FALSE;
+        if (gMain.selectedField == FIELD_SAPPHIRE && index == SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE)
+            return !gCurrentPinballGame->zigzagoonShockWallActive;
+        // Jirachi once it got away, whatever row that is for the camera.
+        if (group == gMain.fieldSpriteGroups[FIELD_SG_CATCH_MON_ENTITY]
+            && gCurrentPinballGame->boardState == MAIN_BOARD_STATE_JIRACHI_CATCH_MODE
+            && gCurrentPinballGame->boardSubState > JIRACHI_CATCH_SUBSTATE_CATCH_HIT_PHASE
+            && gCurrentPinballGame->stageTimer < 90)
+            return TRUE;
+    }
+
+    // Classic mode asks twice a tick: of the frame, and of its replay. The 3D
+    // table, once: of the replay, or of a bonus board's frame.
+    static s16 lastXs[2][NUM_SPRITE_GROUPS], lastYs[2][NUM_SPRITE_GROUPS];
+    static bool8 seens[2][NUM_SPRITE_GROUPS];
     static u8 seenField = 0xFF;
+    int pass = gPortSandbox != FALSE;
+    s16 *lastX = lastXs[pass], *lastY = lastYs[pass];
+    bool8 *seen = seens[pass];
+    static s16 parkedAt[NUM_SPRITE_GROUPS]; // the replay's row, 0: not parked
+    static u8 passing[NUM_SPRITE_GROUPS];   // for how many ticks more it may be on its way
     int x = group->baseX + camX, y = group->baseY + camY;
     bool8 parking;
 
     if (seenField != gMain.selectedField)
     {
-        memset(seen, 0, sizeof(seen));
+        memset(seens, 0, sizeof(seens));
         seenField = gMain.selectedField;
     }
     switch (group->baseY)
@@ -818,9 +941,31 @@ static bool8 GroupParked(int index, const struct SpriteGroup *group, int camX, i
         lastX[index] = x;
         lastY[index] = y;
         seen[index] = TRUE;
+        if (pass == 1)
+            parkedAt[index] = 0;
+        if (pass == 1 || gMain.selectedField >= MAIN_FIELD_COUNT)
+            passing[index] = pass == 1 ? 16 : 2;
         return FALSE;
     }
-    return !(seen[index] && lastX[index] == x && lastY[index] == y);
+    // The replay does not hold anything in the GBA's view: there, one that
+    // comes to such a row a little from where it was is only on its way.
+    if (pass == 1 && seen[index] && parkedAt[index] != group->baseY && passing[index] != 0
+        && abs(lastX[index] - x) <= NEAR_PLACE && abs(lastY[index] - y) <= NEAR_PLACE)
+    {
+        passing[index]--;
+        return FALSE;
+    }
+    // A bonus board has no replay: one that falls or rises past such a row.
+    if (gMain.selectedField >= MAIN_FIELD_COUNT && seen[index] && passing[index] != 0
+        && abs(lastX[index] - x) <= NEAR_FALL && abs(lastY[index] - y) <= NEAR_FALL)
+    {
+        passing[index]--;
+        return FALSE;
+    }
+    parking = !(seen[index] && lastX[index] == x && lastY[index] == y);
+    if (pass == 1)
+        parkedAt[index] = parking ? group->baseY : 0;
+    return parking;
 }
 
 // Whether the board's top layer (BG1) paints over a quarter or more of a
@@ -918,8 +1063,8 @@ extern u8 gCatchSpriteGfxBuffer[3][SIZE_OF_VRAM_CATCH_MON_ENTITY_TILES];
 static u8 RubyTilePose(const u8 *tiles, const u8 *frames, unsigned size, unsigned count)
 {
     for (unsigned i = 0; i < count; i++)
-        if (!memcmp(tiles, frames + i * size, size))
-            return i;
+        if (!memcmp(tiles, frames + (size_t)i * size, size))
+            return (u8)i;
     return 0;
 }
 
@@ -1040,6 +1185,8 @@ static u8 RubyCatchActor(unsigned species)
     }
 }
 
+#include "nx_nuzleaf_bridge.h"
+
 static void FillActors(void)
 {
     int minPriority, boxX0, boxY0, boxX1, boxY1;
@@ -1059,16 +1206,16 @@ static void FillActors(void)
                                                         : SG_RUBY_PIKA_KICKBACK_LAUNCH_FX;
     bool8 firing = gMain.selectedField < MAIN_FIELD_COUNT && gNxSettings.pokemon3d && game->kickbackFiring
         && game->kickbackLaunchTimer < 100 && gMain.spriteGroups[launch].active
-        && (game->outLaneSide == OUTLANE_LEFT || (game->outLaneSide == OUTLANE_RIGHT
-            && (gMain.selectedField == FIELD_SAPPHIRE || game->outLanePikaPosition != PIKA_BOTH_SIDES)));
+        && (game->outLaneSide == OUTLANE_LEFT || game->outLaneSide == OUTLANE_RIGHT);
     int firingGroup = firing ? saver + game->outLaneSide - OUTLANE_LEFT : -1;
 
-    sTable.actorCount = sTable.spriteCount = 0;
+    sTable.actorCount = sTable.spriteCount = sTable.gravityActor = 0;
     sSpoinkActor = -1;
     for (i = 0; i < sets->numSpriteSets && i < NUM_SPRITE_GROUPS; i++)
     {
         const struct SpriteGroup *group = &gMain.spriteGroups[i];
         NxTableActor *actor;
+        u8 sourceSlot[MAX_SPRITES_IN_GROUP];
 
         const BoardSprites *board = CurrentBoardSprites();
 
@@ -1078,7 +1225,9 @@ static void FillActors(void)
                 FillPondActors(group);
             continue;
         }
-        if (!group->active || TableDrawsGroup(i) || ScreenGroup(i)
+        if (!group->active || TableDrawsGroup(i) || ScreenGroup(i) || CaptureFxUnwritten(group)
+            // The coins won hop into the HUD line's counter (nx_table.c).
+            || (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_COIN_COLLECTED])
             || (newSaved && (i == SG_BALL_SAVE_BANNER || group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_MODE_START_BANNER]))
             || (i != firingGroup && GroupParked(i, group, camX, camY) && i != SpoinkGroup() && !HatchWalker(group)))
             continue;
@@ -1091,6 +1240,7 @@ static void FillActors(void)
         actor->pondPose = actor->pondChange = 0;
         actor->rubyMon = NX_MON_NONE;
         actor->catchDim = false;
+        actor->panel = NX_PANEL_NONE;
         // Jirachi's own mode ends with the sprites of its wish, over it.
         if (((gMain.selectedField == FIELD_RUBY && i == SG_RUBY_CATCH_MON_ENTITY)
              || (gMain.selectedField == FIELD_SAPPHIRE && i == SG_SAPPHIRE_CATCH_MON_ENTITY))
@@ -1159,17 +1309,8 @@ static void FillActors(void)
         }
         else if (gMain.selectedField == FIELD_RUBY && i == SG_RUBY_NUZLEAF)
         {
-            // The game schedules the next tile after DMA. The visible frame
-            // omits the blank twentieth tile, so compare only the copied bytes.
-            const u8 *tiles = VRAM_ + (OBJ_VRAM_ADDR_NUZLEAF_TILES - VRAM);
             actor->rubyMon = NX_MON_NUZLEAF;
-            actor->tilePose[0] = 0;
-            for (unsigned frame = 0; frame < 19; frame++)
-                if (!memcmp(tiles, gRubyStageNuzleaf_Gfx[frame], SIZE_OF_VRAM_NUZLEAF_TILES))
-                {
-                    actor->tilePose[0] = frame;
-                    break;
-                }
+            MoveNuzleaf(gCurrentPinballGame);
         }
         else if (gMain.selectedField < MAIN_FIELD_COUNT && (i == saver || i == saver + 1))
         {
@@ -1258,6 +1399,7 @@ static void FillActors(void)
                                            && group == gMain.fieldSpriteGroups[FIELD_SG_CENTER_HOLE_GRAVITY_FX])
                           ? NX_ACTOR_FLAT
                       : gMain.selectedField == FIELD_RUBY && i == SG_RUBY_MART_DOOR ? NX_ACTOR_DOOR
+                      : gMain.selectedField == FIELD_RUBY && i == SG_RUBY_SHOP_SIGN_CHANGE ? NX_ACTOR_SHOP_SIGN
                                                                                     : NX_ACTOR_UPRIGHT;
         if (gMain.selectedField == FIELD_SPHEAL)
         {
@@ -1297,7 +1439,15 @@ static void FillActors(void)
         if (gMain.selectedField == FIELD_SAPPHIRE && i == SG_SAPPHIRE_MART_SIGN)
             actor->kind = NX_ACTOR_SIGN;
         if (gMain.selectedField == FIELD_SAPPHIRE && i == SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX)
+        {
             actor->kind = NX_ACTOR_GATE;
+            // Each strand spans the entire collision surface.
+            unsigned wall = game->shopShockWallAnimState;
+            actor->tilePose[0] = wall == SHOCK_WALL_ANIM_STATE_FULL_GATE ? 3
+                               : wall == SHOCK_WALL_ANIM_STATE_PLUSLE_GATE ? 2
+                               : wall == SHOCK_WALL_ANIM_STATE_MINUN_GATE ? 1 : 0;
+            actor->tilePose[1] = (game->globalAnimFrameCounter % 30) / 10;
+        }
         if (gMain.selectedField == FIELD_RAYQUAZA
             && ((i >= SG_RAYQUAZA_INTRO_CLOUD_0 && i <= SG_RAYQUAZA_INTRO_CLOUD_2)
                 || i == SG_RAYQUAZA_LIGHTNING_CHARGE_RING))
@@ -1316,6 +1466,8 @@ static void FillActors(void)
         {
             if (i >= SG_KYOGRE_CRYSTAL_BASE && i <= SG_KYOGRE_INTRO_CRYSTAL_GROUND)
                 actor->kind = NX_ACTOR_CRYSTAL;
+            if (i == SG_KYOGRE_FREEZE_TRAP)
+                actor->kind = NX_ACTOR_ICE_TRAP;
             if (i == SG_KYOGRE_WHIRLPOOL_0 || i == SG_KYOGRE_WHIRLPOOL_1 || i == SG_KYOGRE_SHOCKWAVE
                 || i == SG_KYOGRE_SURFACING_FX)
                 actor->kind = NX_ACTOR_FLAT;
@@ -1342,6 +1494,9 @@ static void FillActors(void)
         }
         if (PortraitGroup(i) && &gMain.spriteGroups[i] != gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_PORTRAIT_BORDERS])
         {
+            actor->panel = group == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM]
+                                || group == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM]
+                               ? NX_PANEL_BAR : NX_PANEL_PICTURE;
             actor->clipX0 = PORTRAIT_WINDOW_X;
             actor->clipY0 = PORTRAIT_WINDOW_Y;
             actor->clipX1 = PORTRAIT_WINDOW_X + 48;
@@ -1360,10 +1515,6 @@ static void FillActors(void)
             actor->kind = NX_ACTOR_CANOPY;
             actor->z = 25;
         }
-        if (grove && i >= SG_KECLEON_DRAW_ORDER_SPRITES_BASE && i < SG_KECLEON_SCOPE_ITEM
-            && i != gKecleonSpriteGroupOrderMap[23] && group->baseY + camY == -128
-            && group->oam[0].yOffset < 170)
-            actor->support = NX_SUPPORT_FIELD; // grass rooted in the meadow below the rim
         for (j = 0; j < set->count && j < MAX_SPRITES_IN_GROUP; j++)
         {
             const struct OamDataSimple *simple = &group->oam[j];
@@ -1464,7 +1615,227 @@ static void FillActors(void)
             sprite->attr2 = oam[2];
             sprite->x = ox;
             sprite->y = oy;
+            sourceSlot[actor->count] = j;
             actor->count++;
+        }
+        if (sTable.ball.captureTick && group == gMain.fieldSpriteGroups[FIELD_SG_CAPTURE_MON_BALL_FX])
+            actor->kind = NX_ACTOR_CAPTURE_FX;
+        if (gMain.selectedField < MAIN_FIELD_COUNT)
+        {
+            if (group == gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_LIGHTNING_STRIKE]
+                || group == gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_PANEL_ELECTRIFY_FX])
+            {
+                actor->kind = group == gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_LIGHTNING_STRIKE]
+                            ? NX_FX_STRIKE : NX_FX_PANEL_ARCS;
+                actor->tilePose[0] = game->revealFramesetIndex;
+                actor->tilePose[1] = game->revealAnimFrameCounter;
+            }
+        }
+        if (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_TILE_FLASH_FX])
+        {
+            actor->kind = NX_FX_FLASH;
+            actor->tilePose[0] = game->revealAnimFrameCounter;
+        }
+        if (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_TILE_BREAK])
+        {
+            actor->kind = NX_FX_SHARD;
+            actor->tilePose[1] = actor->count ? sourceSlot[0] : 0;
+            actor->tilePose[0] = game->particleAnimTimer;
+        }
+        if (firing && i == launch)
+        {
+            actor->kind = NX_FX_KICK;
+            actor->tilePose[0] = game->kickbackFrameId;
+        }
+        if (gMain.selectedField == FIELD_SAPPHIRE
+            && (i == SG_SAPPHIRE_MINUN_ELECTRICITY_FX || i == SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX))
+        {
+            actor->kind = NX_FX_GUARDIAN;
+            actor->tilePose[0] = i == SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX;
+            actor->tilePose[1] = game->shopGuardianTargetHitFxTimer[actor->tilePose[0] ? PLUSLE_TARGET_BUTTON_IX : MINUN_TARGET_BUTTON_IX];
+        }
+        if (gMain.selectedField == FIELD_GROUDON && i >= SG_GROUDON_FILE_PILLAR_BASE
+            && i < SG_GROUDON_FILE_PILLAR_BASE + 4)
+        {
+            actor->kind = NX_FX_PILLAR;
+            actor->tilePose[0] = game->firePillarAnimFrame[i - SG_GROUDON_FILE_PILLAR_BASE];
+            actor->tilePose[1] = game->firePillarHitTimer[i - SG_GROUDON_FILE_PILLAR_BASE];
+            actor->tilePose[2] = game->globalAnimFrameCounter % 60;
+        }
+        if (gMain.selectedField == FIELD_GROUDON && i == SG_GROUDON_FIREBALL)
+        {
+            actor->kind = NX_FX_FIREBALL;
+            actor->tilePose[0] = game->projectileFlightTimer;
+            if (game->projectileFlightTimer < 10 && gMain.spriteGroups[SG_GROUDON_FIREBALL_CAUGHT_BALL].active)
+            {
+                actor->tilePose[1] = 3;
+            }
+            else
+                actor->tilePose[1] = game->projectileDirection;
+            actor->tilePose[2] = game->globalAnimFrameCounter % 60;
+        }
+        if (gMain.selectedField == FIELD_GROUDON && i == SG_GROUDON_FIREBALL_LAUNCH_FX)
+        {
+            actor->kind = NX_FX_IGNITION;
+            actor->tilePose[0] = game->projectileAttackAnimTimer;
+            actor->tilePose[1] = game->projectileDirection;
+        }
+        if ((gMain.selectedField == FIELD_GROUDON && i == SG_GROUDON_SHOCKWAVE)
+            || (gMain.selectedField == FIELD_KYOGRE && i == SG_KYOGRE_SHOCKWAVE))
+        {
+            actor->kind = gMain.selectedField == FIELD_KYOGRE ? NX_FX_SURF : NX_FX_SHOCK;
+            actor->tilePose[0] = game->shockwaveAnimTimer;
+            unsigned distance = gShockwaveSplashDistanceThresholds[min(30, actor->tilePose[0])];
+            actor->tilePose[1] = distance & 255;
+            actor->tilePose[2] = distance >> 8;
+        }
+        if (gMain.selectedField == FIELD_GROUDON && i == SG_GROUDON_FIREBALL_CAUGHT_BALL)
+        {
+            actor->kind = NX_FX_TRAP;
+            actor->tilePose[0] = game->ballGrabTimer % 30;
+            actor->tilePose[1] = min(6, game->ballGrabTimer);
+        }
+        if (gMain.selectedField == FIELD_KYOGRE && (i == SG_KYOGRE_WHIRLPOOL_0 || i == SG_KYOGRE_WHIRLPOOL_1))
+        {
+            unsigned slot = i - SG_KYOGRE_WHIRLPOOL_0;
+            unsigned phase = game->vortexEntityState[slot], ticks = game->vortexAnimTimer[slot];
+            actor->kind = NX_FX_WHIRLPOOL;
+            actor->tilePose[1] = phase == KYOGRE_WHIRLPOOL_PHASE_SPAWN ? min(100, 25 + ticks*75/54)
+                               : phase == KYOGRE_WHIRLPOOL_PHASE_SHRINKING_CAUGHT_BALL ? 100 - ticks*100/48
+                               : phase == KYOGRE_WHIRLPOOL_PHASE_SHRUNK ? 100 - ticks*100/36 : 100;
+            actor->tilePose[0] = game->globalAnimFrameCounter % 60;
+        }
+        if (gMain.selectedField == FIELD_KYOGRE && i == SG_KYOGRE_SURFACING_FX)
+        {
+            actor->kind = NX_FX_BUBBLES;
+            actor->tilePose[0] = game->shockwaveAnimTimer;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && (i == SG_RAYQUAZA_TORNADO_0 || i == SG_RAYQUAZA_TORNADO_1))
+        {
+            actor->kind = NX_FX_TORNADO;
+            unsigned slot = i - SG_RAYQUAZA_TORNADO_BASE;
+            unsigned phase = game->vortexEntityState[slot], tick = game->vortexAnimTimer[slot];
+            actor->tilePose[1] = phase == RAYQUAZA_WHIRLWIND_STATE_SPAWN ? 22 + tick*78/15
+                               : phase == RAYQUAZA_WHIRLWIND_STATE_SHRUNK ? 100 - tick*100/12 : 100;
+            actor->tilePose[0] = game->globalAnimFrameCounter % 60;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i == SG_RAYQUAZA_WHIRLWIND_BALL_FLY_UP)
+        {
+            actor->kind = NX_FX_LIFT;
+            actor->tilePose[0] = game->globalAnimFrameCounter % 60;
+            actor->tilePose[1] = 100 - min(25, game->hitBurstAnimFrame)*4;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i == SG_RAYQUAZA_LIGHTNING_CHARGE_RING)
+        {
+            actor->kind = NX_FX_CHARGE;
+            actor->tilePose[0] = boxX1 > 8;
+            actor->tilePose[1] = boxY1;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i == SG_RAYQUAZA_LIGHTNING_WARNING_STRIKE)
+        {
+            actor->kind = NX_FX_WARNING;
+            actor->tilePose[0] = boxY1 > 8;
+            actor->tilePose[1] = boxX1;
+            actor->tilePose[2] = game->lightningAttackAnimFrame;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i == SG_RAYQUAZA_LIGHTNING_STRIKE)
+        {
+            actor->kind = NX_FX_THUNDER;
+            // Use the unwrapped collision point, even when the target is off the GBA screen.
+            int target = game->lightningTargetPosition.y + 347;
+            actor->tilePose[1] = target & 255;
+            actor->tilePose[2] = target >> 8;
+            actor->tilePose[0] = game->lightningAttackState == RAYQUAZA_LIGHTNING_STATE_STRIKING
+                               ? game->lightningAttackAnimFrame : 0;
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i == SG_RAYQUAZA_LIGHTNING_BALL_GRAB_FX)
+        {
+            actor->kind = NX_FX_SHOCK_TRAP;
+            actor->tilePose[0] = game->ballGrabTimer % 33;
+            actor->tilePose[1] = min(5, game->ballGrabTimer);
+        }
+        if (gMain.selectedField == FIELD_RAYQUAZA && i >= SG_RAYQUAZA_FLYBY_RIGHT_WIND_SPEEDLINES_0A
+            && i <= SG_RAYQUAZA_FLYBY_LEFT_WIND_SPEEDLINES_2B)
+        {
+            actor->kind = NX_FX_GUST;
+            actor->tilePose[0] = i >= SG_RAYQUAZA_FLYBY_LEFT_WIND_SPEEDLINES_0A;
+        }
+        if (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_BALL_UPGRADE_FX])
+        {
+            actor->kind = NX_FX_UPGRADE;
+            actor->tilePose[0] = game->gBallUpgradeFxTimer;
+        }
+        if (gMain.selectedField == FIELD_RUBY && i == SG_RUBY_MAKUHITA_PUNCH_CONTACT_FX)
+        {
+            actor->kind = NX_FX_PUNCH;
+            actor->tilePose[0] = game->makuhitaHitAnimationTimer;
+        }
+        if (gMain.selectedField == FIELD_SAPPHIRE && i >= SG_SAPPHIRE_HATCH_MACHINE_LIGHT_SPARK_FX_BASE
+            && i < SG_SAPPHIRE_HATCH_MACHINE_LIGHT_SPARK_FX_BASE + 4)
+        {
+            actor->kind = NX_FX_HATCH_SPARK;
+            actor->tilePose[0] = game->splashEffectFrameIndex[i - SG_SAPPHIRE_HATCH_MACHINE_LIGHT_SPARK_FX_BASE];
+            actor->tilePose[1] = game->splashEffectPositionIndex[i - SG_SAPPHIRE_HATCH_MACHINE_LIGHT_SPARK_FX_BASE];
+        }
+        if (gMain.selectedField == FIELD_SAPPHIRE && i == SG_SAPPHIRE_ZIGZAGOON_TRAIL_FX)
+        {
+            actor->kind = NX_FX_DASH;
+            actor->tilePose[0] = game->zigzagoonFxFrame;
+        }
+        if (gMain.selectedField < MAIN_FIELD_COUNT
+            && i >= (gMain.selectedField == FIELD_RUBY ? SG_RUBY_JIRACHI_STAR_TRAIL_FX_0 : SG_SAPPHIRE_JIRACHI_STAR_TRAIL_FX_0)
+            && i <= (gMain.selectedField == FIELD_RUBY ? SG_RUBY_JIRACHI_STAR_TRAIL_FX_3 : SG_SAPPHIRE_JIRACHI_STAR_TRAIL_FX_3))
+        {
+            actor->kind = NX_FX_STARS;
+            actor->tilePose[0] = game->globalAnimFrameCounter % 60;
+        }
+        if (gMain.selectedField < MAIN_FIELD_COUNT
+            && (group == gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM]
+                || group == gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM_SPAWN_FX]))
+        {
+            actor->kind = NX_FX_PICKUP;
+            // Its kind and place (from 6 on, on a ramp); the tick of its
+            // appearance, from 1, or 0; that of its turn (UpdateEvolutionItemAnimation).
+            actor->tilePose[0] = game->evoItemGfxIndex | game->evoItemSlotIndex << 4;
+            actor->tilePose[1] = group == gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM_SPAWN_FX] ? 81 - min(80, game->evoItemAppearTimer) : 0;
+            // Still while the game is paused: only the field's count stops there.
+            static u8 turn;
+            static u32 field;
+            if (field != gMain.fieldFrameCount)
+                turn = gMain.systemFrameCount % 75;
+            field = gMain.fieldFrameCount;
+            actor->tilePose[2] = turn;
+        }
+        // The well opens for the slot, a bonus board, the travel and the
+        // evolution. Its first upload is always pose zero, even when the
+        // previous animation left its counter on a different frame.
+        if (actor->count && gMain.selectedField < MAIN_FIELD_COUNT
+            && group == gMain.fieldSpriteGroups[FIELD_SG_CENTER_HOLE_GRAVITY_FX])
+        {
+            sTable.gravityActor = sTable.actorCount + 1;
+            actor->tilePose[0] = RubyTilePose(VRAM_ + (OBJ_VRAM_ADDR_FX_CENTER_HOLE_GRAVITY_TILES - VRAM),
+                gMainStageBonusTrap_Gfx[0], SIZE_OF_VRAM_FX_CENTER_HOLE_GRAVITY_TILES, 5);
+            actor->tilePose[1] = game->globalAnimFrameCounter % 35;
+        }
+        // Bushes change depth slots every frame. Read the displayed tile
+        // after sorting, since the game already decremented the motion timer.
+        if (grove && actor->count && group->baseY + camY == -128
+            && i >= SG_KECLEON_DRAW_ORDER_SPRITES_BASE && i <= SG_KECLEON_FLOWER_TRIPLE_RIGHT
+            && i != SG_KECLEON_SCOPE_ITEM && i != gKecleonSpriteGroupOrderMap[23])
+        {
+            int flowers = i < SG_KECLEON_SCOPE_ITEM ? 0 : i == SG_KECLEON_FLOWER_BY_TREE ? 1
+                          : i == SG_KECLEON_FLOWER_TRIPLE_RIGHT ? 3 : 2;
+            static const int firstTile[] = {0xd2, 0xf6, 0x10e, 0x132};
+            int stride = flowers == 1 ? 8 : 12;
+            int offset = (sTable.sprites[actor->first].attr2 & 0x3ff) - firstTile[flowers];
+            if (!flowers && group->oam[0].yOffset < 170)
+                actor->support = NX_SUPPORT_FIELD; // upper grass below the rim
+            if (offset >= 0 && offset < stride * 3 && offset % stride == 0)
+            {
+                actor->kind = NX_ACTOR_PLANT;
+                actor->tilePose[0] = offset / stride;
+                actor->tilePose[1] = flowers;
+            }
         }
         // Behind the board's top layer (walls, guides) where that layer
         // paints over it on the GBA; over the ramps when its priority puts
@@ -1492,6 +1863,9 @@ static void FillActors(void)
             && game->boardSubState == CATCH_EM_SUBSTATE_ANIMATE_MON_APPEAR)
         {
             actor->planeFoot = actor->y + boxY1;
+            actor->kind = NX_FX_SMOKE;
+            actor->tilePose[0] = game->catchRevealFrameId;
+            actor->tilePose[1] = game->catchTileRevealFrameAnimTimer;
             actor->planeLayer = 28;
             actor->behind = actor->front = FALSE;
         }
@@ -1508,10 +1882,11 @@ static void FillActors(void)
             sTable.actorCount++;
         // The display's tiles fly apart over the whole board: a picture each.
         if (gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_TILE_BREAK])
-            for (; actor->count > 1 && sTable.actorCount < NX_TABLE_MAX_ACTORS; actor++, sTable.actorCount++)
+            for (j = 1; actor->count > 1 && sTable.actorCount < NX_TABLE_MAX_ACTORS; actor++, sTable.actorCount++, j++)
             {
                 actor[1] = actor[0];
                 actor[1].first++;
+                actor[1].tilePose[1] = sourceSlot[j];
                 actor[1].count--;
                 actor[0].count = 1;
                 sActorGroup[sTable.actorCount] = group;
@@ -1593,6 +1968,9 @@ static void KeepUndrawnGroups(const struct Main *real, const u8 *realOam)
 
         if (!group->active || !frame->active)
             continue;
+        // Turned on in this tick, its slots in the frame are others' still.
+        if (gNxClassic && !gPortGroupLoaded[0][i])
+            continue;
         for (j = 0; j < count && untouched; j++)
         {
             const struct OamData *oam = &gOamBuffer[group->oam[j].oamId];
@@ -1621,6 +1999,7 @@ static void KeepUndrawnGroups(const struct Main *real, const u8 *realOam)
 }
 
 static void ClassicSandbox(void); // nx_classic_bridge.h
+static void SpareSlots(void);
 
 static void CaptureWholeBoardActors(void)
 {
@@ -1642,10 +2021,28 @@ static void CaptureWholeBoardActors(void)
     memcpy(savedOam, oamArea, sizeof(savedOam));
     memcpy(savedPalette, PLTT, sizeof(savedPalette));
 
+    // Nuzleaf goes back to its lower place once the GBA camera sees it again,
+    // by way of a tick lying there. The table shows it all the while: as it
+    // is after that tick (UpdateNuzleafEntity). Classic mode, as the original.
+    if (!gNxClassic && gMain.selectedField == FIELD_RUBY
+        && gCurrentPinballGame->nuzleafEntityState == NUZLEAF_STATE_RESET_AT_LOWER_POSITION)
+    {
+        gCurrentPinballGame->nuzleafEntityState = NUZLEAF_STATE_IDLE_CYCLE;
+        gCurrentPinballGame->nuzleafPositionIndex = 0;
+        gCurrentPinballGame->nuzleafGfxTileIndex = (gMain.systemFrameCount % 36) / 18;
+    }
+
     gPortWholeBoard = TRUE;
     gPortSandbox = TRUE;
     CurrentBoardSprites()->sprites();
+    if (gNxClassic)
+        SpareSlots();
     CurrentBoardSprites()->entities();
+    // Seedot's basket: its group is off only while the GBA camera is away
+    // from it, and the table shows the whole board. With every band on the
+    // game always draws it; this keeps it hidden should something else.
+    if (gMain.selectedField == FIELD_SAPPHIRE && !gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active)
+        sTable.netFrame = 255;
     // The Pokémon to catch, where it stands even with the GBA camera far
     // (the frame parks it at y 200 then).
     if (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_CATCH_EM_MODE
@@ -1655,7 +2052,14 @@ static void CaptureWholeBoardActors(void)
     // GBA camera's view: it moved with the camera).
     if (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_EVO_MODE
         && gCurrentPinballGame->boardSubState == EVOLUTION_SUBSTATE_SPAWN_EVO_ITEM_AND_CHECK_FOR_COLLECTION)
+    {
+        // The tick that ends its appearance turns the other group on, which has
+        // no sprites until the next: the item was gone for a frame. Its last
+        // picture stays that frame. The original's sprite is left as it was.
+        if (gNxSettings.pokemon3d && gCurrentPinballGame->evoItemAppearTimer && gCurrentPinballGame->evoItemAnimFrame == 28)
+            gCurrentPinballGame->evoItemAnimFrameTimer = 0;
         UpdateEvolutionItemAnimation();
+    }
     KeepUndrawnGroups(&savedMain, savedOam);
     if (gNxClassic)
         ClassicSandbox();
@@ -1680,6 +2084,28 @@ static void CaptureWholeBoardActors(void)
 extern const u8 *gRubySlingshotTilePointers[2][3][5];
 extern const u8 *gSapphireSlingshotTilePtrs[2][3][5];
 
+// Ruby's shop sign. At rest the game shows the face whose tiles it last put
+// in the playfield (LoadShopItemGraphics), which is not always the shop's
+// mode: the center hole's evolution prize changes one without the other. Its
+// turn always starts from the face that is not the mode's
+// (UpdateRubyEvolutionShopSignSprite: a picture every six frames, the last
+// at the 36th), and the game's timer is already one past the picture shown.
+static void FillShopSign(const struct PinballGame *game)
+{
+    const u8 *const *shown = gRubyShopSignTilePointers[2], *const *evolution = gRubyShopSignTilePointers[1];
+
+    if (game->shopTransitionActive)
+    {
+        sTable.shopSign = !game->evolutionShopActive;
+        sTable.shopSignTurn = game->shopAnimTimer > 0 ? game->shopAnimTimer - 1 : 0;
+    }
+    else
+    {
+        sTable.shopSign = memcmp(shown[1], evolution[1], 0xC0) == 0;
+        sTable.shopSignTurn = 0;
+    }
+}
+
 // Read the actual tiles copied by Animate*SlingshotHit. The timer has
 // already decremented on the last lit frame and may have just been armed
 // by collision processing before the first lit frame.
@@ -1700,7 +2126,15 @@ static void FillMechanisms(const struct PinballGame *game)
 
     // Advance on game frames only, never on a menu redraw. The launcher
     // stays compressed until the right flipper control is released.
-    if (game->launcherCharging)
+    if (!gNxSettings.launchCamera)
+    {
+        // No hand and no pull-back (grip 0): the plunger alone, at once,
+        // at the same speeds as when the hand holds it.
+        sTable.grip = 0;
+        sTable.pull = game->launcherCharging ? (sTable.pull < 0.875f ? sTable.pull + 0.125f : 1)
+                                             : (sTable.pull > 0.5f ? sTable.pull - 0.5f : 0);
+    }
+    else if (game->launcherCharging)
     {
         sTable.grip = sTable.grip < 0.9375f ? sTable.grip + 0.0625f : 1;
         if (sTable.grip == 1)
@@ -1714,6 +2148,50 @@ static void FillMechanisms(const struct PinballGame *game)
     }
 }
 
+// How much of the board's opening wait is left, 1 .. 0, from the game's own
+// timers: the time the original takes before play can begin. The main boards
+// scroll their GBA camera down from the top one row a frame
+// (InitFrameProcess2, BOARD_INTRO_SUBSTATE_SCROLL: 244 rows on Ruby, 268 on
+// Sapphire). The bonus boards count their intro state's frames: Dusclops and
+// Kecleon 120, Spheal 320 (its camera's move; the state lasts 340), Kyogre
+// and Groudon 660 and Rayquaza 624, when they give the flippers back.
+static float IntroLeft(const struct PinballGame *game)
+{
+    float frames, done, left;
+
+    if (gMain.selectedField < MAIN_FIELD_COUNT)
+    {
+        if (game->boardState != MAIN_BOARD_STATE_BOARD_INTRO || game->boardSubState > BOARD_INTRO_SUBSTATE_SCROLL)
+            return 0;
+        frames = gMain.selectedField == FIELD_RUBY ? 244 : 268;
+        done = frames + game->cameraScrollOffset;
+    }
+    else
+    {
+        if (game->boardState != 0) // every bonus board's intro state
+            return 0;
+        done = game->stageTimer;
+        switch (gMain.selectedField)
+        {
+        case FIELD_DUSCLOPS:
+        case FIELD_KECLEON:
+            frames = 120;
+            break;
+        case FIELD_SPHEAL:
+            frames = 320;
+            break;
+        case FIELD_RAYQUAZA:
+            frames = 624, done = game->introFrameCounter;
+            break;
+        default: // Kyogre, Groudon
+            frames = 660;
+            break;
+        }
+    }
+    left = 1 - done / frames;
+    return left < 0 ? 0 : left > 1 ? 1 : left;
+}
+
 static unsigned SpriteTiles(unsigned attr0, unsigned attr1)
 {
     static const u8 tiles[4][4] = {{1, 4, 16, 64}, {2, 4, 8, 32}, {2, 4, 8, 32}, {1, 4, 16, 64}};
@@ -1721,7 +2199,160 @@ static unsigned SpriteTiles(unsigned attr0, unsigned attr1)
     return tiles[attr0 >> 14 & 3][attr1 >> 14 & 3];
 }
 
+#include "nx_drain_bridge.h"
 #include "nx_boss_bridge.h"
+
+// The score's tiles in the HUD row, as UpdateFrameProcess8_HudUpdate_AllBoards
+// writes them: twelve digits (four of scoreHi, eight of scoreLo), the zeros
+// among the first five left out.
+static int HudScoreTiles(const struct PinballGame *game)
+{
+    unsigned hi = game->scoreHi, lo = game->scoreLo;
+    unsigned lead[5] = {hi / 1000 % 10, hi / 100 % 10, hi / 10 % 10, hi % 10, lo / 10000000};
+    int zeros = 0;
+
+    while (zeros < 5 && lead[zeros] == 0)
+        zeros++;
+    return 12 - zeros;
+}
+
+// The board the game is on its way to, from the states whose fade ends in
+// the change (nx_table.c makes its table while the screen is white): the
+// boss hole's last wait, Whiscash's and Pelipper's warps, a bonus board's
+// return. -1 otherwise, as in any other fade. (The warps leave the HUD
+// unfaded: the table is not hidden there, and is made on Spheal's first
+// frame as before.)
+static int NextTable(void)
+{
+    const struct PinballGame *game = gCurrentPinballGame;
+
+    if (gMain.selectedField == FIELD_RUBY && game->whiscashState == WHISCASH_STATE_TO_SPHEAL_BOARD)
+        return FIELD_SPHEAL;
+    if (gMain.selectedField == FIELD_SAPPHIRE && game->pelipperState == PELIPPER_STATE_WARP_TO_SPHEAL_BOARD)
+        return FIELD_SPHEAL;
+    if (gMain.selectedField < MAIN_FIELD_COUNT && game->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE
+        && game->boardSubState == BOSS_HOLE_SUBSTATE_PREPARE_BONUS_TRANSFER)
+        return game->nextBonusField;
+    if (gMain.selectedField >= MAIN_FIELD_COUNT && game->returnToMainBoardFlag
+        && game->boardSubState == BONUS_BOARD_SUBSTATE_TRANSFER_TO_MAIN_BOARD && gMain.tempField != gMain.selectedField)
+        return gMain.tempField;
+    return -1;
+}
+
+// The gauge of Pikachu's charge as the game has it now, its three 16 x 32
+// sprites side by side, whole (ProcessChargeIndicator shrinks it as it goes).
+static void ChargePicture(uint8_t rgba[48 * 32 * 4])
+{
+    const struct SpriteGroup *group = gMain.fieldSpriteGroups[FIELD_SG_CHARGE_INDICATOR_DEVICE];
+
+    for (int i = 0; i < 3; i++)
+    {
+        const struct OamDataSimple *piece = &group->oam[i];
+        const u8 *tiles = VRAM_ + (OBJ_VRAM0 - VRAM) + gOamBuffer[piece->oamId].tileNum * TILE_SIZE_4BPP;
+        const u16 *palette = (const u16 *)OBJ_PLTT + gOamBuffer[piece->oamId].paletteNum * 16;
+        int left = (piece->xOffset + 24) & 511; // (nine bits, as in the OAM)
+
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 16; x++)
+            {
+                u8 pair = tiles[((y / 8) * 2 + x / 8) * TILE_SIZE_4BPP + (y % 8) * 4 + (x % 8) / 2];
+                int colour = x & 1 ? pair >> 4 : pair & 15;
+                uint8_t *p = &rgba[(y * 48 + left + x) * 4];
+
+                if (left + x >= 48)
+                    continue;
+                p[0] = (palette[colour] & 31) * 255 / 31;
+                p[1] = (palette[colour] >> 5 & 31) * 255 / 31;
+                p[2] = (palette[colour] >> 10 & 31) * 255 / 31;
+                p[3] = colour ? 255 : 0;
+            }
+    }
+}
+
+// A moment the ball waits for (the start's place, the slot machine): nothing
+// else takes the backglass from it.
+static bool8 BackglassTaken(const struct PinballGame *game)
+{
+    return (game->boardState == MAIN_BOARD_STATE_BOARD_INTRO && game->boardSubState > BOARD_INTRO_SUBSTATE_SCROLL)
+           || (game->boardState == MAIN_BOARD_STATE_BONUS_HOLE_ACTIVE
+               && game->boardSubState == BONUS_HOLE_SUBSTATE_RUN_ROULETTE && game->modeAnimTimer > 24);
+}
+
+// Whether the backglass has the gauge of Pikachu's charge: then the one over
+// the middle of the board is left out.
+static bool8 ChargeOnBackglass(const struct PinballGame *game)
+{
+    return gMain.selectedField < MAIN_FIELD_COUNT && game->fullChargeSlideAnimTimer && !BackglassTaken(game);
+}
+
+// What the machine's backglass shows of this moment (NX_BACKGLASS_*), and its
+// picture when it is not the one on the board's central display.
+static int BackglassOf(const struct PinballGame *game)
+{
+    int picture = game->portraitRenderMode[PORTRAIT_MAIN_SLOT], step = game->boardSubState;
+    // The display is empty while its Pokémon stands on the board, and its
+    // picture is the screen's under the "was caught" banner.
+    bool8 square = game->activeFxType != FX_MON_WAS_CAUGHT_CUTSCENE
+                   && (game->portraitDisplayState == PORTRAIT_DISPLAY_MODE_BOARD_CENTER
+                       || game->portraitDisplayState == PORTRAIT_DISPLAY_MODE_ROULETTE);
+
+    if (BackglassTaken(game))
+        return NX_BACKGLASS_SQUARE;
+    // It leaves in the last frames, as the game's gauge does.
+    if (ChargeOnBackglass(game) && game->fullChargeSlideAnimTimer >= 14)
+    {
+        ChargePicture(sTable.backglassPicture);
+        return NX_BACKGLASS_PICTURE;
+    }
+    switch (game->boardState)
+    {
+    case MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE: // the next bonus board's sign, until the ball goes in
+        return picture == PORTRAIT_STATE_CONFIRMATION_PROMPT && step <= BOSS_HOLE_SUBSTATE_GRAVITY_WELL
+                   ? NX_BACKGLASS_SQUARE : NX_BACKGLASS_LOGO;
+    case MAIN_BOARD_STATE_TRAVEL_MODE: // the arrows; once accepted, the place painted anew
+        return picture == PORTRAIT_STATE_TRAVEL_RAMP_INDICATOR
+                       || (step == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE
+                           && picture == PORTRAIT_STATE_CURRENT_LOCATION)
+                   ? NX_BACKGLASS_SQUARE : NX_BACKGLASS_LOGO;
+    case MAIN_BOARD_STATE_CATCH_EM_MODE:
+    case MAIN_BOARD_STATE_EVO_MODE:
+        if (picture != PORTRAIT_STATE_POKEMON_DISPLAY)
+            return NX_BACKGLASS_LOGO;
+        if (square)
+            return NX_BACKGLASS_SQUARE;
+        break;
+    case MAIN_BOARD_STATE_EGG_HATCH_MODE:
+        if (step < EGG_HATCH_SUBSTATE_SAPPHIRE_RAMP_SLIDE || step > EGG_HATCH_SUBSTATE_CATCH_ANIMATION)
+            return NX_BACKGLASS_LOGO;
+        break;
+    case MAIN_BOARD_STATE_JIRACHI_CATCH_MODE:
+        if (step != JIRACHI_CATCH_SUBSTATE_CATCH_HIT_PHASE)
+            return NX_BACKGLASS_LOGO;
+        break;
+    default:
+        return NX_BACKGLASS_LOGO;
+    }
+    // The Pokémon on the board, or the one just caught.
+    return NxFrontend_MonPortrait(game->currentSpecies, SPECIES_DEX_CAUGHT, sTable.backglassPicture)
+               ? NX_BACKGLASS_PICTURE : NX_BACKGLASS_LOGO;
+}
+
+static int FillBackglass(const struct PinballGame *game)
+{
+    static int shown;
+    // From one mode to the next the substate is still the old one's for a
+    // frame, and the catch takes a few more to load its Pokémon: what was
+    // there (the slot machine's prize) stays meanwhile.
+    bool8 between = game->boardTransitionPhase == BOARD_STATE_DISPATCHER_STATE_INIT
+                    || (game->boardState == MAIN_BOARD_STATE_CATCH_EM_MODE && shown == NX_BACKGLASS_SQUARE
+                        && game->boardSubState <= CATCH_EM_SUBSTATE_SETUP_TILE_OVERLAY);
+
+    if (sBoardFrame.entered || gMain.selectedField >= MAIN_FIELD_COUNT)
+        shown = NX_BACKGLASS_LOGO;
+    if (gMain.selectedField < MAIN_FIELD_COUNT && !between)
+        shown = BackglassOf(game);
+    return shown;
+}
 
 // The table as the game's state has it this frame (nx_table.c).
 static void FillTableState(void)
@@ -1730,8 +2361,10 @@ static void FillTableState(void)
     const struct BallState *ball = game->ball;
 
     sTable.table = gMain.selectedField;
+    // The frame's own bounce; whether the basket is there is the whole
+    // board's (CaptureWholeBoardActors), not the GBA camera's band.
     if (gMain.selectedField == FIELD_SAPPHIRE)
-        sTable.netFrame = gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active ? game->basketBounceFrame : 255;
+        sTable.netFrame = game->basketBounceFrame;
     if (gMain.selectedField == FIELD_RAYQUAZA)
     {
         // Remove the GBA viewport origin, preserving the two scroll rates.
@@ -1748,11 +2381,32 @@ static void FillTableState(void)
     if (gMain.selectedField == FIELD_KYOGRE)
     {
         const struct SpriteGroup *crystal = &gMain.spriteGroups[SG_KYOGRE_CRYSTAL_BASE];
+        // The group turns on before the first visible frame and off while
+        // chips still fly. Its slot can move, so find the first piece in
+        // displayed OAM, not in the buffer waiting for the next VBlank.
+        const struct OamData *oam = (const struct OamData *)sBoardFrame.oam;
+        unsigned tile = (OBJ_VRAM_ADDR_KYOGRE_FREEZE_TILES - OBJ_VRAM0) / TILE_SIZE_4BPP;
+        sTable.iceStage = -1;
+        for (int i = 0; i < 128; i++)
+        {
+            if (oam[i].tileNum != tile || oam[i].affineMode == 2 || oam[i].paletteNum != PAL_IX_12)
+                continue;
+            const u8 *tiles = VRAM_ + (OBJ_VRAM_ADDR_KYOGRE_FREEZE_TILES - VRAM);
+            sTable.iceStage = RubyTilePose(tiles, gKyogreFreeze_Gfx[0], SIZE_OF_VRAM_KYOGRE_FREEZE_TILES, 9);
+            // The first piece starts 16 pixels left of the group. Only the
+            // one-pixel shake belongs to the ice, not the camera movement.
+            int dx = (oam[i].x + 16 - gMain.spriteGroups[SG_KYOGRE_FREEZE_TRAP].baseX) & 511;
+            sTable.iceShake = dx == 511 ? -1 : dx == 1;
+            break;
+        }
         // AnimateKyogreBackground selects one of three eight-tile clusters.
         int variant = (gOamBuffer[crystal->oam[0].oamId].tileNum - gKyogreBgSpriteBaseTileNums[0]) / 8;
         u16 highlight = ((const u16 *)OBJ_PLTT)[PAL_IX_5 * 16 + 10];
         sTable.crystalLight = ((highlight >> 10) & 31) / 31.0f * (1.05f + .15f * variant);
         sTable.shoreStep = game->bossLightFadeInCounter;
+        // The rock's own palette, against its brightest step (19 of 31 red).
+        u16 rock = ((const u16 *)OBJ_PLTT)[PAL_IX_10 * 16 + 10];
+        sTable.groundLight = gMain.spriteGroups[SG_KYOGRE_INTRO_CRYSTAL_GROUND].active ? (rock & 31) / 19.0f : 0;
     }
     if (gMain.selectedField == FIELD_GROUDON)
     {
@@ -1783,14 +2437,18 @@ static void FillTableState(void)
         }
     }
     FillMechanisms(game);
+    sTable.intro = IntroLeft(game);
     // Only an accepted RUBY_TRIGGER_TARGET_SWITCH starts this timer.
     // Latch the same lane as ProcessRubyCollisionEvent before the rebound.
     unsigned timer = sTable.table == FIELD_RUBY ? game->mainBoardCountdownTimer : 0;
     if (timer > sTable.rubyTargetTimer)
         sTable.rubyTarget = ball->positionQ0.x > 131 ? 1 : ball->positionQ0.x > 91 ? 2 : 0;
     sTable.rubyTargetTimer = timer;
+    sTable.backglass = FillBackglass(game);
     sTable.bonusMultiplier = game->bonusMultTracker;
     sTable.shopDoorFrame = game->shopDoorCurrentFrame;
+    if (sTable.table == FIELD_RUBY)
+        FillShopSign(game);
     sTable.rubyInserts = (game->evolutionShopActive ? 16 : 0);
     if (!game->hudBlinkPhase)
         sTable.rubyInserts |= (game->catchArrowPaletteActive ? 1 : 0)
@@ -1839,13 +2497,37 @@ static void FillTableState(void)
     sTable.ball.scriptedSpin = gMain.selectedField < MAIN_FIELD_COUNT
                                && game->captureState == MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE;
     sTable.ball.captureShell = FALSE;
+    sTable.ball.captureTick = 0;
     sTable.ball.opening = 0;
+    sTable.ball.lostTick = 0;
+    // Lost with no saver: the game holds the ball at the drain for 80 frames
+    // before it counts the bonus (it may repeat the last ten), and there it
+    // stays until the next one, or to the end of the game.
+    if (gMain.selectedField < MAIN_FIELD_COUNT && gNxSettings.pokemon3d)
+    {
+        if (gMain.modeChangeFlags & (MODE_CHANGE_END_OF_BALL | MODE_CHANGE_END_OF_GAME))
+            sTable.ball.hidden = TRUE;
+        else if (gMain.modeChangeDelayTimer && gMain.pendingModeChangeType == MODE_CHANGE_END_OF_BALL)
+            sTable.ball.lostTick = 81 - gMain.modeChangeDelayTimer;
+    }
+    // The game takes the ball's upgrade away as soon as it is lost.
+    static u8 upgrade;
+    if (sTable.ball.lostTick)
+        sTable.ball.upgrade = upgrade;
+    upgrade = sTable.ball.upgrade;
+    FillDrain();
     if (gMain.selectedField < MAIN_FIELD_COUNT && gNxSettings.pokemon3d
         && game->captureState == MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE)
     {
         // RunMonCaptureSequence substitutes the open-ball FX for the
         // physical ball between the beam sound and the latch click.
         int phase = game->captureSequenceTimer;
+        // Seven four-frame charge poses. The beam has eight six-frame
+        // phases, a one-frame pause (26), then six frames before closing.
+        int frame = game->captureSequenceFrame;
+        if (phase >= 4 && phase <= 10 && !ball->ballHidden
+            && gMain.fieldSpriteGroups[FIELD_SG_CAPTURE_MON_BALL_FX]->active)
+            sTable.ball.captureTick = -((phase - 4) * 4 + frame + 1);
         // Release the pose gradually into the original bouncing spin.
         if (phase == 29 || (phase == 30 && game->captureSequenceFrame < 18))
         {
@@ -1859,6 +2541,9 @@ static void FillTableState(void)
             {
                 float t = phase == 17 ? (game->captureSequenceFrame + 1) / 4.f
                         : phase == 28 ? (2 - game->captureSequenceFrame) / 3.f : 1;
+                if (phase >= 17)
+                    sTable.ball.captureTick = (phase == 17 ? 0 : phase <= 26 ? 4 + (phase - 18) * 6
+                                             : phase == 27 ? 53 : 59) + frame + 1;
                 sTable.ball.captureShell = TRUE;
                 sTable.ball.hidden = FALSE;
                 sTable.ball.opening = t * t * (3 - 2 * t);
@@ -1878,7 +2563,15 @@ static void FillTableState(void)
     // Brightness effects on the playfield's layers (BG3, its first target).
     sTable.fade = 0;
     sTable.hideScreen = NxFrontend_BoardHidesScreen();
+    sTable.hudScoreTiles = HudScoreTiles(game);
+    // AnimateCoinReward hops a coin (its sprite at 188, 140) as each is added;
+    // parked at 70, 180 between them.
+    for (int c = 0; c < 2; c++)
+        sTable.coinHop[c] = gMain.selectedField < MAIN_FIELD_COUNT && game->coinRewardAmount
+                            && gMain.fieldSpriteGroups[FIELD_SG_COIN_COLLECTED]->active
+                            && game->coinSpritePos[c].y <= 160 ? game->coinBounceTimer[c] : 0;
     sTable.fadeOverlay = (REG_BLDCNT & (BLDCNT_TGT1_BG0 | BLDCNT_TGT1_OBJ)) == (BLDCNT_TGT1_BG0 | BLDCNT_TGT1_OBJ);
+    sTable.nextTable = NextTable();
     if (REG_BLDCNT & (BLDCNT_TGT1_BG3 | BLDCNT_TGT1_BD))
     {
         float amount = (REG_BLDY & 31) > 16 ? 1 : (REG_BLDY & 31) / 16.0f;
@@ -1907,7 +2600,8 @@ static void MaskDusclops(void)
     const struct SpriteGroup *mask = &gMain.spriteGroups[SG_DUSCLOPS_PHASING_FX];
     const struct SpriteGroup *boss = &gMain.spriteGroups[SG_DUSCLOPS_ENTITY];
 
-    if (!mask->active || !boss->active || !gCurrentPinballGame->bossAnimLoopCount)
+    if (!mask->active || !boss->active || !gCurrentPinballGame->bossAnimLoopCount
+        || NxTable_HasBoss(NX_BOSS_DUSCLOPS))
         return;
 
     memcpy(masked, sBoardFrame.vram, sizeof(masked));
@@ -2040,7 +2734,7 @@ static void SplitSaverTiles(void)
 
 static bool8 OnBoard(void)
 {
-    return gMain.mainState == STATE_GAME_MAIN && gMain.selectedField <= FIELD_SPHEAL;
+    return OnBoardState() && gMain.selectedField <= FIELD_SPHEAL;
 }
 
 /* Called at the frame boundary, before the VBlank handler: hands the table
@@ -2073,14 +2767,19 @@ void NxBoard_Update(void)
     }
     else if (BoardRendererActive())
     {
+        uint64_t t = NxPlatform_Micros();
+
         NxVideo_SetClassicFrame(NULL);
         FillBoardFrame();
+        t = NxPlatform_Trace("bridge:frame", t);
         FillTableState();
+        t = NxPlatform_Trace("bridge:table", t);
         if (gMain.selectedField == FIELD_DUSCLOPS)
             MaskDusclops();
         if (gMain.selectedField < MAIN_FIELD_COUNT)
             SplitSaverTiles();
         FillBosses();
+        NxPlatform_Trace("bridge:bosses", t);
         sBoardFrame.objPalette = sSandboxObjPalette;
         sSandboxPaletteValid = FALSE;
         NxVideo_SetBoardFrame(&sBoardFrame, &sTable);

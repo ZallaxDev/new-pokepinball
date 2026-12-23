@@ -66,12 +66,6 @@ def rounded(points):
     return d + ' Z'
 
 
-def line_x(x0, y0, k, y):
-    """x at height y of the line through (x0, y0) going down-right with
-    slope k (dy/dx)."""
-    return x0 + (y - y0) / k
-
-
 def tangent_point(p, c, r, pick):
     """The point where a line from p touches the circle (c, r); pick chooses
     between the two."""

@@ -23,6 +23,7 @@ enum
 typedef struct
 {
     const uint16_t *top, *rampTop; /* kNAMEModelTopTexture, kNAMEModelRampTopTexture */
+    const uint8_t *backglassLogo;  /* kNAMEModelBackglassLogo: 64 x 106 dots, premultiplied RGB and alpha */
 } NxCabinetArt;
 
 /* Rows of a table's second texture (0: no such table). */

@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 
 import build_model as bm
+import led
 import legendary
 import machine
 import numpy as np
@@ -56,42 +57,36 @@ def backglass(atlas, cabinet, background):
     cabinet[448:880] = cabinet[:432]
     legendary.pack_texture(cabinet, 'kecleon_ground.png', 432)
     legendary.pack_texture(atlas, 'kecleon_leaves.png')
-    # Inset the original catch portrait in a sunlit green marquee.
-    title = cabinet[900:1020, :200]
-    y, x = np.mgrid[:120, :200]
+    # The catch sprite in a sunlit green marquee (as machine.py's
+    # bonus_backglass; the same on the device: nx_rom_cabinets.c's
+    # KecleonSprite).
+    x, y = led.centres()
     a = np.arctan2(y - 58, x - 151)
     r = np.hypot(y - 58, x - 151)
     glow = np.maximum(0, 1 - r / 97)
     burst = glow * (0.8 + 0.2 * np.cos(18 * a))
-    panel = atlas[900:1020, :200]
-    panel[:] = np.stack((8 + 135 * burst, 63 + 170 * burst, 50 + 40 * glow), axis=-1)
+    picture = np.stack((8 + 135 * burst, 63 + 170 * burst, 50 + 40 * glow), axis=-1)
     zigzag = abs((x % 40) - 20) * 0.69
-    panel[abs(y - 93 - zigzag) < 5] = GOLD
-    panel[abs(y - 93 - zigzag) < 3] = BRICK
-    panel[(r > 39) & (r < 41)] = IVORY
-    if background is None:  # (only what is ours)
-        return
-    # Keep the logo's outlines, replacing just the blue radial background.
-    rows = np.linspace(0, 119, 72).astype(int)[:, None]
-    cols = np.linspace(0, 199, 119).astype(int)
-    mask = ~background[rows, cols]
-    panel[18:90, :119][mask] = title[rows, cols][mask]
-    # The catch sprite is tiled in four hardware objects (32+16 each way).
-    path = Path(__file__).resolve().parents[4] / 'graphics/mon_catch_sprites/catch_mon_58_kecleon_0'
-    raw = np.fromfile(path.with_suffix('.4bpp'), np.uint8)
-    tiles = np.stack((raw % 16, raw // 16), axis=1).reshape(36, 8, 8)
-    order = np.block(
-        [
-            [np.arange(16).reshape(4, 4), np.arange(16, 24).reshape(4, 2)],
-            [np.arange(24, 32).reshape(2, 4), np.arange(32, 36).reshape(2, 2)],
-        ]
-    )
-    palette = np.fromfile(path.with_suffix('.gbapal'), '<u2').astype(np.int32)
-    rgb = np.array([(palette >> n) & 31 for n in (0, 5, 10)]).T * 255 // 31
-    sprite = rgb[tiles[order].transpose(0, 2, 1, 3).reshape(48, 48)]
-    sprite = sprite[np.linspace(0, 47, 94).round().astype(int)[:, None], np.linspace(0, 47, 94).round().astype(int)]
-    mask = np.any(sprite != sprite[0, 0], axis=2)
-    panel[10:104, 106:200][mask] = sprite[mask]
+    picture[abs(y - 93 - zigzag) < 5] = GOLD
+    picture[abs(y - 93 - zigzag) < 3] = BRICK
+    picture[(r > 38.2) & (r < 41.8)] = IVORY  # (a dot wide at least: 1.875 texels)
+    under = None
+    if background is not None:
+        # The catch sprite is tiled in four hardware objects (32+16 each way).
+        path = Path(__file__).resolve().parents[4] / 'graphics/mon_catch_sprites/catch_mon_58_kecleon_0'
+        raw = np.fromfile(path.with_suffix('.4bpp'), np.uint8)
+        tiles = np.stack((raw % 16, raw // 16), axis=1).reshape(36, 8, 8)
+        order = np.block(
+            [
+                [np.arange(16).reshape(4, 4), np.arange(16, 24).reshape(4, 2)],
+                [np.arange(24, 32).reshape(2, 4), np.arange(32, 36).reshape(2, 2)],
+            ]
+        )
+        palette = np.fromfile(path.with_suffix('.gbapal'), '<u2').astype(np.int32)
+        rgb = np.array([(palette >> n) & 31 for n in (0, 5, 10)]).T * 255 // 31
+        sprite = rgb[tiles[order].transpose(0, 2, 1, 3).reshape(48, 48)]
+        under = led.sprite(sprite, np.any(sprite != sprite[0, 0], axis=2), 1)
+    led.store(atlas, led.compose(picture, machine.backglass_logo(1, 10, 60, 36), under))
 
 
 def banks(model):

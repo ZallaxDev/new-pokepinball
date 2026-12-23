@@ -34,6 +34,7 @@ from shape import contours, sample, simplify  # noqa: E402
 sys.path.insert(0, HERE)
 import numpy as np  # noqa: E402
 from hd import redraw  # noqa: E402
+import shop_sheet  # noqa: E402
 
 # The textures' scale over the board's pixels (HD redraws of the art).
 TEXTURE_SCALE = 2
@@ -1690,10 +1691,13 @@ def export(objs):
     leaves = {-1: [], 1: []}
     bg3, crystals, net, canopy = [], [], [], []
     boulders = {}
+    shop = []
     tracks = set()
     dropped = {}
     depsgraph = bpy.context.evaluated_depsgraph_get()
     for obj in objs:
+        if obj.get('shop_palette') and obj.name == 'shop.sign':
+            continue  # the game builds it, to turn it (its shape: build_model.SIGN)
         mesh = obj.evaluated_get(depsgraph).to_mesh()
         mesh.calc_loop_triangles()
         uv = mesh.uv_layers['UV'].data
@@ -1721,9 +1725,16 @@ def export(objs):
                 if (poly.material_index != 1 or obj.get('kind') == 'ramps') and (matrix @ poly.center).z > 2.0:
                     dropped[obj.name] = dropped.get(obj.name, 0) + 1
                 continue
+            if obj.get('shop_palette'):
+                # Its colours go to a sheet of their own (shop_sheet.py).
+                corners = [mesh.vertices[mesh.loops[li].vertex_index].co for li in tri.loops]
+                spots = shop_sheet.place(obj.name, [(c.x, -c.y, c.z) for c in corners], [v[8:] for v in verts])
+                verts = [v[:3] + spot + v[5:8] + (255, 255, 255) for v, spot in zip(verts, spots)]
             # Board space mirrors y: keep the winding.
             verts = [verts[0], verts[2], verts[1]]
-            if obj.get('leaf'):
+            if obj.get('shop_palette') and not obj.get('leaf'):
+                shop.append(verts)
+            elif obj.get('leaf'):
                 tracks.add(tuple(obj['track']))
                 leaves[obj['leaf']].append(verts)
             elif 'boulder' in obj:
@@ -1764,6 +1775,15 @@ def export(objs):
         parts.extend([('DoorLeft', leaves[-1]), ('DoorRight', leaves[1])])
         track = ', '.join(f'{v:.8f}f' for v in tracks.pop())
         lines.append(f'static const float {prefix}ModelTrack[3] = {{{track}}};')
+    if shop:
+        parts.append(('Shop', shop))
+        drum = next(obj for obj in objs if obj.name == 'shop.body')
+        place = (drum.location.x, -drum.location.y, drum.rotation_euler.z)
+        lines.append('/* The shop\'s axis and the way it faces, and its sign (build_model.py\'s SIGN). */')
+        for label, values in (('ShopPlace', place), ('ShopSign', build_model.SIGN)):
+            lines.append(f'static const float {prefix}Model{label}[{len(values)}] = {{'
+                         + ', '.join(f'{v:.6f}f' for v in values) + '};')
+        shop_sheet.write(out_path.replace('_model.h', '_shop.json'), build_model.SIGN)
     if HANDMADE and name == 'ruby':
         lines.append('#define RUBY_MODEL_MULTIPLIER 1')
         lines.append(f'#define RUBY_MULTIPLIER_YAW {build_model.MULTIPLIER_YAW:.8f}f')
@@ -1799,6 +1819,13 @@ def export(objs):
                 lines.append('    ' + ','.join(str(int(v)) for v in row) + ',')
             lines.append('};')
         lines.append('#endif')
+    # The backglass's logo, premultiplied RGB and alpha a dot (machine.py,
+    # led.py): what the device draws over the Pokémon it puts in.
+    rgb, alpha = machine.LOGO[0] if BACKGLASS_LOGO else (np.zeros((64, 106, 3), int), np.zeros((64, 106), int))
+    lines.append(f'static const unsigned char {prefix}ModelBackglassLogo[64 * 106 * 4] = {{')
+    for row in np.concatenate((rgb, alpha[..., None]), axis=2):
+        lines.append('    ' + ','.join(str(int(v)) for v in row.reshape(-1)) + ',')
+    lines.append('};')
     # The relief's height per pixel: where sprites stand (3ds_table.c).
     heights = relief_heights(objs)
     lines.append('/* The modelled relief\'s top per board pixel (rows top to bottom). */')
@@ -1855,16 +1882,19 @@ HD = hd_textures()
 OURS = [np.zeros_like(rgb) for rgb in HD]
 if not any(data['ramp_full']):
     OURS[1][:] = HD[1]
+BACKGLASS_LOGO = False
 if name in ('sapphire', 'dusclops', 'kecleon', 'kyogre', 'groudon', 'rayquaza', 'spheal') or (HANDMADE and name == 'ruby'):
     import machine
     printed = dict(sapphire=name == 'sapphire',
                    short=name in ('dusclops', 'kecleon', 'kyogre', 'groudon', 'rayquaza', 'spheal'),
                    palette=bonus.PALETTE if name in ('dusclops', 'kyogre', 'groudon', 'rayquaza', 'spheal') else None)
-    sky = machine.print_art(HD[0], **printed)
-    machine.print_art(OURS[0], **printed, lettering=False)
+    machine.print_art(HD[0], **printed)
+    machine.print_art(OURS[0], **printed)
     if name in ('dusclops', 'kecleon', 'kyogre', 'groudon', 'rayquaza', 'spheal'):
-        bonus.backglass(HD[1], HD[0], sky)
+        # (True: with the game's art, the Pokémon; None: only what is ours.)
+        bonus.backglass(HD[1], HD[0], True)
         bonus.backglass(OURS[1], OURS[0], None)
+    BACKGLASS_LOGO = True
 SHOP_LANE = []
 SHOP_TURN = 25.0
 

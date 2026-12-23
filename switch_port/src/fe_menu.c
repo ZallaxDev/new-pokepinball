@@ -28,6 +28,8 @@
 #include "fe_ui.h"
 #include "nx_sfx.h"
 #include "nx_platform.h"
+#include "nx_product.h"
+#include "nx_update.h"
 #include "nx_settings.h"
 
 #define PI 3.14159265f
@@ -494,21 +496,45 @@ static void Shadow(Mat m, float w, float h, float radius, float blur, Col c)
     FeDraw_BoxShadow(m.m, w, h, radius, blur, col);
 }
 
-/* A face button and its word; returns the width used. */
-static float Hint(const char *button, const char *word, float x, float y, float s, float alpha)
+/* A face button (FE_BTN_A or B) as a disc of colour c, its letter ink; with
+ * the keyboard, the key that does its work. */
+static void Button(int button, float x, float y, float s, Col c, Col ink, float alpha)
 {
-    Disc(x, y, s * .62f, (Col){kNavy.r, kNavy.g, kNavy.b, .85f});
+    if (gFeUi.glyphs == FE_GLYPHS_KEYBOARD)
+    {
+        FeUi_Glyph(button, x, y, s * 1.2f, alpha);
+        return;
+    }
+    Disc(x, y, s * .62f, c);
     Flush(kIdentity, alpha);
-    Text(L_BUTTON, button, x, y, s * .72f, kWhite, alpha, 0);
+    Text(L_BUTTON, button == FE_BTN_A ? "A" : "B", x, y, s * .72f, ink, alpha, 0);
+}
+
+/* A face button and its word; returns the width used. */
+static float Hint(int button, const char *word, float x, float y, float s, float alpha)
+{
+    Button(button, x, y, s, (Col){kNavy.r, kNavy.g, kNavy.b, .85f}, kWhite, alpha);
     Text(L_HINT, word, x + s * .9f + TextWidth(L_HINT, word, s * .62f) / 2, y, s * .62f,
          (Col){kNavy.r, kNavy.g, kNavy.b, 1}, .85f * alpha, 0);
     return s * .9f + TextWidth(L_HINT, word, s * .62f);
 }
 
+/* How wide the strip below is. */
+static float HintBarWidth(void)
+{
+    const float hs = 38;
+    const char *select = FeText(TX_TITLE_SELECT), *back = FeText(TX_TITLE_BACK);
+
+    if (FeUi_ByTouch())
+        return fmaxf(190, TextWidth(L_HINT, back, 36) + 80);
+    return hs * (.75f + .62f + .9f + 1.1f + .9f + .75f) + TextWidth(L_HINT, select, hs * .62f)
+           + TextWidth(L_HINT, back, hs * .62f);
+}
+
 /* The A/B strip, sized to what it holds. */
 static void HintBar(float alpha)
 {
-    float hs = 38, pad = hs * .75f, w1, w2, bw, bh = hs * 1.9f, x0, y = sH - 60, x;
+    float hs = 38, pad = hs * .75f, w1, bw = HintBarWidth(), bh = hs * 1.9f, x0, y = sH - 60, x;
     const char *select = FeText(TX_TITLE_SELECT), *back = FeText(TX_TITLE_BACK);
 
     if (alpha <= 0)
@@ -516,7 +542,7 @@ static void HintBar(float alpha)
     if (FeUi_ByTouch())
     {
         /* Just the way back, a button: the rest is tapped where it is. */
-        bw = fmaxf(190, TextWidth(L_HINT, back, 36) + 80), bh = 92, y = sH - 78;
+        bh = 92, y = sH - 78;
         x = sLand ? sW - bw / 2 - 40 : sW / 2;
         Shadow(MatT(x, y + 8), bw, bh, bh / 2, 20, (Col){10 / 255.0f, 20 / 255.0f, 48 / 255.0f, .35f * alpha});
         Box(MatT(x, y), bw, bh, bh / 2, kWhite, HEX(0xe9f0fb, 1), HEX(0x2c63b9, .35f), 4, alpha);
@@ -526,13 +552,11 @@ static void HintBar(float alpha)
         return;
     }
     w1 = hs * .9f + TextWidth(L_HINT, select, hs * .62f) + hs * 1.1f;
-    w2 = hs * .9f + TextWidth(L_HINT, back, hs * .62f);
-    bw = pad + hs * .62f + w1 + w2 + pad;
     x0 = sLand ? sW - bw - 40 : (sW - bw) / 2;
     Box(MatT(x0 + bw / 2, y), bw, bh, bh / 2, (Col){1, 1, 1, .88f}, (Col){1, 1, 1, .88f}, kWhite, 0, alpha);
     x = x0 + pad + hs * .62f;
-    Hint("A", select, x, y, hs, alpha);
-    Hint("B", back, x + w1, y, hs, alpha);
+    Hint(FE_BTN_A, select, x, y, hs, alpha);
+    Hint(FE_BTN_B, back, x + w1, y, hs, alpha);
     if (alpha > .5f)
     {
         float split = x + w1 - hs * .75f;
@@ -552,6 +576,7 @@ static struct
     float menuOpenT;
     int cursor, cursorPrev;
     float cursorT;
+    bool cursorJump; /* the next move is a tap's (FeMenu_CursorJump) */
     float chosenT;
     float deleteK;
     /* The pokeball wipe between the menus, in place of the game's white
@@ -821,28 +846,58 @@ static void DrawLogo(float t, Place place)
     }
 }
 
+/* The title menu's rows as shown: the game's, with the port's COLLECTION
+ * after POKéDEX (fe_collection.h). */
+static int DexRow(const FeMenuState *st)
+{
+    return st->hasSave ? 2 : 1;
+}
+
+static int MenuRow(const FeMenuState *st)
+{
+    if (st->onCollection)
+        return DexRow(st) + 1;
+    return st->cursor + (st->cursor > DexRow(st));
+}
+
 static void DrawMenu(const FeMenuState *st, float t)
 {
-    int n = st->hasSave ? 5 : 4;
+    int n = (st->hasSave ? 5 : 4) + 1, dexRow = DexRow(st);
     float cx, y0, pw, ph, gap, chK, selY;
     float open = S.menuK;
+    /* The last item is in its place when the menu is fully open, however many there are. */
+    float stagger = fminf(.07f, (1 - .45f - .27f) / (n - 1));
 
     if (sLand)
     {
-        pw = fminf(sW * .34f, 640), ph = 104, gap = 26;
+        pw = fminf(sW * .34f, 640), ph = n > 5 ? 96 : 104, gap = n > 5 ? 20 : 26;
         cx = sW * .73f, y0 = sH * .47f - (n * ph + (n - 1) * gap) / 2;
     }
     else
     {
-        pw = sW * .74f, ph = 118, gap = 40;
+        /* From under the logo to above the hints: where they do not fit so
+         * (a 3:4 picture), the rows start higher, then come smaller. */
+        Place logo = LogoPlace(1);
+        float top = logo.y + LOGO_H * logo.s / 2 + 20, bottom = sH - 140, total;
+
+        pw = sW * .74f, ph = n > 5 ? 108 : 118, gap = n > 5 ? 26 : 40;
         cx = sW / 2, y0 = sH * .52f;
+        total = n * ph + (n - 1) * gap;
+        if (y0 + total > bottom)
+        {
+            float fit;
+
+            y0 = fmaxf(top, bottom - total);
+            fit = fminf(1, (bottom - y0) / total);
+            ph *= fit, gap *= fit;
+        }
     }
     chK = Spring(t - S.cursorT, .4f);
     selY = Lerp(y0 + S.cursorPrev * (ph + gap), y0 + S.cursor * (ph + gap), Clampf(chK, 0, 1.2f));
     for (int i = 0; i < n; i++)
     {
         /* Items come in one after another as the menu opens (and leave so). */
-        float k = OutBack(Clamp01((open - .45f - i * .07f) / .27f), 1.4f);
+        float k = OutBack(Clamp01((open - .45f - i * stagger) / .27f), 1.4f);
         float y = y0 + i * (ph + gap), off = sLand ? (1 - k) * sW * .5f : 0, offY = sLand ? 0 : (1 - k) * sH * .4f;
         bool sel = i == S.cursor;
         float selK = sel ? Clamp01(chK) : (i == S.cursorPrev ? 1 - Clamp01(chK) : 0);
@@ -850,14 +905,18 @@ static void DrawMenu(const FeMenuState *st, float t)
         float sc = 1 + .06f * selK - .05f * press;
         static const int kItems[] = {TX_TITLE_GAME_START, TX_TITLE_CONTINUE, TX_TITLE_POKEDEX, TX_TITLE_OPTIONS,
                                      TX_TITLE_HI_SCORE};
-        const char *word = FeText(kItems[st->hasSave ? i : (i == 0 ? 0 : i + 1)]); /* CONTINUE second */
+        bool collection = i == dexRow + 1;
+        int item = i - (i > dexRow); /* the game's (its cursor's) */
+        const char *word = collection ? FeText(TX_COLLECTION_MENU)
+                                      : FeText(kItems[st->hasSave ? item : (item == 0 ? 0 : item + 1)]); /* CONTINUE second */
         Mat m;
 
         if (k <= 0)
             continue;
         m = MatTRS(cx + off, y + ph / 2 + offY, 0, sc, sc);
         if (k > .9f)
-            AddHit(FE_HIT_ITEM, i, cx + off, y + ph / 2 + offY, pw * sc, (ph + gap * .9f) * sc);
+            AddHit(FE_HIT_ITEM, collection ? FE_ITEM_COLLECTION : item, cx + off, y + ph / 2 + offY, pw * sc,
+                   (ph + gap * .9f) * sc);
         Shadow(MatMul(m, MatT(0, 8)), pw, ph, ph / 2, 18, (Col){16 / 255.0f, 30 / 255.0f, 70 / 255.0f, .25f});
         Box(m, pw, ph, ph / 2, (Col){1, 1, 1, .94f}, (Col){1, 1, 1, .94f}, (Col){44 / 255.0f, 99 / 255.0f, 185 / 255.0f, .25f},
             selK > 0 ? 0 : 4, 1);
@@ -871,6 +930,15 @@ static void DrawMenu(const FeMenuState *st, float t)
             TextM(L_MENU_O, word, m, 0, 0, ph * .42f, kWhite, 1, pw - ph * .8f);
         else
             TextM(L_MENU, word, m, 0, 0, ph * .42f, kNavy, 1, pw - ph * .8f);
+        /* Something won and not looked at yet. */
+        if (collection && st->collectionNew)
+        {
+            const char *tag = FeText(TX_OPTIONS_TAG_NEW);
+            float size = ph * .2f, tw = TextWidth(L_BEST, tag, size) + size * 1.4f, tx = pw / 2 - tw / 2 - ph * .3f;
+
+            Box(MatMul(m, MatT(tx, 0)), tw, size * 1.7f, size * .85f, kWhite, kWhite, HEX(0x1f9d55, 1), 3, k);
+            TextM(L_BEST, tag, m, tx, 0, size, HEX(0x1f9d55, 1), k, 0);
+        }
     }
     /* Pokeball cursors either side of the chosen item. */
     {
@@ -926,12 +994,53 @@ static void DrawDelete(float k)
             AddHit(FE_HIT_A, 0, x - hs * .7f + w1 / 2, y, w1, hs * 2.4f);
             AddHit(FE_HIT_B, 0, x + w1 - hs * .7f + (w - w1) / 2 + hs * .4f, y, w - w1 + hs * .8f, hs * 2.4f);
         }
-        Disc(x, y, hs * .62f, kWhite), Disc(x + w1, y, hs * .62f, kWhite);
-        Flush(kIdentity, Clamp01(k));
-        Text(L_BUTTON, "A", x, y, hs * .72f, kNavy, Clamp01(k), 0);
+        Button(FE_BTN_A, x, y, hs, kWhite, kNavy, Clamp01(k));
         Text(L_HINT, yes, x + hs * .9f + TextWidth(L_HINT, yes, hs * .62f) / 2, y, hs * .62f, kWhite, Clamp01(k), 0);
-        Text(L_BUTTON, "B", x + w1, y, hs * .72f, kNavy, Clamp01(k), 0);
+        Button(FE_BTN_B, x + w1, y, hs, kWhite, kNavy, Clamp01(k));
         Text(L_HINT, no, x + w1 + hs * .9f + TextWidth(L_HINT, no, hs * .62f) / 2, y, hs * .62f, kWhite, Clamp01(k), 0);
+    }
+}
+
+/* One of its texts, from x; returns where it ends. */
+static float CornerText(const char *text, float x, float y, float alpha)
+{
+    const float px = 26;
+    float w = TextWidth(L_HINT, text, px);
+
+    if (alpha > 0)
+        Text(L_HINT, text, x + w / 2, y, px, kNavy, .6f * alpha, 0);
+    return x + w;
+}
+
+/* The version and the build's number, where the game's page is (without its
+ * "https://") and whether a newer version is out: small, from the bottom left
+ * corner, clear of the phones' rounded corners. All in a line where it fits
+ * beside the menu's hints; if not (in portrait), the news go above, and the
+ * address leaves its place to the hints as the menu opens. */
+static void DrawVersion(float alpha)
+{
+    const float left = 48, y = sH - 60, bar = HintBarWidth();
+    const float room = (sLand ? sW - bar - 40 : (sW - bar) / 2) - 24; /* to here */
+    const char *address = strstr(NX_GAME_REPOSITORY, "://");
+    char page[128], news[80] = " · ";
+    float x, end;
+
+    if (alpha <= 0)
+        return;
+    snprintf(page, sizeof(page), " · %s", address != NULL ? address + 3 : NX_GAME_REPOSITORY);
+    x = CornerText("v" NX_GAME_VERSION_TEXT, left, y, alpha);
+    end = CornerText(page, x, y, 0);
+    CornerText(page, x, y, end <= room ? alpha : alpha * (1 - Clamp01(S.menuK / .5f)));
+    if (NxUpdate_Newer() == NULL)
+        return;
+    {
+        const size_t n = strlen(news);
+
+        FeTextf(TX_UPDATE_CORNER, news + n, sizeof(news) - n, NxUpdate_Newer());
+        if (CornerText(news, end, y, 0) <= room)
+            CornerText(news, end, y, alpha);
+        else
+            CornerText(news + n, left, y - 26 * 1.4f, alpha);
     }
 }
 
@@ -944,6 +1053,7 @@ static void DrawTitle(const FeMenuState *st, float t)
     place = LogoPlace(S.menuK);
     Rays(place.x, place.y, fmaxf(sW, sH) * .75f, t, Tw(lt, T_SNAP, .8f));
     DrawLogo(lt, place);
+    DrawVersion(Tw(lt, 2.5f, .4f)); /* with PRESS START */
 
     /* PRESS START (by touch, TAP TO START), with a pokeball either side. */
     if (S.menuK < .7f)
@@ -1365,7 +1475,7 @@ static void Follow(const FeMenuState *st, float t)
             bool back = st->menuVisible;
             S.logoT = back ? t - 100 : t;
             S.menuK = back ? 1 : 0;
-            S.cursor = S.cursorPrev = st->cursor;
+            S.cursor = S.cursorPrev = MenuRow(st);
             S.deleteK = 0;
         }
         else if (st->screen == FE_MENU_FIELD_SELECT)
@@ -1398,8 +1508,11 @@ static void Follow(const FeMenuState *st, float t)
         if (!open && S.menuK == 0)
             S.menuOpenT = -1000;
         S.menuK = Clamp01(S.menuK + (open ? dt : -dt) / .9f);
-        if (st->cursor != S.cursor)
-            S.cursorPrev = S.cursor, S.cursor = st->cursor, S.cursorT = t;
+        if (MenuRow(st) != S.cursor && S.cursorJump)
+            S.cursorPrev = S.cursor = MenuRow(st), S.cursorT = -1000;
+        else if (MenuRow(st) != S.cursor)
+            S.cursorPrev = S.cursor, S.cursor = MenuRow(st), S.cursorT = t;
+        S.cursorJump = false;
         if ((st->subState == FE_TITLE_ITEM_CHOSEN || st->subState == FE_TITLE_ITEM_CHOSEN_SAVED) && S.chosenT < S.enterT)
             S.chosenT = t;
         S.deleteK = Clamp01(S.deleteK + (st->deleteWindow ? dt : -dt) / .25f);
@@ -1450,6 +1563,11 @@ static void Follow(const FeMenuState *st, float t)
         S.wipe = false;
 }
 
+void FeMenu_CursorJump(void)
+{
+    S.cursorJump = true;
+}
+
 void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *st)
 {
     static unsigned frames;
@@ -1469,13 +1587,15 @@ void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *st
         FeDex_Prepare();
     FeDraw_Begin(width, height, sW, sH);
     sGameScreen = st->screen >= FE_MENU_SCORES;
+    /* (The title and the field select draw their own, but their buttons too
+     * are drawn as the keyboard's keys: FeUi_Glyph.) */
+    FeUi_BeginFrame(sW, sH, unit, t, st->screen == FE_MENU_SCORES ? st->hs.field : 0);
     if (st->screen == FE_MENU_TITLE)
         DrawTitle(st, t);
     else if (st->screen == FE_MENU_FIELD_SELECT)
         DrawField(st, t);
     else
     {
-        FeUi_BeginFrame(sW, sH, unit, t, st->screen == FE_MENU_SCORES ? st->hs.field : 0);
         if (st->screen == FE_MENU_SCORES)
             FeScores_Draw(st);
         else if (st->screen == FE_MENU_POKEDEX)

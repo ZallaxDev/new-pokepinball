@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "fe_ui.h"
+#include "nx_platform.h"
 #include "nx_settings.h"
 #include "nx_touch.h"
 
@@ -19,7 +20,7 @@ void FeUi_BeginFrame(float w, float h, float unit, float t, int field)
     lastT = t;
     gFeUi.w = w, gFeUi.h = h, gFeUi.land = w >= h, gFeUi.unit = unit, gFeUi.t = t;
     gFeUi.field = field & 1;
-    gFeUi.glyphs = FE_GLYPHS_NINTENDO;
+    gFeUi.glyphs = NxPlatform_KeyboardLeads() ? FE_GLYPHS_KEYBOARD : FE_GLYPHS_NINTENDO;
     FeUi_ClearHits();
 }
 
@@ -512,37 +513,12 @@ void FeUi_Pokeball(FeMat m, float r, float alpha)
 {
     if (alpha <= 0)
         return;
-    FeDraw_BeginGroup();
+    /* (m turns and scales it about (0, 0); r and a little more.) */
+    float reach = r * 1.05f * fmaxf(hypotf(m.m[0], m.m[1]), hypotf(m.m[2], m.m[3])) + 1;
+
+    FeDraw_BeginGroupIn(m.m[4] - reach, m.m[5] - reach, m.m[4] + reach, m.m[5] + reach);
     BallShape(r / 19.5f);
     FeUi_Flush(m, 1);
-    FeDraw_EndGroup(alpha);
-}
-
-void FeUi_Wipe(float k, bool closing)
-{
-    float cover = fmaxf(gFeUi.w, gFeUi.h) * 2.6f / 40, scale, rot = 0, alpha = 1;
-
-    if (closing)
-    {
-        float p = FeUi_InOut(k);
-
-        if (p <= 0)
-            return;
-        scale = cover * p;
-        rot = -200 * FE_PI / 180 * (1 - p);
-    }
-    else
-    {
-        float q = FeUi_OutCubic(k);
-
-        if (q >= 1)
-            return;
-        scale = cover * (1 + .3f * q);
-        alpha = 1 - q;
-    }
-    FeDraw_BeginGroup();
-    BallShape(1);
-    FeUi_Flush(FeUi_TRS(gFeUi.w / 2, gFeUi.h / 2, rot, scale, scale), 1);
     FeDraw_EndGroup(alpha);
 }
 
@@ -566,13 +542,34 @@ void FeUi_Keycap(float x, float y, float w, float h, FeCol edge, float alpha)
     FeUi_Box(FeUi_T(x, y), w, h, h * .26f, FE_WHITE, FE_WHITE, edge, h * .06f, alpha);
 }
 
-/* The key that does a button's work; NULL: shown as the controller's. */
+/* The key that does a button's work (nx_platform.c's KeyboardKeys: A is X,
+ * as Enter is Start, which some screens take for A and others do not; Esc
+ * quits); NULL: shown as the controller's. */
 static const char *KeyName(int button)
 {
     if (gFeUi.glyphs != FE_GLYPHS_KEYBOARD)
         return NULL;
-    return button == FE_BTN_A || button == FE_BTN_START ? "Enter" : button == FE_BTN_B ? "Esc"
-           : button == FE_BTN_UPDOWN ? "" : NULL;
+    switch (button)
+    {
+    case FE_BTN_A:
+        return NxPlatform_KeyLabel('X');
+    case FE_BTN_B:
+        return NxPlatform_KeyLabel('Z');
+    case FE_BTN_X:
+        return NxPlatform_KeyLabel('E');
+    case FE_BTN_Y:
+        return "Tab";
+    case FE_BTN_L:
+        return NxPlatform_KeyLabel('Q');
+    case FE_BTN_R:
+        return NxPlatform_KeyLabel('W');
+    case FE_BTN_START:
+        return "Enter";
+    case FE_BTN_UPDOWN:
+        return "";
+    default:
+        return NULL;
+    }
 }
 
 float FeUi_GlyphWidth(int button, float s)

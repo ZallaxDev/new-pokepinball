@@ -2392,8 +2392,10 @@ void FeIntro_Draw(NxGfxTexture *out, int width, int height)
             }
         }
     }
+    /* The copyright picture is black to its edges, and so is all around it;
+     * the scenes' surroundings are their own picture, blurred. */
     if (sShown.zallax == 0)
-        FeDraw_EndScene(0.55f);
+        FeDraw_EndScene(sShown.on[1] && sShown.layer[1].art == A_COPYRIGHT ? 0 : 0.55f);
     if (sShownBlank)
         FeDraw_Fill(0, 0, 0, 1);
     else if (sShownBldy > 0)

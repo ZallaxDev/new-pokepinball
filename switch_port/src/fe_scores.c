@@ -246,16 +246,40 @@ static void Keyboard(const FeMenuState *st, float x0, float y0, float w, float a
     }
 }
 
+/* The name entry and the ranking side by side: their centres and the
+ * ranking's width. A 16:9 picture or wider has room to spare; a narrower one
+ * (4:3) has them closer and the ranking narrower, or they would leave it. */
+static void NamingColumns(float *entryX, float *rankX, float *rankW)
+{
+    float w = gFeUi.w, left;
+
+    if (w >= 1560)
+    {
+        *entryX = w / 2 - 325, *rankX = w / 2 + 435, *rankW = 600;
+        return;
+    }
+    *rankW = fminf(600, w - 940);
+    left = (w - (820 + 40 + *rankW)) / 2;
+    *entryX = left + 410, *rankX = left + 860 + *rankW / 2;
+}
+
 static void NameEntry(const FeMenuState *st, float alpha)
 {
     bool land = gFeUi.land, touch = FeUi_ByTouch();
     float t = gFeUi.t - S.nameT, pw = land ? 820 : 980, ph = touch ? 820 : 560;
-    float px = land ? gFeUi.w / 2 - 325 : gFeUi.w / 2, py = land ? 170 + ph / 2 : 200 + ph / 2;
+    float px = gFeUi.w / 2, py = land ? 170 + ph / 2 : 200 + ph / 2;
     float k = FeUi_Spring(t, .6f), a = alpha * FeUi_Clamp01(t * 4);
     FeMat panel = FeUi_T(px, py + (1 - k) * 120);
     char sub[160];
     uint8_t name[4];
 
+    if (land)
+    {
+        float rankX, rankW;
+
+        NamingColumns(&px, &rankX, &rankW);
+        panel = FeUi_T(px, py + (1 - k) * 120);
+    }
     FeUi_Panel(panel, pw, ph, a);
     FeUi_Title(FeText(TX_SCORES_NEW), FE_ID, px, py - ph / 2 + 70 + (1 - k) * 120,
                FeUi_FitSize(FeText(TX_SCORES_NEW), pw - 80, 54, FE_FONT_BLACK), .5f, a);
@@ -323,17 +347,33 @@ static void NameEntry(const FeMenuState *st, float alpha)
 static void Ranking(const FeMenuState *st, float alpha)
 {
     bool land = gFeUi.land;
-    float t = gFeUi.t - S.nameT, w = land ? 600 : 980, rowH = land ? 74 : 70, h = 60 + 8 * rowH;
-    float cx = land ? gFeUi.w / 2 + 435 : gFeUi.w / 2;
-    float top = land ? 170 : 200 + (NxTouch_Enabled() ? 820 : 560) + 30, k = FeUi_Spring(t - .1f, .6f);
-    FeMat panel = FeUi_T(cx, top + h / 2 + (1 - k) * 120);
+    float t = gFeUi.t - S.nameT, w = 980, rowH = land ? 74 : 70, h;
+    float cx = gFeUi.w / 2, entryX;
+    float top = land ? 170 : 200 + (FeUi_ByTouch() ? 820 : 560) + 30, k = FeUi_Spring(t - .1f, .6f);
     float a = alpha * FeUi_Clamp01((t - .1f) * 4);
-    int f = st->hs.field;
+    int f = st->hs.field, rows = 8, first = 0;
 
-    FeUi_Panel(panel, w, h, a);
-    for (int i = 0; i < 8; i++)
+    if (land)
+        NamingColumns(&entryX, &cx, &w);
+    else
     {
-        float y = top + 30 + rowH * (i + .5f) + (1 - k) * 120, x0 = cx - w / 2 + 30;
+        /* Down to the buttons' hints: the rows closer where they do not fit,
+         * and then fewer, those around the new one. */
+        float room = gFeUi.h - (FeUi_ByTouch() ? 30 : 120) - top - 60;
+
+        if (rows * rowH > room)
+        {
+            rowH = fmaxf(58, room / rows);
+            rows = (int)fminf(8, fmaxf(3, floorf(room / rowH + .001f)));
+            first = st->hs.newIndex - rows / 2;
+            first = first < 0 ? 0 : first > 8 - rows ? 8 - rows : first;
+        }
+    }
+    h = 60 + rows * rowH;
+    FeUi_Panel(FeUi_T(cx, top + h / 2 + (1 - k) * 120), w, h, a);
+    for (int i = first; i < first + rows; i++)
+    {
+        float y = top + 30 + rowH * (i - first + .5f) + (1 - k) * 120, x0 = cx - w / 2 + 30;
         bool me = i == st->hs.newIndex;
         uint8_t name[4];
         char rank[8], score[40];
@@ -405,7 +445,8 @@ void FeScores_Draw(const FeMenuState *st)
     }
     else
     {
-        float top = gFeUi.land ? 270 : gFeUi.h / 2 - 470;
+        /* (A 3:4 picture: under the title, not on it.) */
+        float top = gFeUi.land ? 270 : fmaxf(gFeUi.h / 2 - 470, 300);
 
         bool ribbon = st->hs.afterGame && st->subState == HS_FLASH && st->hs.newIndex >= 0;
 

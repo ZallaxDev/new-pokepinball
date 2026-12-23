@@ -18,8 +18,14 @@ import sys
 import numpy as np
 
 TABLES = ['Ruby', 'Sapphire', 'Dusclops', 'Kecleon', 'Kyogre', 'Groudon', 'Rayquaza', 'Spheal']
-# The second sheets with nothing of the game's painted but a logo and a Pokémon.
-PAINTED = 2000  # pixels: every sheet has more than these of the game's
+PAINTED = 2000  # pixels: what is counted has more than these of the game's
+# A bonus board's second sheet has its Pokémon in the backglass's dots (led.py),
+# counted apart: a floor beside it would hide that it is already there.
+PANEL = (slice(900, 964), slice(0, 106))
+# Kecleon's is a small sprite, a dot a pixel: 508 of them.
+PANEL_PAINTED = {'Kecleon': 400}
+# The second sheets with nothing else of the game's.
+ONLY_PANEL = ('Dusclops', 'Kecleon')
 
 
 def symbols(path):
@@ -69,11 +75,20 @@ def main():
         return np.frombuffer(exe, kind, size // np.dtype(kind).itemsize, at)
 
     os.makedirs(out, exist_ok=True)
-    # (After the pictures' names, which are the port's.)
-    intro = entries['intro.pack']
-    entries['intro.pack'] = intro[16 + 28 * int(intro[12:16].view('<u4')[0]):]
-    entries['boards.pack'] = pictures(entries['boards.pack'])
-    for name in ('tables', 'flippers', 'dex', 'ruby_sprites', 'intro.pack', 'boards.pack'):
+    # (After the pictures' names, which are the port's.) The game records them only
+    # with the models.pack that models.lock pins: without it they are not made.
+    made = ['tables', 'flippers', 'dex', 'ruby_sprites']
+    if 'intro.pack' in entries and 'boards.pack' in entries:
+        intro = entries['intro.pack']
+        entries['intro.pack'] = intro[16 + 28 * int(intro[12:16].view('<u4')[0]):]
+        entries['boards.pack'] = pictures(entries['boards.pack'])
+        made += ['intro.pack', 'boards.pack']
+        if 'room.pack' in entries: # (a moment of the Ruby board: VRAM and the board's rows)
+            made += ['room.pack']
+    else:
+        print('NOT CHECKED the intro\'s and the boards\' pictures: the import did not make them '
+              '(it does only with the models.pack models.lock pins)')
+    for name in made:
         entries[name].tofile(os.path.join(out, name))
     for i, table in enumerate(TABLES):
         made = entries[f'cabinet_{i}'].view('<u2')
@@ -82,9 +97,17 @@ def main():
         if made.size != ours.size:
             sys.exit(f'audit_ours.py: {table}: this game.pack is not of this build')
         for sheet, part in (('top', slice(0, first)), ('second', slice(first, None))):
-            painted = int((made[part] != ours[part]).sum())
-            if painted < PAINTED:
-                bad.append(f'{table}\'s {sheet} sheet is linked with the game\'s art on it ({painted} pixels left to paint)')
+            left = (made[part] != ours[part]).reshape(-1, 512)
+            counts = []
+            if sheet == 'second' and i > 1:  # (a main board's backglass is all ours)
+                counts.append(('backglass', int(left[PANEL].sum()), PANEL_PAINTED.get(table, PAINTED)))
+                left = left.copy()
+                left[PANEL] = False
+            if sheet == 'top' or table not in ONLY_PANEL:
+                counts.append((f'{sheet} sheet', int(left.sum()), PAINTED))
+            for what, painted, least in counts:
+                if painted < least:
+                    bad.append(f'{table}\'s {what} is linked with the game\'s art on it ({painted} pixels left to paint)')
         ours.tofile(os.path.join(out, f'ours_{i}'))
         np.where(made != ours, made, 0).astype('<u2').tofile(os.path.join(out, f'cabinet_{i}'))
     badge = np.fromfile(models_sheet, '<u2').reshape(-1, 1024)[704:768, 384:448]

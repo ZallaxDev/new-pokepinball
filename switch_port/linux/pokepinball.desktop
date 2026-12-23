@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=New Poke Pinball Ruby and Sapphire
-Comment=Pinball, from your own copy of the game
-Exec=pinballnx
-Icon=pokepinball
-Terminal=false
-Categories=Game;ArcadeGame;
-StartupWMClass=pinballnx

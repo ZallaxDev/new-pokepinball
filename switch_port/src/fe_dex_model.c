@@ -15,8 +15,17 @@
 #include "fe_menu.h"
 #include "nx_models.h"
 #include "nx_platform.h"
+#include "nx_settings.h"
 
 #define SAMPLES 4
+#ifdef __SWITCH__
+/* Cards render over the live 3D table: skip 4x MSAA and per-frame mipmaps on
+ * Switch (matching the board's AA=0 default) so a swaying caught-Pokemon card
+ * never drops frames. Pokedex keeps 4x MSAA. */
+#define CARD_SAMPLES 0
+#else
+#define CARD_SAMPLES SAMPLES
+#endif
 #define PITCH 0.21f    /* looked at from a little above */
 #define DISTANCE 7.0f  /* the eye, in model units (the model's size is 1) */
 #define MARGIN 0.05f   /* of the picture, free around it */
@@ -496,23 +505,33 @@ static void DrawCard(int k, int width, int height)
     Uniforms u = {.eye = {0, 0, CARD_DISTANCE, 0}, .known = {sCards[k].silhouette, sCards[k].bright, 0, 0}};
     NxGfxTexture *picture = sCards[k].picture;
 
-    if (sCardColour == NULL || NxGfx_TextureWidth(sCardColour) != width || NxGfx_TextureHeight(sCardColour) != height)
+    if (sCardDepth == NULL || NxGfx_TextureWidth(sCardDepth) != width || NxGfx_TextureHeight(sCardDepth) != height)
     {
         NxGfx_DestroyTexture(&sCardColour);
         NxGfx_DestroyTexture(&sCardDepth);
-        sCardColour = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, SAMPLES, NXG_SAMPLE_NEAREST, NXG_TEX_RENDER);
-        sCardDepth = NxGfx_CreateTexture(width, height, NXG_DEPTH24, 1, SAMPLES, NXG_SAMPLE_NEAREST, NXG_TEX_RENDER);
+        if (CARD_SAMPLES > 0)
+            sCardColour = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, CARD_SAMPLES, NXG_SAMPLE_NEAREST,
+                                              NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+        sCardDepth = NxGfx_CreateTexture(width, height, NXG_DEPTH24, 1, CARD_SAMPLES, NXG_SAMPLE_NEAREST,
+                                         NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
     }
     if (picture == NULL || NxGfx_TextureWidth(picture) != width || NxGfx_TextureHeight(picture) != height)
     {
-        /* With its levels: the cards grow out of nothing and shrink away. */
         NxGfx_DestroyTexture(&sCards[k].picture);
-        sCards[k].picture = picture = NxGfx_CreateTexture(width, height, NXG_RGBA8, 4, 0, NXG_SAMPLE_MIPMAPS, NXG_TEX_RENDER);
+#ifdef __SWITCH__
+        sCards[k].picture = picture =
+            NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, 0, NXG_SAMPLE_LINEAR, NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+#else
+        /* With its levels: the cards grow out of nothing and shrink away. */
+        sCards[k].picture = picture =
+            NxGfx_CreateTexture(width, height, NXG_RGBA8, 4, 0, NXG_SAMPLE_MIPMAPS, NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+#endif
     }
-    if (sCardColour == NULL || sCardDepth == NULL || picture == NULL)
+    if ((CARD_SAMPLES > 0 && sCardColour == NULL) || sCardDepth == NULL || picture == NULL)
     {
         NxLog_Write(NX_LOG_ERROR, "card model: no %dx%d target", width, height);
         NxGfx_DestroyTexture(&sCardColour);
+        NxGfx_DestroyTexture(&sCardDepth);
         sCardBad[sCards[k].species] = true;
         return;
     }
@@ -531,24 +550,28 @@ static void DrawCard(int k, int width, int height)
         Multiply(u.model, turn, drop);
         Multiply(u.mvp, project, u.model);
     }
-    NxGfx_SetTarget(sCardColour, sCardDepth);
+    NxGfx_SetTarget(CARD_SAMPLES > 0 ? sCardColour : picture, sCardDepth);
     NxGfx_ClearColour(1, 1, 1, 1);
     NxGfx_ClearDepth(1);
     DrawModel(&sCards[k].model, &u, CARD_OUTLINE / view->zoom);
     NxGfx_Discard(false, true);
-    NxGfx_Resolve(sCardColour, picture);
+    if (CARD_SAMPLES > 0)
+        NxGfx_Resolve(sCardColour, picture);
+#ifndef __SWITCH__
     NxGfx_GenerateMipmaps(picture);
+#endif
     sCards[k].drawnYaw = sCards[k].yaw, sCards[k].drawnSilhouette = sCards[k].silhouette, sCards[k].drawnBright = sCards[k].bright;
 }
 
-/* The one read, if it is a card's, in place of the one longest unasked for. */
-static void TakeCard(void)
+/* The one read, if it is a card's, in place of the one longest unasked for.
+ * Returns the uploaded slot index, or -1 if none was uploaded this frame. */
+static int TakeCard(void)
 {
-    int slot = 0, species = sJob.species;
+    int slot = 0, species = sJob.species, uploaded = -1;
     bool card = sJob.card;
 
     if (!SDL_AtomicGet(&sDone))
-        return;
+        return -1;
     SDL_WaitThread(sThread, NULL);
     sThread = NULL;
     for (int k = 1; k < CARDS; k++)
@@ -558,15 +581,18 @@ static void TakeCard(void)
     {
         FreeCard(slot);
         if (Upload(&sCards[slot].model))
-            sCards[slot].on = true, sCards[slot].species = species, sCards[slot].used = sCardClock;
+            sCards[slot].on = true, sCards[slot].species = species, sCards[slot].used = sCardClock, uploaded = slot;
         else
             sCardBad[species] = true;
     }
     FreeJob();
+    return uploaded;
 }
 
 void FeCardModel_Prepare(void)
 {
+    int uploaded = -1;
+
     if (sWantCount == 0)
     {
         if (sCardIdle < CARD_IDLE && ++sCardIdle == CARD_IDLE)
@@ -582,7 +608,7 @@ void FeCardModel_Prepare(void)
             sCards[k].used = sCardClock;
     }
     if (sThread != NULL)
-        TakeCard();
+        uploaded = TakeCard();
     if (sThread == NULL)
     {
         /* Next, the one that moves; then the last asked for, the nearest. */
@@ -600,13 +626,25 @@ void FeCardModel_Prepare(void)
 
         if (k < 0)
             continue;
+        /* Spread a fresh model upload and its first render across two frames
+         * (headless runs draw immediately so recorded frames stay aligned). */
+        if (k == uploaded && !NxPlatform_Headless())
+            continue;
         /* It turns to where it is wanted, not at once. */
         sCards[k].yaw += (sWants[i].yaw - sCards[k].yaw) * .15f;
         if (fabsf(sCards[k].yaw - sWants[i].yaw) < .0005f)
             sCards[k].yaw = sWants[i].yaw;
         sCards[k].silhouette = sWants[i].silhouette, sCards[k].bright = sWants[i].bright;
-        if (sCards[k].picture == NULL || NxGfx_TextureWidth(sCards[k].picture) != width || sCards[k].yaw != sCards[k].drawnYaw
-            || sCards[k].silhouette != sCards[k].drawnSilhouette || sCards[k].bright != sCards[k].drawnBright)
+        bool needDraw = sCards[k].picture == NULL || NxGfx_TextureWidth(sCards[k].picture) != width
+                        || sCards[k].silhouette != sCards[k].drawnSilhouette || sCards[k].bright != sCards[k].drawnBright;
+        bool yawMoved = sCards[k].yaw != sCards[k].drawnYaw;
+#ifdef __SWITCH__
+        /* On Switch handheld, redraw a live swaying card at 30 Hz once shown
+         * (staggered by slot so two animating cards do not share a frame). */
+        if (!needDraw && yawMoved && !gNxBigScreen && sCards[k].shown > 0 && ((sCardClock + k) & 1) != 0)
+            yawMoved = false;
+#endif
+        if (needDraw || yawMoved)
             DrawCard(k, width, height);
         sCards[k].shown++;
     }

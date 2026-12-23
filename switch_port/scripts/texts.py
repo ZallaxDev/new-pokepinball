@@ -7,6 +7,11 @@ texts/languages.txt), turned into C and checked.
     texts.py unused FILE...        keys no source file uses, as an error
     texts.py missing CODE          all that a language lacks, with the English
 
+The Pokédex's names, categories and entries are in texts/dex/CODE.txt, one
+[species] each (include/constants/species.h's names, in small letters):
+name, category and text. English has no table there: its come from the
+game. What one lacks shows in English too, and is reported with the rest.
+
 A key shop.title is TX_SHOP_TITLE in the code (include/fe_text.h): FeText() of
 it, or FeTextf() if the text has {values}. English is the reference. What a
 table lacks shows in English and is reported (REPORT is printed at the end of
@@ -28,6 +33,9 @@ NAME = r'[a-z][a-z0-9_]*'
 VALUE = re.compile(r'\{(' + NAME + r')(?::(0?\d*d))?\}')
 MAX_VALUES = 8
 SHOWN = 10  # how many missing texts of a language a build names
+SPECIES_H = os.path.join(HERE, '..', '..', 'include', 'constants', 'species.h')
+DEX_COUNT = 205  # include/fe_menu.h's FE_DEX_COUNT: the species the Pokédex has
+DEX_FIELDS = ('name', 'category', 'text')
 errors = []
 
 
@@ -97,6 +105,39 @@ def read_table(code):
     return table
 
 
+def dex_species():
+    """The Pokédex's species, in the game's order: treecko, grovyle..."""
+    with open(SPECIES_H, encoding='utf-8') as file:
+        found = {int(m[2]): m[1].lower() for m in re.finditer(r'#define SPECIES_(\w+)\s+(\d+)\b', file.read())}
+    return [found[i] for i in range(DEX_COUNT)]
+
+
+def read_dex(code):
+    """{(species, field): (text, line)}, from texts/dex/CODE.txt if there is one."""
+    path, table, species = os.path.join(ROOT, 'dex', code + '.txt'), {}, None
+    if not os.path.exists(path):
+        return table
+    known = set(dex_species())
+    for number, line in lines(path):
+        head = re.fullmatch(r'\[(' + NAME + r')\]', line)
+        entry = re.fullmatch(r'(' + NAME + r')[ \t]*=[ \t]*(.*)', line)
+        if head:
+            species = head[1]
+            if species not in known:
+                error(path, number, f'{species} is not one of the Pokédex\'s species (include/constants/species.h)')
+        elif not entry or species is None:
+            error(path, number, 'not "[species]", nor "name|category|text = text" inside one')
+        elif entry[1] not in DEX_FIELDS:
+            error(path, number, f'{entry[1]}: only ' + ', '.join(DEX_FIELDS))
+        elif (species, entry[1]) in table:
+            error(path, number, f'{species}.{entry[1]} is there twice')
+        elif entry[2]:  # (empty: still to be written, shown in English)
+            if '\\' in entry[2] or '{' in entry[2] or '}' in entry[2] or any(ord(c) < 32 for c in entry[2]):
+                error(path, number, 'a \\, { or } or a control character: a Pokédex text is plain')
+            table[(species, entry[1])] = (entry[2], number)
+    return table
+
+
 def values(text):
     """{name: how it is written, or None for a text}, in order."""
     return {m[1]: m[2] for m in VALUE.finditer(text)}
@@ -130,16 +171,23 @@ def read_all():
             if mine != english:
                 what = [f'{{{v}}} is missing' for v in sorted(english - mine)] + [f'{{{v}}} is not in the English' for v in sorted(mine - english)]
                 error(path, number, f'{key}: ' + ', '.join(what))
+    if os.path.exists(os.path.join(ROOT, 'dex', 'en.txt')):
+        error(os.path.join(ROOT, 'dex', 'en.txt'), 1, 'English\'s Pokédex comes from the game: no table')
+    for file in sorted(os.listdir(os.path.join(ROOT, 'dex'))) if os.path.isdir(os.path.join(ROOT, 'dex')) else []:
+        if file.endswith('.txt') and file[:-4] not in tables:
+            error(os.path.join(ROOT, 'dex', file), 1, 'its language is not in languages.txt')
+    dex = {code: read_dex(code) for code in tables if code != 'en'}
     font = font_letters()
-    for code, table in tables.items():
-        path = os.path.join(ROOT, code + '.txt')
+    every = [(code, os.path.join(ROOT, code + '.txt'), table) for code, table in tables.items()]
+    every += [(code, os.path.join(ROOT, 'dex', code + '.txt'), {'.'.join(k): v for k, v in table.items()}) for code, table in dex.items()]
+    for code, path, table in every:
         for key, (text, number) in table.items():
             lacks = sorted({c for c in text if c != '\n' and ord(c) not in font})
             if lacks:
                 error(path, number, f'{key}: the font has no ' + ' '.join(f'{c} (U+{ord(c):04X})' for c in lacks)
                       + ': run switch_port/scripts/fe_font.py again (it says how)')
     stop_if_wrong()
-    return languages, tables
+    return languages, tables, dex
 
 
 def font_letters():
@@ -170,12 +218,13 @@ def write(path, text):
 
 
 def header(out):
-    languages, tables = read_all()
+    languages, tables, _ = read_all()
     english = tables['en']
     plain = [k for k, (text, _) in english.items() if not values(text)]
     filled = [k for k, (text, _) in english.items() if values(text)]
     text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', '#ifndef FE_TEXT_IDS_H', '#define FE_TEXT_IDS_H',
-            '#include <stdio.h>', '', f'#define FE_LANGUAGE_COUNT {len(languages)}', '', 'enum', '{', '    TX_NONE,']
+            '#include <stdio.h>', '', f'#define FE_LANGUAGE_COUNT {len(languages)}',
+            f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */', '', 'enum', '{', '    TX_NONE,']
     text += [f'    {identifier(k)},' for k in plain]
     # Not for FeText(): their values would be left out.
     text += [f'    {identifier(k)}_FILLED,' for k in filled]
@@ -201,7 +250,7 @@ def header(out):
 
 
 def tables_c(out, report):
-    languages, tables = read_all()
+    languages, tables, dex = read_all()
     english = tables['en']
     order = [k for k in english if not values(english[k][0])] + [k for k in english if values(english[k][0])]
     text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', '#include "fe_text.h"', '',
@@ -221,6 +270,21 @@ def tables_c(out, report):
         if lacks:
             missing_lines.append(f'texts/{code}.txt: warning: {len(lacks)} of {len(order)} texts missing, shown in English:')
             missing_lines += ['    ' + k for k in sorted(lacks, key=list(english).index)[:SHOWN]]
+            if len(lacks) > SHOWN:
+                missing_lines.append(f'    ... (all of them: switch_port/scripts/texts.py missing {code})')
+    text += ['};', '', '/* The Pokédex\'s name, category and text of each species; NULL: the game\'s, in English. */',
+             'const char *const kFeDexTexts[FE_LANGUAGE_COUNT][FE_DEX_TEXTS][3] = {']
+    species = dex_species()
+    for code, _, _ in languages:
+        mine = dex.get(code, {})
+        text.append('    {')
+        for s in species:
+            text.append('        {' + ', '.join(c_string(mine[(s, f)][0]) if (s, f) in mine else 'NULL' for f in DEX_FIELDS) + '},')
+        text.append('    },')
+        lacks = [f'{s}.{f}' for s in species for f in DEX_FIELDS if (s, f) not in mine]
+        if code != 'en' and lacks:
+            missing_lines.append(f'texts/dex/{code}.txt: warning: {len(lacks)} of {len(species) * len(DEX_FIELDS)} Pokédex texts missing, shown in English:')
+            missing_lines += ['    ' + k for k in lacks[:SHOWN]]
             if len(lacks) > SHOWN:
                 missing_lines.append(f'    ... (all of them: switch_port/scripts/texts.py missing {code})')
     text += ['};', '']
@@ -244,12 +308,17 @@ def unused(sources):
 
 
 def missing(code):
-    _, tables = read_all()
+    _, tables, dex = read_all()
     if code not in tables:
         sys.exit(f'texts/languages.txt has no {code}')
     for key, (text, _) in tables['en'].items():
         if key not in tables[code]:
             print(f'{key} = ' + text.replace('\n', '\\n'))
+    if code != 'en':
+        for s in dex_species():
+            for f in DEX_FIELDS:
+                if (s, f) not in dex[code]:
+                    print(f'dex/{code}.txt: [{s}] {f}')
 
 
 if __name__ == '__main__':

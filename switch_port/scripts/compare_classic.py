@@ -5,7 +5,6 @@ Prints the frames that differ: pixels, and the box they are in. The GBA
 picture of the port (frame_N.bmp) is counted too: what differs there the
 same is the emulated hardware's, not the classic mode's."""
 import glob
-import os
 import re
 import sys
 
@@ -19,7 +18,7 @@ def differ(a, b):
 
 
 ref_dir, port_dir = sys.argv[1:]
-frames = same_as_gba = 0
+frames = 0
 bad = []
 for path in sorted(glob.glob(ref_dir + "/ref_*.ppm")):
     number = int(re.findall(r"\d+", path)[-1])

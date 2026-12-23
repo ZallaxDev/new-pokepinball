@@ -11,24 +11,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-typedef enum
-{
-    NX_GET_WAITING,  /* for NxModelsGet_Start */
-    NX_GET_CHECKING, /* that the file that is there, or has come, is the one */
-    NX_GET_CONNECTING,
-    NX_GET_COMING,
-    NX_GET_READY,
-} NxGetState;
-
-typedef enum
-{
-    NX_GET_NO_ERROR,
-    NX_GET_NO_CONNECTION, /* none, or lost and not back */
-    NX_GET_SERVER,        /* it answers, but not with the file */
-    NX_GET_DISK,          /* it cannot be written: no room */
-    NX_GET_WRONG,         /* what came is not the file */
-    NX_GET_WRONG_COPY,    /* nor is the models.pack found in the data folder */
-} NxGetError;
+#include "nx_fetch.h"
 
 typedef struct
 {

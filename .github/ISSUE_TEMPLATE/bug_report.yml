@@ -1,0 +1,137 @@
+name: Bug report
+description: Something in the game or a build does not work as it should.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the existing issues first, and read the common problems in docs/INSTALL.md.
+        **Never attach your ROM, `game.pack`, `models.pack`, a save, or anything made from the game.** The ROM's revision below is all that is needed.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: What went wrong, and when.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows
+        - Linux (AppImage)
+        - Linux (built from source)
+        - Android
+        - Nintendo Switch
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and system
+      description: The PC's graphics card and system, the phone's model and Android version, or the Switch model and firmware; handheld or docked.
+      placeholder: e.g. Radeon RX 6600, Fedora 43 / Pixel 8, Android 15 / Switch OLED, 19.0.1, handheld
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The release's version and file name, or the commit you built from.
+      placeholder: e.g. 1.0.0, new-pokepinball-windows.zip / commit 1a2b3c4
+    validations:
+      required: true
+  - type: dropdown
+    id: rom
+    attributes:
+      label: ROM revision
+      description: The game checks the ROM on its first run. If it refused it, choose what the screen said.
+      options:
+        - American (BPPE), accepted by the game
+        - Refused, another region
+        - Refused, not an exact copy (patched, translated, too long)
+        - Refused, other reason
+        - Not that far (the problem comes before)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Where
+      options:
+        - Ruby table
+        - Sapphire table
+        - A bonus board
+        - Classic mode
+        - First run (ROM or models)
+        - Menus, options, Pokédex or scores
+        - Other / everywhere
+    validations:
+      required: true
+  - type: dropdown
+    id: control
+    attributes:
+      label: Control and orientation
+      multiple: true
+      options:
+        - Controller
+        - Keyboard
+        - Touch
+        - Landscape
+        - Portrait
+    validations:
+      required: false
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If the original game does it differently, say how.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often
+      options:
+        - Always
+        - Sometimes
+        - Once
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Attach `log.txt` from the game's data folder (reproduce the problem first):
+        Windows `%APPDATA%\new-pokepinball`, Linux AppImage `~/.local/share/new-pokepinball`, Switch `sdmc:/switch/new-pokepinball`.
+        On Android, `adb logcat` output if you can get it.
+    validations:
+      required: false
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video
+      description: Optional, where they help. Pictures of the game in play are fine.
+    validations:
+      required: false
+  - type: checkboxes
+    id: safe
+    attributes:
+      label: Attachments
+      options:
+        - label: I have not attached a ROM, game.pack, models.pack, saves, or any other file made from the game, nor passwords or keys.
+          required: true

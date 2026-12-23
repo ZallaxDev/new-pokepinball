@@ -93,12 +93,6 @@ bool NxSfx_Play(int sound)
     return true;
 }
 
-void NxSfx_Stop(int sound)
-{
-    if (sound >= 0 && sound < NX_SFX_COUNT)
-        sSounds[sound].pos = -1;
-}
-
 void NxSfx_Mix(int16_t *stereo, int frames, int rate)
 {
     /* The menu sounds' volume within the whole game's. */

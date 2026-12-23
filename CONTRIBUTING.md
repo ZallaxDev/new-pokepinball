@@ -1,0 +1,127 @@
+# Contributing
+
+Thanks for your interest. Bug reports, fixes, translations, 3D Pokémon poses and ideas are all
+welcome. A few rules keep this repository publishable, and keep the game the game.
+
+## Before you start
+
+- **Bugs and ideas**: open an [issue](../../issues/new/choose) with the template's questions
+  answered. Search the existing ones first.
+- **Larger changes** (a new feature, a rework of a screen, a new table element): open an issue
+  first and say what you plan, so that work is not done twice or in a direction that cannot be
+  merged.
+- Building and testing: [docs/BUILDING.md](docs/BUILDING.md).
+
+## Pull requests
+
+1. Fork the repository and make a branch from `main`, one per fix or feature.
+2. Make your change in the clone (never in `build/upstream`, which is generated), run the
+   bootstrap again and build.
+3. Run `switch_port/scripts/check.sh` (with `MODELS_PACK`) and make sure it ends with
+   *All checks passed*. Then run the game and look at what you changed: on both tables, in
+   landscape and portrait, and with the option off if your change adds one.
+4. Open the pull request against `main`. Say what it changes, why, how you tested it (platforms,
+   tables, orientations) and what you did not test. Link the issue it closes.
+
+Keep a pull request to one subject: two fixes are two pull requests.
+
+## How your change reaches the game
+
+The project is developed in a private repository, together with files that cannot be published.
+This repository is exported from it and kept
+in step automatically. For you this means:
+
+- **A merged pull request stays merged.** Your commit is in this repository's history, under your
+  name. The sync is a three-way merge: changes made only here are kept, never overwritten.
+- **The maintainer then ports it back** into the development repository by hand, where it goes
+  through the same checks. Until then it is listed as waiting.
+- **It may come back reworded.** If the development tree has moved, the change is adapted there,
+  and the next sync brings the adapted version here as part of an *Update from development*
+  commit. Your credit stays: in the history, and in the changelog for anything players notice.
+- **If the same lines changed on both sides**, the sync stops and the maintainer resolves it by
+  hand. You may be asked to rebase your branch on the new `main`.
+
+So: keep pull requests small and focused; they are easier to merge here and to port back.
+
+## The rules
+
+### The game's logic and physics stay the original's
+
+The port adapts how the game reaches the hardware, not what the game does. The recorded games of
+`check.sh` compare the game's own picture, frame by frame, with the one recorded from the
+original game's logic: a change that
+moves them is a change to the game, and is not merged unless it is meant to be (and then the
+maintainer records the frames again). Remaster the picture, the sound, the menus and the controls;
+leave the rules alone.
+
+### Never commit anything of the game
+
+- ROMs, saves, `game.pack`, `models.pack`, or any file extracted or converted from the ROM
+  (graphics, sound, text, tables, screenshots of the original used as art);
+- builds (`.nro`, `.apk`, `.AppImage`, `.zip`, `.exe`), logs, and editor or AI-agent state.
+
+New images, sounds and models must be your own work, or come from somewhere whose licence allows
+it: say where in [PROVENANCE.md](PROVENANCE.md), and keep the author and licence of anything from
+elsewhere (the credits are made from them). Art made from the ROM is made on the player's device,
+never stored here.
+
+### Changing the decompilation
+
+The decompilation is pret's, fetched by the bootstrap: its files are not in this repository, and
+the port's changes to it are the patches in `patches/pokepinballrs/`. Prefer a change in
+`switch_port/` (the bridge and the platform code) over editing a game file. When a game file has to
+change, keep it minimal and behind `#ifdef PORTABLE`, so that the GBA build still matches the
+original byte for byte (`check.sh` checks it).
+
+The bootstrap puts back any decompilation file edited inside `build/upstream`, so record your
+change as a patch before you run it again:
+
+```bash
+cd build/upstream
+git add -A -- . ':!switch_port' ':!android_port' ':!3ds_port'   # the current series, staged
+# ... edit src/ or include/, build, test ...
+git add -N path/to/any/new/file.c
+git diff --binary > ../../patches/pokepinballrs/0099-short-description.patch
+```
+
+The bootstrap applies the patches in name order, so yours comes last. Once it has run, your patch
+is part of the series: for further changes, write a new one (`0100-…`), or edit the patch itself,
+since the recipe above records only what changed after the bootstrap. The maintainer may fold it
+into the series by topic when porting it back.
+
+### Code
+
+- C, in the style of the file you are in; comments explain *why*.
+- Platform code does not include the game's headers, and game code does not include the
+  platform's libraries: they meet in `switch_port/bridge/`.
+- The Switch's compiler and shader compiler are stricter than the PC's: if you touch C or shaders,
+  build the NRO too.
+- Optimize without taking effects away: weaker devices get lower defaults in the options; the PC
+  keeps everything.
+- Keep paths of your computer out of the build, and build outputs out of git.
+
+### 3D Pokémon and tables
+
+The 3D Pokémon are not in this repository: the game downloads them as one `models.pack`, made by
+the maintainer from [Pokemon-3D-api/assets](https://github.com/Pokemon-3D-api/assets) and
+published as a release that `switch_port/models.lock` pins. Their poses and settings
+(`switch_port/assets/**/*.json`) are here. So a new Pokémon, or a change to a model, starts with an
+issue: it needs a new release of `models.pack`, which the maintainer makes.
+
+Read [switch_port/RUBY_3D.md](switch_port/RUBY_3D.md) before adding a Pokémon, changing a pose,
+editing a table or extending a shader. Keep the game's timing and collisions, the original sprite
+option and the live indicators, and compare with the original sprite in motion. One pull request
+per Pokémon, with its row in [switch_port/POKEMON_3D.md](switch_port/POKEMON_3D.md) and its
+author and licence.
+
+## Licence of contributions
+
+By contributing you agree that your work is published under the project's licence,
+CC BY-NC-SA 4.0 ([LICENSE-PORT.md](LICENSE-PORT.md)), with credit to you in the history and the
+changelog.
+
+## AI-assisted contributions
+
+Welcome, under the same standard as any other: you are responsible for what you submit, it must be
+reviewed and tested, and prompts or transcripts do not belong in the repository. See
+[AI_DISCLOSURE.md](AI_DISCLOSURE.md).

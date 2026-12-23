@@ -10,6 +10,8 @@ float PondDistance(vec2 p) {
 }
 
 vec3 RubyPond(vec2 p, vec3 base) {
+    // Early-out outside the pond's padded bounding box (keeps fwidth quads intact at the bank).
+    if (p.y < 120. || p.y > 208. || p.x < 100. || p.x > 195.) return base;
     float shore = PondDistance(p);
     float aa = max(.13,.55*fwidth(shore));
     if (shore > 4. || p.y < 124. || p.y > 204.) return base;

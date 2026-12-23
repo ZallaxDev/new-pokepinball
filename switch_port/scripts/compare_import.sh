@@ -9,6 +9,8 @@
 #   switch_port/scripts/compare_import.sh [NAME...]     (all of them without names)
 # ROM: the ROM to import (default: the one the repository builds).
 # KEEP: a folder to leave the frames in, instead of removing them.
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 export LIBGL_ALWAYS_SOFTWARE=1 __GLX_VENDOR_LIBRARY_NAME=mesa
 [ ! -f /usr/share/glvnd/egl_vendor.d/50_mesa.json ] || export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
@@ -18,9 +20,24 @@ WORK="${KEEP:-$(mktemp -d)}"
 [ -n "${KEEP:-}" ] || trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK"
 ONLY=" $* "
-for rom_data in embed import; do
-    make -s -C "$PORT" PLATFORM=host ROM_DATA=$rom_data -j"$(nproc)" >/dev/null || { echo "the $rom_data build fails"; exit 1; }
-done
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
+make -s -C "$PORT" PLATFORM=host -j"$(nproc)" >/dev/null || { echo "the embed build fails"; exit 1; }
+# The game takes only the models.pack models.lock names. When the models have
+# changed since they were published, the import build is made for this one
+# (MODELS_LOCK), and says so: that build is not one to give.
+LOCK=
+if ! { grep -qx "size $(stat -c %s "$MODELS")" "$PORT/models.lock" &&
+    grep -qx "sha256 $(sha256sum "$MODELS" | cut -d' ' -f1)" "$PORT/models.lock"; }; then
+    mkdir -p "$PORT/build/compare_import"
+    { grep '^url ' "$PORT/models.lock"; echo "size $(stat -c %s "$MODELS")"; echo "sha256 $(sha256sum "$MODELS" | cut -d' ' -f1)"; } \
+        >"$PORT/build/compare_import/models.lock.new"
+    cmp -s "$PORT/build/compare_import/models.lock.new" "$PORT/build/compare_import/models.lock" &&
+        rm "$PORT/build/compare_import/models.lock.new" ||
+        mv "$PORT/build/compare_import/models.lock.new" "$PORT/build/compare_import/models.lock"
+    LOCK="MODELS_LOCK=build/compare_import/models.lock"
+    echo "models.lock is not of $MODELS: the import build made for this one (make it again without $LOCK)"
+fi
+make -s -C "$PORT" PLATFORM=host ROM_DATA=import $LOCK -j"$(nproc)" >/dev/null || { echo "the import build fails"; exit 1; }
 
 # The build with the data, its pictures of the boards drawn by llvmpipe too.
 mkdir -p "$WORK/embed"
@@ -31,7 +48,7 @@ cp "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack "$WORK/b
 # The ROM once; every run then reads the same game.pack.
 PACK="$WORK/import"
 rm -rf "$PACK" && mkdir -p "$PACK"
-cp "$PORT/build/models/models.pack" "$WORK/build/" # (as if downloaded)
+cp "$MODELS" "$WORK/build/" # (as if downloaded)
 PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$PACK" PINBALL_EXIT_FRAME=1 "$WORK/build/pinballnx" save=0 language=0 "rom=$ROM" \
     >/dev/null 2>"$PACK/err"
 wait
@@ -131,6 +148,9 @@ compare first 2800 "$(every 0 2800 50)" 640x360 script=@play_sapphire antialias=
 # The original sprites in place of the 3D models; the GBA's own view of it all.
 compare ruby-sprites 2800 "$(every 1800 2800 100)" 640x360 script=@soak_ruby antialias=0 pokemon_3d=0 </dev/null
 compare sapphire-sprites 2800 "$(every 1800 2800 100)" 640x360 script=@play_sapphire antialias=0 pokemon_3d=0 </dev/null
+# Littleroot, packed from the repository's own data: its opening flight and play.
+compare littleroot 3100 "$(every 1500 3100 50)" 640x360 script=@soak_ruby antialias=0 background=13 </dev/null
+compare littleroot-portrait 3100 "$(every 1500 3100 50)" 360x640 script=@play_sapphire antialias=0 background=13 </dev/null
 for board in kecleon dusclops kyogre groudon rayquaza spheal; do
     compare $board 2800 "$(every 1700 2800 50)" 640x360 script=@soak_ruby antialias=0 PINBALL_DEBUG=1700:$board </dev/null
 done

@@ -1,0 +1,9 @@
+# mus_bonus_field_rayquaza.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 120.1 bpm: 30 bars, as many as the original's round. What comes at 0:20
+# comes again at 1:20; cut at the hit nearby that is most alike both times, at
+# 23.698 s and 83.675 s. A plain jump just before it, no fade.
+loop_start = 1136043    # 23.668 s
+loop_end = 4015052      # 83.647 s: from here on from loop_start
+gain_db = -2.4        # its level beside the game's sounds (its own: -20.6 dBFS RMS)
+method = hand

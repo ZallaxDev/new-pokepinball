@@ -16,6 +16,9 @@
 enum
 {
     RUN = 24,     /* bytes of the game in a row that count as a piece */
+    LONG_RUN = 48, /* and where they are near black and its dither (Dim) */
+    DARK = 32,    /* Dim: every channel is under this */
+    DITHER = 2,   /* and moves so many levels */
     STEP = 4,     /* where one may start: the game aligns its data */
     DISTINCT = 7, /* different bytes it needs, and different steps between */
     STEPS = 5,    /* them: a run of zeros or of even steps is nobody's */
@@ -112,12 +115,40 @@ static bool Plain(const uint8_t *p)
     return distinct < DISTINCT || different < STEPS || Counting(p, 2) || Counting(p, 4);
 }
 
-static size_t Slot(const uint8_t *p)
+/* Opaque pixels of one near black, but for the dither of what the port draws
+ * or the grain of its own art: two such areas have the same few colours, in an
+ * order that is noise, and agree over some pixels by chance. */
+static bool Dim(const uint8_t *p)
 {
-    uint64_t v[RUN / 8], h = 0;
+    for (int i = 3; i < RUN; i += 4)
+        if (p[i] != 255)
+            return false;
+    for (int c = 0; c < 3; c++)
+    {
+        int low = p[c], high = p[c];
 
-    memcpy(v, p, RUN);
-    for (int i = 0; i < RUN / 8; i++)
+        for (int i = c + 4; i < RUN; i += 4)
+            low = p[i] < low ? p[i] : low, high = p[i] > high ? p[i] : high;
+        if (high - low > DITHER || high >= DARK)
+            return false;
+    }
+    return true;
+}
+
+/* How many bytes from `p` on, of the `left` there are, have to be the same. */
+static size_t Run(const uint8_t *p, size_t left)
+{
+    size_t run = Dim(p) ? LONG_RUN : RUN;
+
+    return run <= left ? run : 0;
+}
+
+static size_t Slot(const uint8_t *p, size_t run)
+{
+    uint64_t v[LONG_RUN / 8], h = 0;
+
+    memcpy(v, p, run);
+    for (size_t i = 0; i < run / 8; i++)
         h = (h ^ v[i]) * 0x9E3779B97F4A7C15ull, h ^= h >> 32;
     return (size_t)h & (TABLE - 1);
 }
@@ -128,13 +159,17 @@ static void Index(uint32_t source)
 
     for (size_t at = 0; at + RUN <= s->size; at += s->ours ? 2 : STEP)
     {
-        size_t slot;
+        size_t slot, run = Run(s->data + at, s->size - at);
         bool known = false;
 
-        if (Plain(s->data + at))
+        if (run == 0 || Plain(s->data + at))
             continue;
-        for (slot = Slot(s->data + at); sTable[slot].source != 0 && !known; slot = (slot + 1) & (TABLE - 1))
-            known = memcmp(sSources[sTable[slot].source - 1].data + sTable[slot].at, s->data + at, RUN) == 0;
+        for (slot = Slot(s->data + at, run); sTable[slot].source != 0 && !known; slot = (slot + 1) & (TABLE - 1))
+        {
+            const Source *other = &sSources[sTable[slot].source - 1];
+
+            known = sTable[slot].at + run <= other->size && memcmp(other->data + sTable[slot].at, s->data + at, run) == 0;
+        }
         if (known)
             continue;
         if (++sUsed > TABLE / 2)
@@ -254,8 +289,11 @@ static size_t Search(const char *path)
     for (size_t at = 0; at + RUN <= size; at++)
     {
         Found best = {.at = at};
+        size_t run = Run(data + at, size - at);
 
-        for (size_t slot = Slot(data + at); sTable[slot].source != 0; slot = (slot + 1) & (TABLE - 1))
+        if (run == 0)
+            continue;
+        for (size_t slot = Slot(data + at, run); sTable[slot].source != 0; slot = (slot + 1) & (TABLE - 1))
         {
             const Source *s = &sSources[sTable[slot].source - 1];
             size_t n = 0, origin = sTable[slot].at;
@@ -264,7 +302,7 @@ static size_t Search(const char *path)
                 continue;
             while (at + n < size && origin + n < s->size && data[at + n] == s->data[origin + n])
                 n++;
-            if (n >= RUN && n > best.size)
+            if (n >= run && n > best.size)
                 best.size = n, best.origin = origin, best.source = s->name;
         }
         if (best.size == 0)

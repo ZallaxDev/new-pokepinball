@@ -11,7 +11,8 @@
 #define NX_BOSSES(X) \
     X(KECLEON) X(DUSKULL) X(DUSCLOPS) X(KYOGRE) X(GROUDON) X(RAYQUAZA) X(SPHEAL) X(SEALEO) X(WHISCASH) X(PELIPPER) \
     X(AERODACTYL) X(TOTODILE) /* Ruby egg delivery */ \
-    X(ILLUMISE) X(LATIOS) X(LATIAS) /* on the main boards: the ball saver's */ \
+    X(VOLBEAT) X(ILLUMISE) /* travel painters */ \
+    X(LATIOS) X(LATIAS) /* on the main boards: the ball saver's */ \
     X(PLUSLE) X(MINUN) /* Sapphire shop */ \
     /* and those hatched from the eggs, in the tracker's order */ \
     X(EGG_WURMPLE) X(EGG_LOTAD) X(EGG_SEEDOT) X(EGG_RALTS) X(EGG_SURSKIT) X(EGG_SHROOMISH) X(EGG_WHISMUR) \
@@ -25,6 +26,20 @@ enum
     NX_BOSSES(X)
 #undef X
     NX_BOSS_COUNT
+};
+
+/* What each table (the game's field: Ruby, Sapphire, Dusclops, Kecleon,
+ * Kyogre, Groudon, Rayquaza, Spheal) may show, read before it does;
+ * NX_BOSS_COUNT for none. */
+static const uint8_t kNxTableBosses[8][5] = {
+    {NX_BOSS_LATIOS, NX_BOSS_WHISCASH, NX_BOSS_AERODACTYL, NX_BOSS_TOTODILE, NX_BOSS_COUNT},
+    {NX_BOSS_LATIAS, NX_BOSS_PELIPPER, NX_BOSS_PLUSLE, NX_BOSS_MINUN, NX_BOSS_EGG_SHROOMISH},
+    {NX_BOSS_DUSKULL, NX_BOSS_DUSCLOPS, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
+    {NX_BOSS_KECLEON, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
+    {NX_BOSS_KYOGRE, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
+    {NX_BOSS_GROUDON, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
+    {NX_BOSS_RAYQUAZA, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
+    {NX_BOSS_SPHEAL, NX_BOSS_SEALEO, NX_BOSS_WHISCASH, NX_BOSS_PELIPPER, NX_BOSS_COUNT},
 };
 
 #define NX_BOSS_UNIT 64 /* a board pixel in NxBossVertex.p */

@@ -1,0 +1,10 @@
+# mus_bonus_field_kyogre.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 109.6 bpm: 36 bars, longer than the original's round (20). After some 71 s
+# the recording leaves the original, and from 1:27 it plays again what it played
+# from 0:08. Cut at the strong beat of 9.348 s and 88.178 s. A plain jump just
+# before the beat, no fade.
+loop_start = 447101     # 9.315 s
+loop_end = 4230796      # 88.142 s: from here on from loop_start
+gain_db = -3.8        # its level beside the game's sounds (its own: -19.2 dBFS RMS)
+method = hand

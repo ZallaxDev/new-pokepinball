@@ -72,7 +72,22 @@ def points(made, frame, t=None, other=None):
     v, f = rows(frame), dict(frame)
     if other is not None:
         w = rows(other)
-        v = np.concatenate([v[:, :3] + (w[:, :3] - v[:, :3]) * t, w[:, 3:5], v[:, 5:] + (w[:, 5:] - v[:, 5:]) * t], 1)
+        # As in PoseBoss, the tail has intermediate shapes. The stance
+        # still moves between the two sprite frames over the whole interval.
+        blend = t
+        for first, last, start in ((24, 25, 63), (28, 29, 67)):
+            frames = made["frames"]
+            if start not in frames or frames[start]["pose"] != "unroll1" + ("R" if first == 28 else ""):
+                continue
+            if (frame, other) in ((frames[first], frames[last]), (frames[last], frames[first])):
+                keys = [first, *range(start, start + 4), last]
+                if frame == frames[last]:
+                    keys.reverse()
+                segment = min(4, int(t * 5))
+                v, w = (rows(frames[k]) for k in keys[segment:segment + 2])
+                blend = t * 5 - segment
+        v = np.concatenate([v[:, :3] + (w[:, :3] - v[:, :3]) * blend, w[:, 3:5],
+                            v[:, 5:] + (w[:, 5:] - v[:, 5:]) * blend], 1)
         for k in (*B.STAND, "ground"):
             a, b = f[k], other[k]
             if k in ("yaw", "tilt", "roll"):

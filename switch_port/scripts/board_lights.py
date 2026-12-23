@@ -197,6 +197,8 @@ def header(out, name, path):
     verts = bytearray()
     conds, states, piece_list = [], [], []
     for pname, sts in pieces(root):
+        if pname == 'saver':
+            lines.append('#define %s_SAVER %d' % (upper, len(piece_list)))
         first = len(states)
         for sname, cs, glow, tris in sts:
             v0 = len(verts) // 12

@@ -38,6 +38,7 @@ typedef struct
 
 static Entry *sEntries;
 static unsigned sCount;
+static unsigned sEntriesGen;
 
 /* ── The file ─────────────────────────────────────────────────────────── */
 
@@ -50,6 +51,7 @@ void NxModels_Close(void)
     free(sEntries);
     sEntries = NULL;
     sCount = 0;
+    sEntriesGen++;
 }
 
 bool NxModels_Open(void)
@@ -79,6 +81,7 @@ bool NxModels_Open(void)
         return false;
     }
     sCount = header.count;
+    sEntriesGen++;
     NxLog_Write(NX_LOG_INFO, "models.pack: %u entries, %lu KiB", sCount, (unsigned long)(header.size >> 10));
     return true;
 }
@@ -382,8 +385,26 @@ static void Expect(const Entry *entry, bool boss)
 
 static const Entry *CatchEntry(unsigned species)
 {
+    static const Entry *sFound[512];
+    static uint8_t sKnown[512];
+    static unsigned sOfGen = ~0u;
     char name[32];
 
+    if (sOfGen != sEntriesGen)
+    {
+        memset(sKnown, 0, sizeof(sKnown));
+        sOfGen = sEntriesGen;
+    }
+    if (species < 512)
+    {
+        if (!sKnown[species])
+        {
+            snprintf(name, sizeof(name), "catch/%u", species);
+            sFound[species] = Find(name);
+            sKnown[species] = 1;
+        }
+        return sCount != 0 ? sFound[species] : NULL;
+    }
     snprintf(name, sizeof(name), "catch/%u", species);
     return Find(name);
 }
@@ -394,9 +415,10 @@ static const Entry *BossEntry(unsigned boss)
     static const char *const kNames[] = {NX_BOSSES(X)};
 #undef X
     /* (Asked several times in every frame.) */
-    static const Entry *sFound[NX_BOSS_COUNT], *sOf;
+    static const Entry *sFound[NX_BOSS_COUNT];
+    static unsigned sOfGen = ~0u;
 
-    if (sOf != sEntries)
+    if (sOfGen != sEntriesGen)
     {
         for (unsigned i = 0; i < NX_BOSS_COUNT; i++)
         {
@@ -407,7 +429,7 @@ static const Entry *BossEntry(unsigned boss)
                 name[k] = (char)tolower((unsigned char)name[k]);
             sFound[i] = Find(name);
         }
-        sOf = sEntries;
+        sOfGen = sEntriesGen;
     }
     return boss < NX_BOSS_COUNT && sCount != 0 ? sFound[boss] : NULL;
 }

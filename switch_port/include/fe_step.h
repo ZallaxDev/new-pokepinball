@@ -33,8 +33,8 @@ typedef struct
 
 /* A screen's frame around draw(), its buttons named as what is played with. */
 void FeStep_Frame(NxGfxTexture *out, int width, int height, unsigned frame, void (*draw)(void));
-/* The background, the title's badge, the steps (the one now and its name) and
- * the card, of that height. */
+/* The background, the title's badge, the steps (the one now and its name; 0:
+ * it is not one of them) and the card, of that height. */
 FeStepCard FeStep_Card(const char *badge, int step, const char *name, float landHeight, float portHeight);
 
 typedef enum

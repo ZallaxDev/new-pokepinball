@@ -117,10 +117,6 @@ def read_lock() -> dict:
     return tomllib.loads((ROOT / "upstream.lock").read_text(encoding="utf-8"))["pokepinballrs"]
 
 
-def lock_commit() -> str:
-    return read_lock()["commit"]
-
-
 def use_base() -> str:
     """Make the pinned commit readable here without fetching it into this repository:
     a bare shallow fetch in build/, seen through git's alternates. No remote, no ref,

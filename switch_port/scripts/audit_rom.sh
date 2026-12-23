@@ -5,6 +5,8 @@
 # without files: the Linux build's, and the NRO, the APK, the Windows ZIP's
 # program and the AppImage if they are there.
 # ROM: the ROM (default: the one the repository builds).
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: the one
+# `make models` leaves in build/models, which needs the models' sources).
 #
 # It imports the ROM with the Linux build (build/host-import, which has to be
 # there) and then searches for every piece of 24 bytes or more that is not
@@ -23,18 +25,18 @@ ${CC:-cc} -O2 -o "$WORK/audit" "$PORT/tools/rom_check/audit.c"
 
 if [ $# = 0 ]; then
     set -- "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack
-    for f in "$PORT/pinballnx-import.nro" "$PORT"/../android_port/build/pokepinball-import-*.apk \
+    for f in "$PORT/new-pokepinball-import.nro" "$PORT"/../android_port/build/new-pokepinball-import-*.apk \
         "$PORT/build/win-import/stripped/pinballnx.exe" "$PORT/build/win-import/SDL2.dll" \
-        "$PORT/build/linux-import/pokepinball-linux-x86_64.AppImage"; do
+        "$PORT/build/linux-import/new-pokepinball-linux-x86_64.AppImage"; do
         [ ! -f "$f" ] || set -- "$@" "$f"
     done
-    for f in "$PORT/build/host-import/intro.pack" "$PORT/build/host-import/boards.pack"; do
+    for f in "$PORT/build/host-import/intro.pack" "$PORT/build/host-import/boards.pack" "$PORT/build/host-import/room.pack"; do
         [ ! -e "$f" ] || { echo "$f has the game's pictures"; exit 1; }
     done
 fi
 # What is made from the ROM, and whether it is in the build already.
 HOST="$PORT/build/host-import/pinballnx"
-MODELS="$PORT/build/models/models.pack"
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
 mkdir "$WORK/data" "$WORK/game"
 cp "$HOST" "$PORT"/build/host-import/*.pack "$MODELS" "$WORK/game/"
 python3 "$PORT/scripts/models_pack.py" --unpack "$MODELS" "$WORK/models.pack"
@@ -52,7 +54,7 @@ for f in "$@"; do
         *.apk)
             dir="$WORK/$(basename "$f")"
             mkdir "$dir" && unzip -q "$f" -d "$dir"
-            for pack in intro.pack boards.pack dex.pack models.pack; do
+            for pack in intro.pack boards.pack room.pack dex.pack models.pack; do
                 [ ! -e "$dir/assets/$pack" ] || { echo "$f has $pack"; exit 1; }
             done
             while IFS= read -r inside; do files+=("$inside"); done < <(find "$dir" -type f -size +23c) ;;
@@ -60,7 +62,7 @@ for f in "$@"; do
             # Its files are compressed: unpacked by its own runtime.
             dir="$WORK/$(basename "$f")"
             mkdir "$dir" && (path="$(realpath "$f")" && cd "$dir" && "$path" --appimage-extract >/dev/null)
-            for pack in intro.pack boards.pack dex.pack models.pack game.pack; do
+            for pack in intro.pack boards.pack room.pack dex.pack models.pack game.pack; do
                 [ ! -e "$dir/squashfs-root/usr/bin/$pack" ] || { echo "$f has $pack"; exit 1; }
             done
             while IFS= read -r inside; do files+=("$inside"); done < <(find "$dir" -type f -size +23c) ;;

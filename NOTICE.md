@@ -1,6 +1,6 @@
 # Notices
 
-*New Poke Pinball Ruby and Sapphire* combines the port's own work with the pret decompilation,
+*New Poké Pinball Ruby and Sapphire* combines the port's own work with the pret decompilation,
 3D models made by other people, and third-party libraries and fonts. Each part keeps its own
 terms. [`LICENSE-PORT.md`](LICENSE-PORT.md) (CC BY-NC-SA 4.0) covers only the port's own work; where each file
 comes from is in [`PROVENANCE.md`](PROVENANCE.md).
@@ -44,12 +44,20 @@ SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`), copies what it needs from it 
   `switch_port/scripts/models_credits.py`.
 - The game changes the models (posed, cut, partly repainted, simplified, converted). They are not
   in this repository or its packages: the game downloads them, converted, as one `models.pack`
-  from a release of the fork [ZallaxDev/assets](https://github.com/ZallaxDev/assets), pinned by
-  address, size and SHA-256 in `switch_port/models.lock`. Because of the two CC BY-NC models, the
+  from a branch of the fork [ZallaxDev/assets](https://github.com/ZallaxDev/assets) (`pinball-assets`),
+  pinned to one commit by address, size and SHA-256 in `switch_port/models.lock`. Because of the two CC BY-NC models, the
   models are **not for commercial use**.
 - Grovyle's file names the **Sketchfab Standard** licence, which is not a Creative Commons or other
   free licence. It is kept by the maintainer's decision; whether its terms allow the model to be
   handed out inside `models.pack` has not been checked.
+
+## The Littleroot background
+
+- **Emerald 3DS** — <https://github.com/ZallaxDev/emerald-3ds>, at commit `5e3ea0c`, by Zallax and
+  Emerald 3DS contributors, under CC BY-NC-SA 4.0. The Littleroot background
+  (`switch_port/assets/littleroot/`) is its voxel scenery of Littleroot Town, Route 101 and Oldale
+  Town: the geometry is the maintainer's, the trees are Emerald 3DS's own drawings. Details in
+  `PROVENANCE.md`.
 
 ## Fonts
 
@@ -75,7 +83,9 @@ shipped.
 | HIDAPI, inside SDL2 | Android (in `libSDL2.so`) | at the user's choice GPL 3, BSD-style or the original HIDAPI licence (SDL's `src/hidapi/LICENSE.txt`); used here under the BSD-style one | game controllers |
 | [zlib](https://zlib.net) | all | zlib | the packs' compression. Static on Windows (MinGW-w64's 1.2.13) and Switch (1.3.1); the system's on Linux and Android |
 | [libcurl](https://curl.se) | Linux, Switch (builds without the game's data) | curl licence (MIT-style) | the models' download. Linux: the system's, shared. Switch: devkitPro's `switch-curl` 7.69.1, static, over libnx's SSL service. Windows uses the system's WinHTTP, Android Java's `HttpURLConnection` |
-| [libnx](https://github.com/switchbrew/libnx) 4.12.0 | Switch | ISC | the Switch system interface; the NRO's icon is, for now, libnx's `default_icon.jpg` |
+| [libvorbis](https://xiph.org/vorbis/) and [libogg](https://xiph.org/ogg/) | Switch | BSD-style (Xiph.Org) | the remastered songs' decoding. Switch: devkitPro's `switch-libvorbis` 1.3.7 and `switch-libogg` 1.3.4, static. (A build for the developer's own PC uses the system's, shared) |
+| [stb_vorbis](https://github.com/nothings/stb) 1.25 | Windows, Linux (AppImage), Android | public domain (Unlicense) or MIT, at the user's choice | the remastered songs' decoding; its source is in `switch_port/third_party/stb_vorbis`, compiled in |
+| [libnx](https://github.com/switchbrew/libnx) 4.12.0 | Switch | ISC | the Switch system interface |
 | [deko3d](https://github.com/devkitPro/deko3d) 0.5.0 | Switch | zlib | the Switch renderer |
 | [Mesa](https://mesa.freedesktop.org) 20.1 (EGL, glapi) and libdrm_nouveau | Switch | MIT | pulled in by `switch-sdl2`'s video driver |
 | newlib, libstdc++, libgcc | Switch | newlib's BSD-style notices; GPL with the GCC Runtime Library Exception | devkitA64's C/C++ runtime, static (libstdc++ for Mesa) |
@@ -108,3 +118,12 @@ out on their own as an asset pack, only as part of the game. `switch_port/art/sf
 adapts small pieces of Lumina's code and keeps their MIT notice (Copyright (c) 2026 LuminaBench
 contributors); no Lumina code ships in the game. Every other sound and the music are the game's
 own, taken from the player's ROM.
+
+## In the game
+
+The game's credits (Options, Game tab, Credits) are made from this file, `MODELS.md`,
+`LICENSE-PORT.md` and `upstream.lock` when it is built (`switch_port/scripts/credits.py`), so they
+list every model's author and licence whether or not the models have been downloaded. At their end
+they show whole the licence texts in `licenses/`: the port's legal code, the fonts' licences, and
+those of SDL2, zlib, libcurl, libnx, deko3d, Mesa, libdrm, HIDAPI, the MinGW-w64 runtime and
+LLVM libc++.

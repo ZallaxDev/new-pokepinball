@@ -251,6 +251,8 @@ class Model(C.Model):
                     way[k] += b[k] * w / total
             result[part][i][0] = tuple(centre[k] + to[k] * size for k in range(3))
             result[part][i][2] = C.normalise(way)
+        if getattr(self, "tail", None):
+            self.tail.pose(result[0], turns["Coil"], spec.get("unroll", 0))
         return result
 
 
@@ -452,6 +454,9 @@ def build(name, glb, config):
     for part in config.get("extra", ()):
         model.add(**part)
     model.make_rig(config.get("rig", {}))
+    if name == "kecleon":
+        from kecleon_tail import Tail
+        model.tail = Tail(model)
     poses, frames = resolve(config, model)
     names = list(poses)
     posed = [model.pose({k: v for k, v in spec.items() if k not in STAND}) for spec in poses.values()]

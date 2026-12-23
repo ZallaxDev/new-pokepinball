@@ -6,18 +6,28 @@ plugins {
 // bundled packs, the launcher icon. SDL2's Java side comes from its source
 // (deps/SDL2, scripts/setup_sdk.sh).
 def portBuild = file("$rootDir/build")
+// The game's name, id and version: switch_port/product.mk, the one place
+// they are written.
+def product = [:]
+file("$rootDir/../switch_port/product.mk").eachLine('UTF-8') { line ->
+    def m = line =~ /^([A-Z_]+) := (.*)$/
+    if (m) product[m[0][1]] = m[0][2]
+}
 def sdlJava = file("$rootDir/deps/SDL2/android-project/app/src/main/java")
 
 android {
+    // The Java code's package (it names the JNI calls): not the app's id.
     namespace 'dev.zallax.pinball'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'dev.zallax.pinball'
+        applicationId product.ANDROID_ID
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode product.GAME_VERSION_CODE as int
+        versionName product.GAME_VERSION
+        // The launcher's label (short: little fits under an icon).
+        resValue 'string', 'app_name', product.GAME_SHORT
     }
 
     sourceSets {
@@ -28,6 +38,10 @@ android {
             assets.srcDirs = [System.getenv("ROM_DATA") == "import" ? "$portBuild/assets-import" : "$portBuild/assets"]
             res.srcDirs += ["$portBuild/res"]
         }
+    }
+
+    buildFeatures {
+        resValues true // app_name, from product.mk
     }
 
     // The packs are read in place (AASSET_MODE_RANDOM), not inflated.
@@ -42,15 +56,32 @@ android {
         }
     }
 
+    // The release key, from the environment (never from a file in a
+    // repository): ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD,
+    // ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (the store's if unset).
+    def keystore = System.getenv("ANDROID_KEYSTORE")
+    if (keystore) {
+        if (!file(keystore).isFile())
+            throw new GradleException("ANDROID_KEYSTORE: no file at $keystore")
+        signingConfigs {
+            release {
+                storeFile file(keystore)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             debuggable true
         }
         release {
             minifyEnabled false
-            // Signed with the debug key unless a release key is set up: the
-            // APK is for the owner's own devices.
-            signingConfig signingConfigs.debug
+            // Without the release key, the debug key: such an APK is for
+            // testing only (switch_port/scripts/release.sh names it so).
+            signingConfig keystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 

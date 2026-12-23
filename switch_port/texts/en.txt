@@ -156,8 +156,6 @@ question = Travel to\n{area}?
 from = You are in: {area}
 go = Travel
 stay = Stay
-painting = Painting the way…
-welcome = Welcome!
 new_area = NEW AREA
 
 # The end of a ball: what it scored.
@@ -182,9 +180,11 @@ final_score = FINAL SCORE
 caught = {count:d} caught
 high_score = NEW HIGH SCORE! · No. {rank:d} ON {table}
 
-# The end of a bonus stage.
+# A bonus stage: the button that goes into it when the centre hole asks (play: short,
+# beside Cancel), and its end.
 [stage]
 title = BONUS STAGE
+play = Play
 cleared = CLEARED!
 yours = {name} is yours!
 beaten = You beat {name}
@@ -321,6 +321,17 @@ pack_text = Close other programs that may be using it and try again.
 failed = It could not be finished
 failed_text = Something went wrong while preparing the game. Try again; if it happens again, the file log.txt says why.
 
+# Choosing the ROM in the system's own way: its dialog on a PC, the Switch's search of
+# its SD card. filter_* name the kinds of file in the dialog.
+[pick]
+window = Choose the file in the window that has opened.
+searching = Looking for it on the SD card…
+found = Found on the SD card
+browse = Look in the folders
+drives = Drives
+filter_gba = Game Boy Advance ROM
+filter_all = All files
+
 # The first run's download of the 3D Pokémon. models.pack is a file's name. {have},
 # {total} and {size} are format.megabytes.
 [models]
@@ -347,6 +358,41 @@ disk = The file cannot be saved. Make some room and try again.
 wrong = What was downloaded is not the right file. Try again, or look for a newer version of the game.
 wrong_copy = The models.pack in the game's folder is damaged or of another version.
 
+# The updates' screen (src/fe_update.c), its two rows in the options and the title's corner.
+[update]
+badge = UPDATE
+row = Updates
+row_help = Looks for a new version of the game now, and installs it.
+check = Check
+auto = Look for updates
+auto_help = Asks once at each start whether there is a new version. Nothing about you is sent.
+corner = {version} available
+looking = Looking for a new version…
+latest = You have the latest version
+latest_why = This is version {version}.
+unknown = It could not be checked
+unknown_why = There is no connection, or no answer about new versions right now.
+found = Version {version} is here
+found_why = You have version {version}. Your game, settings and models are kept.
+get = UPDATE ({size})
+page_why = This copy cannot replace itself. Download the new version from its page:
+open_page = OPEN THE PAGE
+not_now = Not now
+downloading = Downloading the new version…
+server = The server does not have the file right now. Try again later.
+wrong = What was downloaded is not the right file, so it was not installed. Try again later.
+ready = Version {version} is ready
+restart = RESTART NOW
+restart_why = The game closes and starts again already updated.
+install = INSTALL
+install_why = Android asks before installing and closes the game. Open it again afterwards.
+installing = Installing version {version}…
+refused = It was not installed
+refused_why = Android did not install it, or it was cancelled. This version goes on as it was.
+went_back = The new version could not be installed
+went_back_why = Version {version} is back, with everything of yours. You can try again from the options.
+ok = OK
+
 # The options screen: tabs, words on its buttons and the card beside the rows.
 [options]
 title = OPTIONS
@@ -368,7 +414,8 @@ off = Off
 on = On
 card_game = Language and hints change at once; the board's Pokémon and backgrounds show on the next table.
 card_touch = Changes show on the table. In a game, the pause button opens a menu with these options.
-card_pad = Changes show on the table. In a game, Y opens these options over it to see them at once.
+# {key}: the button or the key that opens them (Y, Tab).
+card_pad = Changes show on the table. In a game, {key} opens these options over it to see them at once.
 sound_test = SOUND TEST
 sound_tap = Tap a track to hear it
 sound_pick = Pick a track and press
@@ -396,6 +443,30 @@ finger_tilt = Two fingers, up or down
 look = Look up or down the table
 tilt = Tilt the camera
 
+# The first game's guide (fe_guide.c): a card for each step, over the table. A step's
+# name is short and in capitals; hold and tap are written under a finger on the table.
+# skip is the button that leaves the whole guide.
+[guide]
+step = {step:d} / {steps:d}
+paused = PAUSED
+launch = LAUNCH
+launch_touch = Hold the bottom right of the screen and let go to launch the ball.
+launch_buttons = Hold the button and let go to launch the ball.
+launch_keys = Hold the key and let go to launch the ball.
+hold = hold · let go
+flippers = FLIPPERS
+flippers_touch = Touch the bottom left or right: each side moves its flipper.
+flippers_buttons = Each button moves its flipper.
+flippers_keys = Each key moves its flipper.
+nudge = NUDGE THE TABLE
+nudge_touch = Tap the middle quickly to nudge the table and move the ball.
+nudge_buttons = Nudge the table to steer the ball when it gets away.
+nudge_sides = Nudge left or right
+tap = tap
+camera = CAMERA
+camera_text = Try all three. Your view is kept for your next game.
+skip = Skip the guide
+
 # The options: each one's name, its help (_help; _touch when played with the finger) and
 # its choices.
 [opt]
@@ -414,14 +485,16 @@ hints_help = The buttons each screen takes, at the bottom.
 motion = Reduce motion
 motion_help = A plain fade in place of the pokeball wipe, and no bounce in this screen.
 setup = Button setup
-setup_help = The GBA's four setups and your own. ZL/ZR and B keep flipping and nudging whatever is chosen.
+# {flippers}, {nudge}, {a}, {start}, {key}, {keys}: buttons, or keys when the keyboard plays
+# (ZL/ZR or A/S, B or Z, A or X, START or Enter, L/R or Q/W).
+setup_help = The GBA's four setups and your own. {flippers} and {nudge} keep flipping and nudging whatever is chosen.
 setup_own = Own
 left_flipper = Left flipper
 right_flipper = Right flipper
 nudge_left = Nudge left
 nudge_right = Nudge right
 nudge_up = Nudge up
-bind_help = Press A, then the new button (or two at once). START cancels.
+bind_help = Press {a}, then the new button (or two at once). {start} cancels.
 touch = Touch controls
 touch_help = Screen zones flip and nudge; drag and pinch move the camera.
 touch_only = Screen zones flip and nudge. They stay on while the finger is the only control: connect a controller to turn them off.
@@ -429,15 +502,20 @@ touch_handheld = In handheld mode, screen zones flip and nudge; drag and pinch m
 rumble = Rumble
 rumble_help = The controller rumbles with the ball's knocks, as the original did.
 rumble_phone = The controller rumbles with the ball's knocks, as the original did; played with the finger, the phone vibrates.
+rumble_low = Low
+rumble_medium = Medium
+rumble_high = High
 volume = Volume
 volume_help = The whole game's sound.
 menu_sounds = Menu sounds
 menu_sounds_help = The new menus' own sounds (tabs, switches, transitions).
+classic_music = Classic soundtrack
+classic_music_help = The original music in place of the remastered songs. A game in classic mode always has it.
 music_test = Music test
-music_test_help = The game's 34 songs. A plays one.
+music_test_help = The game's 34 songs. {key} plays one.
 music_test_touch = The game's 34 songs.
 sound_test = Sound test
-sound_test_help = The game's 184 sounds. A plays one.
+sound_test_help = The game's 184 sounds. {key} plays one.
 sound_test_touch = The game's 184 sounds.
 default_look = Default look
 default_look_help = Picture, effects and room as they come. The camera stays.
@@ -460,6 +538,7 @@ antialias = Anti-aliasing
 antialias_help = Smooths the edges of the 3D model.
 art = Pixel art
 art_help = Sharp: original pixels. HQ: edges redrawn smooth. Auto: HQ on a big screen.
+art_switch_help = Sharp: original pixels. Smooth: softened edges (HQ docked).
 art_sharp = Sharp
 art_smooth = Smooth
 art_auto = Auto
@@ -498,28 +577,111 @@ view = View
 view_help = Playfield fills the screen; Whole machine shows the backbox.
 view_playfield = Playfield
 view_machine = Whole machine
+head_main_tables = RUBY AND SAPPHIRE
+head_bonus_boards = BONUS STAGES
 tilt = Tilt
 tilt_help = Camera angle (hold the D-pad up/down on a board).
+tilt_keys = Camera angle (hold the up/down arrow keys on a board).
 tilt_touch = Camera angle (two fingers up or down on a board).
 zoom = Zoom
-zoom_help = Hold L/R on a board.
+zoom_help = Hold {keys} on a board.
 zoom_touch = Pinch on a board.
-bonus_zoom = Bonus stages' zoom
-bonus_zoom_help = Their own zoom; 100% shows the board's whole width.
 height = Height
 height_help = Look up or down the table (right stick up/down on a board).
+height_keys = Look up or down the table ({keys} on a board).
 height_touch = Look up or down the table (drag on a board).
-background = Room background
-background_help = What surrounds the machine.
+# Launching the ball.
+launch_camera = Launch camera
+launch_camera_help = A hand pulls the plunger as the camera draws back. Off: a still camera, only the plunger moves.
 background_black = Black
 background_arcade = Arcade
 background_beach = Hoenn beach
 background_night = Night sky
 background_neon = Neon arcade
+background_manor = Haunted manor
+background_safari = Safari forest
+background_ice = Ice floe
+background_trench = Sea trench
+background_volcano = Volcano
+background_sky_pillar = Sky Pillar
+background_hall_of_fame = Hall of Fame
+background_littleroot = Littleroot Town
 background_bedroom = Trainer bedroom
 blur = Edge blur
-blur_help = Softens the sides of Neon arcade and Trainer bedroom.
+blur_help = Softens the edges of 3D scenery.
 blur_soft = Soft
 blur_strong = Strong
 backbox = Backbox display
 backbox_help = Score on the backbox's display (Whole machine view).
+
+# The credits (an options row opens them; src/fe_credits.c). Names, licences and notices
+# show as the project's files write them (scripts/credits.py); these are the words around them.
+[credits]
+title = Credits
+row = Credits
+row_help = Who made the game, the port, its 3D Pokémon, libraries, fonts and sounds, and the full licence texts.
+open = View
+scroll = Scroll
+section = Section
+fan_port = A fan-made port of Pokémon Pinball: Ruby & Sapphire. It has no relation to Nintendo, Creatures Inc., GAME FREAK inc. or The Pokémon Company, and it is not for sale.
+head_game = The original game
+game_makers = Developed by Jupiter. Published by Nintendo and The Pokémon Company.
+head_port = This port
+port_licence = The port's own work is under CC BY-NC-SA 4.0: it may be shared and changed, giving credit, not for commercial use and under the same licence. It does not cover the game, the decompilation, the 3D models or the libraries.
+ai = AI tools were used to make this port; AI_DISCLOSURE.md in its repository says how.
+head_decomp = The decompilation
+decomp = The game's logic is compiled from it. It states no licence: it is credited here, not relicensed.
+sound_engine = The sound engine is the community's C version of the GBA's music engine:
+head_models = 3D Pokémon
+models = Each model keeps its author's licence. The game poses, cuts, repaints, simplifies and converts them. Some of the licences do not allow commercial use. MODELS.md in the repository links each one.
+models_missing = These models' files name no author or licence:
+head_scenery = The Littleroot background
+scenery = Littleroot Town, Route 101 and Oldale Town come from Emerald 3DS: its voxel scenery and trees, under CC BY-NC-SA 4.0.
+head_libraries = Libraries
+head_fonts = Fonts
+head_tools = Tools used to build it
+head_sounds = Sounds
+sounds_rest = Every other sound and the music are the game's own, taken from the player's ROM.
+music = The remastered soundtrack, made for this port:
+sounds_rest_remastered = Every other sound, and each song not remastered, is the game's own, taken from the player's ROM.
+head_texts = Licence texts
+texts = The full texts of the licences that go with the game.
+
+# The collection (src/fe_collection.c): the rooms around the machine and the launching hands,
+# what wins each and how far the player is. Opened from the title menu.
+[collection]
+menu = COLLECTION
+title = Collection
+tab_backgrounds = Backgrounds
+tab_hands = Hands
+use = Use
+in_use = IN USE
+locked = LOCKED
+unlocked = UNLOCKED
+now_in_use = Now in use: {name}
+from_start = There from the start.
+no_background = No background: the machine alone, on black.
+species = Catch {count:d} different species.
+species_progress = {have:d} / {count:d} species
+score = Score {points} points in one game, on either table.
+score_progress = Your best: {points}
+beat_dusclops = Beat Dusclops on its bonus stage.
+beat_kecleon = Beat Kecleon on its bonus stage.
+clear_spheal = Clear Spheal's bonus stage.
+beat_kyogre = Beat Kyogre on its bonus stage.
+beat_groudon = Beat Groudon on its bonus stage.
+beat_rayquaza = Beat Rayquaza on its bonus stage.
+all_backgrounds = Unlock every other background.
+backgrounds_progress = {have:d} / {count:d} backgrounds
+not_yet = Not yet
+done = Done
+hand_usual = The usual hand
+hand_generation = Generation {number:d}
+
+# What a game has just won for the collection, shown after it (src/fe_unlock.c): the badge
+# over each new item, a line under what won it, and the button that skips the rest.
+[unlock]
+new_background = New background!
+new_hand = New hand!
+in_collection = Now in your collection.
+skip_all = Skip all

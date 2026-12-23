@@ -27,7 +27,6 @@ void NxSfx_Load(void);
  * is no such sound (no sfx.pack). */
 #include <stdbool.h>
 bool NxSfx_Play(int sound);
-void NxSfx_Stop(int sound);
 /* Adds what is playing to frames of stereo sound at rate. */
 void NxSfx_Mix(int16_t *stereo, int frames, int rate);
 

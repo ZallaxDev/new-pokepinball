@@ -11,6 +11,7 @@
  * A whole sentence is one text: its values go where each language wants them.
  */
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "fe_text_ids.h"
 #include "nx_settings.h"
@@ -30,6 +31,22 @@ static inline const char *FeText(int id) { return kFeTexts[gNxSettings.language]
 /* Into out (cut at a whole letter if it does not fit); the values in the
  * order of the English text, checked by the compiler. */
 #define FeTextf(id, out, size, ...) id##_F(out, size, __VA_ARGS__)
+
+/* The Pokédex in the language (texts/dex/): a species' name, category or
+ * text, or game's (the ROM's English) where the language has none. */
+enum
+{
+    FE_DEX_NAME,
+    FE_DEX_CATEGORY,
+    FE_DEX_TEXT,
+};
+extern const char *const kFeDexTexts[FE_LANGUAGE_COUNT][FE_DEX_TEXTS][3];
+static inline const char *FeText_Dex(int species, int field, const char *game)
+{
+    const char *mine = species >= 0 && species < FE_DEX_TEXTS ? kFeDexTexts[gNxSettings.language][species][field] : NULL;
+
+    return mine != NULL ? mine : game;
+}
 
 static inline bool FeText_Metric(void) { return kFeLanguages[gNxSettings.language].metric; }
 /* The language for a system's code ("es_ES.UTF-8", "es-419", "pt-BR"): that

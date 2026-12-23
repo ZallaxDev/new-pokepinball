@@ -33,7 +33,7 @@ def prepare(data):
 
 
 def backglass(atlas, cabinet, background):
-    machine.bonus_backglass(atlas, cabinet, background, 'dusclops')
+    machine.bonus_backglass(atlas, background is not None, 'dusclops')
 
 
 def live(b, points, uv=None, smooth=False):

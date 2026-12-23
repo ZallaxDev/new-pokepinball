@@ -1,0 +1,9 @@
+# mus_field_ruby.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 136 bpm; the intro (3 bars) plays once, then 41 bars loop: from the downbeat
+# at 5.38 s to the one at 77.74 s, before the ending's decay. Both cuts 14 ms
+# before their downbeats, where the two waveforms meet: a plain jump, no fade.
+loop_start = 257683     # 5.368 s
+loop_end = 3730996      # 77.729 s: from here on from loop_start
+gain_db = -3.4        # its level beside the game's sounds (its own: -19.6 dBFS RMS)
+method = hand

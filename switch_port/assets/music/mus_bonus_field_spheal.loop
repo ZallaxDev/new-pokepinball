@@ -1,0 +1,9 @@
+# mus_bonus_field_spheal.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 131.6 bpm: the intro plays once, then 29 bars loop, as many as the original's:
+# from the downbeat at 2.447 s to the one at 55.322 s, where the song goes round
+# again. A plain jump just before the beat, no fade.
+loop_start = 117006     # 2.438 s
+loop_end = 2654977      # 55.312 s: from here on from loop_start
+gain_db = -4.2        # its level beside the game's sounds (its own: -18.8 dBFS RMS)
+method = hand

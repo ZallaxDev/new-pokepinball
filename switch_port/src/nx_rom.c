@@ -623,17 +623,21 @@ static bool Unpack(void)
  * missing or damaged. (Their readers take them in pieces and check nothing.) */
 static bool KeepPictures(void)
 {
-    static const char *const kPictures[] = {"intro.pack", "boards.pack"};
+    /* (room.pack: a moment of the Ruby board for the collection, nx_room.h.) */
+    static const char *const kPictures[] = {"intro.pack", "boards.pack", "room.pack"};
     char path[640];
     FILE *f;
     bool good;
 
     PackPath(path, sizeof(path), "");
     f = fopen(path, "rb");
-    good = f != NULL && CheckEntry(f, Find(kPictures[0])) && CheckEntry(f, Find(kPictures[1]));
+    good = f != NULL;
+    for (int i = 0; good && i < 3; i++)
+        good = CheckEntry(f, Find(kPictures[i]));
     if (f != NULL)
         fclose(f);
-    for (int i = 0; !good && i < 2; i++)
+    /* Cut from the first of them there: all are made again. */
+    for (int i = 0; !good && i < 3; i++)
     {
         const Entry *entry = Find(kPictures[i]);
 
@@ -641,6 +645,7 @@ static bool KeepPictures(void)
         {
             sPack.size = entry->at;
             sPack.count = (uint32_t)(entry - sPack.entries);
+            break;
         }
     }
     return good;

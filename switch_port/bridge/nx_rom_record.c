@@ -575,6 +575,8 @@ static bool8 RecordBoards(void (*play)(void), const u8 *game)
         {"classic_sapphire", TO_BOARD("1750 RIGHT\n1751 -\n"), TRUE},
     };
     u32 *screen = malloc((size_t)SCREEN_W * SCREEN_H * 4);
+    uint8_t *room = NULL;
+    size_t roomSize = 0;
     bool8 good = screen != NULL && NxRom_Begin("boards.pack") && NxRom_Write("FMP1", 4) && Put32(ARRAY_COUNT(kBoards));
 
     for (unsigned i = 0; good && i < ARRAY_COUNT(kBoards); i++)
@@ -586,6 +588,8 @@ static bool8 RecordBoards(void (*play)(void), const u8 *game)
         gNxSettings.classic = kBoards[i].classic;
         play();
         good = NxPlatform_RecordStop() && gMain.mainState == STATE_GAME_MAIN && gMain.selectedField == (int)(i % MAIN_FIELD_COUNT);
+        if (good && i == 0) /* Ruby's: the collection's rooms (nx_room.h) */
+            good = (room = NxPlatform_RecordedRoom(&roomSize)) != NULL;
         if (good && !kBoards[i].classic)
             good = WriteBoard(kBoards[i].name, NewBoard(screen), BOARD_W, SCREEN_H);
         else if (good)
@@ -593,7 +597,9 @@ static bool8 RecordBoards(void (*play)(void), const u8 *game)
                 && WriteBoard(kBoards[i].name, ClassicBoard(screen), CLASSIC_W * CLASSIC_FACTOR, CLASSIC_H * CLASSIC_FACTOR);
     }
     free(screen);
-    return good && NxRom_End();
+    good = good && NxRom_End() && NxRom_Add("room.pack", room, roomSize);
+    free(room);
+    return good;
 }
 
 /* Whether game.pack has its pictures now (no: the player left). */

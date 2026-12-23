@@ -26,11 +26,12 @@ typedef struct
     const char *name;
     const uint16_t *top, *rampTop;
     int topRows, rampRows;
+    const uint8_t *backglassLogo;
 } Baked;
 
 #define TABLE(N, Name)                                                                            \
     {#Name, k##Name##ModelTopTexture, k##Name##ModelRampTopTexture, N##_MODEL_TOPTEXTURE_ROWS,    \
-     N##_MODEL_RAMPTOPTEXTURE_ROWS}
+     N##_MODEL_RAMPTOPTEXTURE_ROWS, k##Name##ModelBackglassLogo}
 #define TABLES                                                                                    \
     {TABLE(RUBY, Ruby), TABLE(SAPPHIRE, Sapphire), TABLE(DUSCLOPS, Dusclops), TABLE(KECLEON, Kecleon), \
      TABLE(KYOGRE, Kyogre), TABLE(GROUDON, Groudon), TABLE(RAYQUAZA, Rayquaza), TABLE(SPHEAL, Spheal)}
@@ -93,7 +94,7 @@ int main(int argc, char **argv)
         size_t topSize = (size_t)b->topRows * NX_ROM_CABINET_WIDTH * 2;
         size_t rampSize = (size_t)b->rampRows * NX_ROM_CABINET_WIDTH * 2;
         uint16_t *top = malloc(topSize), *ramp = malloc(rampSize);
-        if (!top || !ramp || !NxRomCabinets_Make(sRom, i, &(NxCabinetArt){o->top, o->rampTop}, top, ramp))
+        if (!top || !ramp || !NxRomCabinets_Make(sRom, i, &(NxCabinetArt){o->top, o->rampTop, o->backglassLogo}, top, ramp))
         {
             printf("%-9s could not be made\n", b->name);
             bad++;
@@ -113,7 +114,7 @@ int main(int argc, char **argv)
     for (int i = -1; sheet && i <= NX_ROM_CABINET_COUNT; i++)
     {
         const Baked *o = &kOurs[i < 0 || i >= NX_ROM_CABINET_COUNT ? 0 : i];
-        if (NxRomCabinets_Make(sRom, i, &(NxCabinetArt){o->top, o->rampTop}, sheet, second))
+        if (NxRomCabinets_Make(sRom, i, &(NxCabinetArt){o->top, o->rampTop, o->backglassLogo}, sheet, second))
         {
             printf("table %d was made from an empty ROM\n", i);
             bad++;

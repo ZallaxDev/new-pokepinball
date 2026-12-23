@@ -1,0 +1,1036 @@
+# The Pokédex in German: each species' name, category and entry, in the game's order
+# ([species] is its name in include/constants/species.h, in small letters). scripts/texts.py
+# reads this; English has no table here, its texts come from the player's ROM.
+#
+#   name      the official German names
+#   category  the official category, without the word Pokémon (nor the s that joined it: Gefühl)
+#   text      the entry, translated by us from the English one: one paragraph, no line breaks
+#
+# Names and categories: PokéAPI's pokemon_species_names.csv (github.com/PokeAPI/pokeapi,
+# data/v2/csv), the names of the official games, read 2026-12-20.
+
+[treecko]
+name = Geckarbor
+category = Waldgecko
+text = Geckarbor hat kleine Haken an den Fußsohlen, mit denen es senkrechte Wände hinaufklettern kann. Dieses Pokémon greift an, indem es Gegner mit seinem dicken Schweif schlägt.
+
+[grovyle]
+name = Reptain
+category = Waldgecko
+text = Die Blätter, die aus Reptains Körper wachsen, eignen sich hervorragend zur Tarnung vor Feinden im Wald. Dieses Pokémon ist ein Meister im Klettern auf Dschungel­bäume.
+
+[sceptile]
+name = Gewaldro
+category = Dschungel
+text = Die Blätter an Gewaldros Körper haben messerscharfe Kanten. Dieses Pokémon ist sehr flink – es springt durch die Äste der Bäume und stürzt sich von oben oder hinten auf seinen Gegner.
+
+[torchic]
+name = Flemmli
+category = Küken
+text = Flemmli bleibt immer bei seinem Trainer und folgt ihm mit unsicheren Schritten. Dieses Pokémon speit über 1000 °C heißes Feuer, darunter Feuerbälle, die den Gegner schwarz versengen.
+
+[combusken]
+name = Jungglut
+category = Kleinhahn
+text = Jungglut stärkt seine Beine und Schenkel, indem es durch Felder und Berge rennt. Seine Beine sind schnell und kräftig zugleich, sodass es zehn Tritte in einer Sekunde austeilen kann.
+
+[blaziken]
+name = Lohgock
+category = Großbrand
+text = Im Kampf stößt Lohgock heftige Flammen aus seinen Handgelenken aus und greift Gegner mutig an. Je stärker der Gegner, desto heftiger brennen die Handgelenke dieses Pokémon.
+
+[mudkip]
+name = Hydropi
+category = Lehmhüpfer
+text = Im Wasser atmet Hydropi mit den Kiemen an seinen Wangen. Gerät es im Kampf in Bedrängnis, entfesselt dieses Pokémon erstaunliche Kräfte – es kann Felsen zermalmen, die größer sind als es selbst.
+
+[marshtomp]
+name = Moorabbel
+category = Lehmhüpfer
+text = Moorabbel bewegt sich im Schlamm viel schneller fort als beim Schwimmen. Sein Hinterteil ist deutlich ausgeprägt, sodass dieses Pokémon allein auf seinen Hinterbeinen laufen kann.
+
+[swampert]
+name = Sumpex
+category = Lehmhüpfer
+text = Sumpex sagt Stürme voraus, indem es mit seinen Flossen feine Unterschiede im Rauschen der Wellen und Gezeitenwinde wahrnimmt. Naht ein Sturm, stapelt es Felsbrocken auf, um sich zu schützen.
+
+[poochyena]
+name = Fiffyen
+category = Biss
+text = Fiffyen beißt zunächst in alles, was sich bewegt. Dieses Pokémon jagt seine Beute, bis sie erschöpft ist. Wehrt sich die Beute jedoch, kann es auch den Schwanz einziehen und fliehen.
+
+[mightyena]
+name = Magnayen
+category = Biss
+text = Magnayen gibt deutliche Zeichen, wenn es zum Angriff ansetzt. Es beginnt tief zu knurren und duckt sich flach. Dann beißt dieses Pokémon wild mit seinen spitzen Reißzähnen zu.
+
+[zigzagoon]
+name = Zigzachs
+category = Kleindachs
+text = Zigzachs streift ständig ruhelos umher. Das liegt daran, dass dieses Pokémon sehr neugierig ist. Es interessiert sich für alles, was ihm zufällig vor die Augen kommt.
+
+[linoone]
+name = Geradaks
+category = Sprinter
+text = Geradaks rennt immer mit Höchst­geschwindigkeit und nur geradeaus. Stößt es auf ein Hindernis, weicht es im rechten Winkel aus. Sanft geschwungene Wege bereiten diesem Pokémon große Mühe.
+
+[wurmple]
+name = Waumpel
+category = Wurm
+text = Waumpel ist eine bevorzugte Beute von Schwalboss. Dieses Pokémon wehrt sich, indem es die Stacheln an seinem Hinterteil auf den Angreifer richtet. Aus den Stacheln tritt Gift aus, das den Feind schwächt.
+
+[silcoon]
+name = Schaloko
+category = Kokon
+text = Man glaubte, Schaloko würde vor seiner Entwicklung hungern und nichts zu sich nehmen. Heute nimmt man jedoch an, dass es seinen Durst mit Regenwasser stillt, das sich auf seiner Seide sammelt.
+
+[beautifly]
+name = Papinella
+category = Falter
+text = Papinella hat einen langen Mund wie eine aufgerollte Nadel, ideal zum Sammeln von Blütenpollen. Dieses Pokémon lässt sich von den Frühlings­winden tragen, während es umherflattert und Pollen sammelt.
+
+[cascoon]
+name = Panekon
+category = Kokon
+text = Wird Panekon angegriffen, bleibt es reglos, wie schwer es auch verletzt sein mag. Würde es sich bewegen, wäre sein Körper nach der Entwicklung schwach. Den erlittenen Schmerz vergisst dieses Pokémon nie.
+
+[dustox]
+name = Pudox
+category = Giftmotte
+text = Wenn Pudox mit den Flügeln schlägt, verteilt sich überall feiner Staub. Dieser Staub ist ein starkes Gift, das sogar einen Profi-Ringer krank macht. Mit seinen Fühlern sucht es wie mit einem Radar nach Nahrung.
+
+[lotad]
+name = Loturzel
+category = Wasserlinsen
+text = Es heißt, Loturzel habe einst an Land gelebt. Man nimmt aber an, dass es ins Wasser zurückkehrte, weil das Blatt auf seinem Kopf groß und schwer wurde. Heute treibt es auf dem Wasser.
+
+[lombre]
+name = Lombrero
+category = Frohmut
+text = Lombreros ganzer Körper ist von einem glitschigen, schleimigen Film bedeckt. Von den Händen dieses Pokémon berührt zu werden, fühlt sich furchtbar unangenehm an. Lombrero wird oft für ein Menschenkind gehalten.
+
+[ludicolo]
+name = Kappalores
+category = Sorglos
+text = Hört Kappalores einen fröhlichen, beschwingten Rhythmus, werden die Zellen in seinem Körper äußerst energiegeladen und aktiv. Selbst im Kampf entfaltet dieses Pokémon dann erstaunliche Kräfte.
+
+[seedot]
+name = Samurzel
+category = Eichelnuss
+text = Samurzel hängt sich mit der Oberseite seines Kopfes an einen Ast. Während es dort hängt, saugt es Feuchtigkeit aus dem Baum. Je mehr Wasser es trinkt, desto mehr glänzt der Körper dieses Pokémon.
+
+[nuzleaf]
+name = Blanas
+category = Hinterlist
+text = Blanas leben in dicht bewachsenen Wäldern. Gelegentlich wagen sie sich aus dem Wald heraus, um Menschen zu erschrecken. Dieses Pokémon mag es gar nicht, wenn man es an seiner langen Nase zieht.
+
+[shiftry]
+name = Tengulist
+category = Verschlagen
+text = Tengulist ist ein geheimnisvolles Pokémon, das auf über tausend Jahre alten, hoch aufragenden Bäumen leben soll. Mit den Fächern in seinen Händen erzeugt es gewaltige Stürme.
+
+[taillow]
+name = Schwalbini
+category = Schwälblein
+text = Schwalbini hält mutig gegen jeden Gegner stand, wie stark er auch sein mag. Dieses kühne Pokémon bleibt selbst nach einer Niederlage trotzig. Hat es aber Hunger, schreit es laut.
+
+[swellow]
+name = Schwalboss
+category = Schwalbe
+text = Schwalboss fliegt hoch über unseren Köpfen und zieht anmutige Bögen am Himmel. Sobald es Beute erspäht, stürzt es sich steil hinab. Die glücklose Beute wird von seinen Krallen fest gepackt und kann nicht entkommen.
+
+[wingull]
+name = Wingull
+category = Seemöwen
+text = Wingull trägt Beute und Wertsachen gern im Schnabel umher und versteckt sie an allen möglichen Orten. Dieses Pokémon lässt sich vom Wind tragen und gleitet durch die Lüfte, als würde es über den Himmel schlittern.
+
+[pelipper]
+name = Pelipper
+category = Wasservogel
+text = Pelipper ist ein fliegender Transporter, der kleine Pokémon und Eier in seinem riesigen Schnabel trägt. Dieses Pokémon baut sein Nest an steilen Klippen, die zum Meer zeigen.
+
+[ralts]
+name = Trasla
+category = Gefühl
+text = Trasla spürt mit den Hörnern auf seinem Kopf die Gefühle der Menschen. Dieses Pokémon zeigt sich Menschen nur selten. Tut es das doch, kommt es näher, wenn es spürt, dass die Person ein freundliches Wesen hat.
+
+[kirlia]
+name = Kirlia
+category = Emotion
+text = Es heißt, ein Kirlia, das die positiven Gefühle seines Trainers spürt, wird wunderschön. Dieses Pokémon kontrolliert psychokinetische Kräfte mit seinem hoch entwickelten Gehirn.
+
+[gardevoir]
+name = Guardevoir
+category = Umarmung
+text = Guardevoir kann die Zukunft vorhersehen. Spürt es, dass seinem Trainer Gefahr droht, soll dieses Pokémon seine psychokinetische Energie mit voller Kraft entfesseln.
+
+[surskit]
+name = Gehweiher
+category = Wassergeher
+text = Spürt Gehweiher Gefahr, sondert es an seiner Kopfspitze einen dicken, süßen Sirup ab. Manche Pokémon fressen diesen Sirup leidenschaftlich gern.
+
+[masquerain]
+name = Maskeregen
+category = Auge
+text = Maskeregens Fühler haben augenähnliche Muster, die ihm meist einen zornigen Blick verleihen. Hängen die „Augen“ herab und wirken traurig, gilt das als Zeichen, dass bald heftiger Regen kommt.
+
+[shroomish]
+name = Knilz
+category = Pilz
+text = Knilz leben in feuchtem Boden in den dunklen Tiefen der Wälder. Oft findet man sie still unter Falllaub. Dieses Pokémon ernährt sich von Kompost aus abgefallenen, verrotteten Blättern.
+
+[breloom]
+name = Kapilz
+category = Pilz
+text = Kapilz nähert sich seinem Gegner mit leichter, flinker Beinarbeit und teilt dann mit seinen dehnbaren Armen Schläge aus. Die Kampftechnik dieses Pokémon stellt jeden Boxer in den Schatten.
+
+[slakoth]
+name = Bummelz
+category = Faulpelz
+text = Bummelz’ Herz schlägt nur einmal pro Minute. Was auch passiert, es faulenzt zufrieden und reglos herum. Dieses Pokémon in Bewegung zu sehen, ist eine Seltenheit.
+
+[vigoroth]
+name = Muntier
+category = Wildaffe
+text = Muntier kann einfach nicht stillhalten. Selbst wenn es schlafen will, gerät das Blut in seinen Adern in Wallung, und dieses Pokémon muss erst wild durch den Dschungel toben, bevor es zur Ruhe kommt.
+
+[slaking]
+name = Letarking
+category = Müßig
+text = Wo Letarking leben, erscheinen auf Wiesen Kreise mit über einem Meter Durchmesser. Sie entstehen, wenn dieses Pokémon bäuchlings auf dem Boden liegt und alles Gras in seiner Reichweite frisst.
+
+[abra]
+name = Abra
+category = Psi
+text = Abra muss achtzehn Stunden am Tag schlafen. Tut es das nicht, verliert dieses Pokémon seine telekinetischen Kräfte. Wird Abra angegriffen, flieht es mit Teleport, während es noch schläft.
+
+[kadabra]
+name = Kadabra
+category = Psi
+text = Kadabra hält einen silbernen Löffel in der Hand. Mit ihm verstärkt es die Alphawellen in seinem Gehirn. Ohne den Löffel soll dieses Pokémon nur die Hälfte seiner üblichen telekinetischen Kräfte haben.
+
+[alakazam]
+name = Simsala
+category = Psi
+text = Simsalas Gehirn wächst ständig weiter, und seine Gehirnzellen vermehren sich unendlich. Dieses erstaunliche Gehirn verleiht ihm einen IQ von 5.000. Es erinnert sich an alles, was je auf der Welt geschehen ist.
+
+[nincada]
+name = Nincada
+category = Vorbereiter
+text = Nincada lebt viele Jahre unter der Erde in völliger Dunkelheit. Dieses Pokémon nimmt Nährstoffe aus den Wurzeln von Bäumen auf. Es verharrt reglos, während es auf seine Entwicklung wartet.
+
+[ninjask]
+name = Ninjask
+category = Ninja
+text = Ninjask bewegt sich so schnell, dass man es nicht sehen kann, auch wenn sein Schrei deutlich zu hören ist. Deshalb hielt man dieses Pokémon lange für unsichtbar.
+
+[shedinja]
+name = Ninjatom
+category = Häutung
+text = Ninjatoms harter Körper bewegt sich nicht – nicht einmal ein Zucken. Tatsächlich scheint er nur eine hohle Hülle zu sein. Wer von hinten in seinen hohlen Körper blickt, dem soll dieses Pokémon die Seele rauben.
+
+[whismur]
+name = Flurmel
+category = Flüster
+text = Flurmel ist sehr schüchtern. Beginnt es laut zu weinen, erschrickt es über sein eigenes Weinen und weint noch heftiger. Hört es schließlich auf, schläft dieses Pokémon völlig erschöpft ein.
+
+[loudred]
+name = Krakeelo
+category = Lauthals
+text = Krakeelo schreit und stampft dabei mit den Füßen. Danach kann dieses Pokémon eine Weile lang gar nichts hören. Das gilt als seine Schwachstelle.
+
+[exploud]
+name = Krawumms
+category = Krach
+text = Krawumms teilt anderen seine Gefühle mit, indem es pfeifenartige Töne aus den Röhren an seinem Körper ausstößt. Dieses Pokémon erhebt seine Stimme nur im Kampf.
+
+[makuhita]
+name = Makuhita
+category = Courage
+text = Makuhita hat einen unermüdlichen Geist – es gibt niemals auf. Es isst viel, schläft reichlich und trainiert sehr hart. Durch diese Lebensweise füllt dieses Pokémon seinen Körper mit Energie.
+
+[hariyama]
+name = Hariyama
+category = Armwurf
+text = Hariyamas massiger Körper mag dick wirken, ist aber in Wahrheit ein Block aus festen Muskeln. Spannt dieses Pokémon alle Muskeln an, wird sein Körper hart wie Stein.
+
+[goldeen]
+name = Goldini
+category = Goldfisch
+text = Goldini schwimmt am liebsten frei und ungezähmt in Flüssen und Teichen. Setzt man eines dieser Pokémon in ein Aquarium, zerschmettert es selbst das dickste Glas mit einem Stoß seines Horns und entkommt.
+
+[seaking]
+name = Golking
+category = Goldfisch
+text = Golking beschützt seine Eier sehr sorgsam. Männchen und Weibchen patrouillieren abwechselnd um ihr Nest und ihre Eier. Diese Pokémon bewachen ihre Eier über einen Monat lang.
+
+[magikarp]
+name = Karpador
+category = Fisch
+text = Karpador ist im Kampf praktisch nutzlos, da es nur herumplatschen kann. Deshalb gilt es als schwach. Tatsächlich ist es aber ein sehr zähes Pokémon, das in jedem Gewässer überlebt, wie verschmutzt es auch sein mag.
+
+[gyarados]
+name = Garados
+category = Grausam
+text = Ist Garados einmal in Raserei, beruhigt sich sein wildes Blut erst, wenn es alles niedergebrannt hat. Es gibt Aufzeichnungen über Raserei­anfälle dieses Pokémon, die einen ganzen Monat dauerten.
+
+[azurill]
+name = Azurill
+category = Gepunktet
+text = Azurills Schweif ist groß und federnd. Er steckt voller Nährstoffe, die dieses Pokémon zum Wachsen braucht. Man sieht Azurill oft auf seinem großen, gummiartigen Schweif hüpfen und spielen.
+
+[marill]
+name = Marill
+category = Aquamaus
+text = Fischt Marill am Rand eines reißenden Bachs nach Nahrung, wickelt es seinen Schweif um einen Baumstamm. Der Schweif dieses Pokémon ist biegsam und dehnbar.
+
+[azumarill]
+name = Azumarill
+category = Aquahasen
+text = Azumarill kann aus Luft Ballons machen. Diese Luftballons erzeugt es, wenn es ein ertrinkendes Pokémon entdeckt. Mit ihnen kann das Pokémon in Not atmen.
+
+[geodude]
+name = Kleinstein
+category = Gestein
+text = Schläft Kleinstein tief, gräbt es sich zur Hälfte in den Boden ein. Es wacht nicht einmal auf, wenn Wanderer versehentlich darauf treten. Morgens rollt dieses Pokémon auf Futtersuche bergab.
+
+[graveler]
+name = Georok
+category = Gestein
+text = Steine sind Georoks Leibspeise. Dieses Pokémon klettert vom Fuß eines Bergs bis zum Gipfel und knabbert dabei unentwegt knirschend an Felsen. Oben angekommen, rollt es wieder hinunter.
+
+[golem]
+name = Geowaz
+category = Urgestein
+text = Geowaz ist dafür bekannt, Berge hinabzurollen. Damit es nicht in die Häuser der Menschen am Fuß des Bergs rollt, wurden Rinnen in die Berghänge gegraben, die dieses Pokémon umleiten.
+
+[nosepass]
+name = Nasgnet
+category = Kompass
+text = Nasgnets magnetische Nase zeigt immer nach Norden. Treffen sich zwei dieser Pokémon, können sie einander aus der Nähe nicht ansehen, weil sich ihre magnetischen Nasen abstoßen.
+
+[skitty]
+name = Eneco
+category = Kätzchen
+text = Eneco ist von sich bewegenden Dingen fasziniert und jagt ihnen hinterher. Dieses Pokémon ist dafür bekannt, seinem eigenen Schweif nachzujagen, bis ihm schwindelig wird.
+
+[delcatty]
+name = Enekoro
+category = Eingebildet
+text = Enekoro lebt am liebsten ungebunden und tut, was es will, in seinem eigenen Tempo. Da dieses Pokémon isst und schläft, wann es ihm passt, ist sein Tagesablauf völlig zufällig.
+
+[zubat]
+name = Zubat
+category = Fledermaus
+text = Zubat meidet Sonnenlicht, da es davon krank wird. Tagsüber hält es sich in Höhlen oder unter den Dachvorsprüngen alter Häuser auf und schläft kopfüber hängend.
+
+[golbat]
+name = Golbat
+category = Fledermaus
+text = Golbat beißt seine Beute mit seinen vier Reißzähnen und trinkt ihr Blut. In pechschwarzen, mondlosen Nächten wird es aktiv und fliegt umher, um Menschen und Pokémon anzugreifen.
+
+[crobat]
+name = Iksbat
+category = Fledermaus
+text = Iksbat schleicht sich mit Flügeln, die kaum ein Geräusch machen, an seine Beute heran. Dieses Pokémon ruht, indem es sich mit seinen Hinterbeinen, die als Flügel dienen, an einen Ast hängt.
+
+[tentacool]
+name = Tentacha
+category = Quallen
+text = Tentachas Körper besteht größtenteils aus Wasser. Holt man es aus dem Meer, trocknet es aus wie Pergament. Sollte dieses Pokémon austrocknen, bring es zurück ins Meer.
+
+[tentacruel]
+name = Tentoxa
+category = Quallen
+text = Tentoxa hat große rote Kugeln auf dem Kopf. Sie leuchten auf, bevor sie die Umgebung mit heftigem Ultraschall überziehen. Die Ausbrüche dieses Pokémon erzeugen raue Wellen um es herum.
+
+[sableye]
+name = Zobiris
+category = Finsternis
+text = Zobiris gräbt mit geschärften Krallen im Boden nach Steinen, die es frisst. Stoffe aus den gefressenen Steinen kristallisieren und treten an der Körper­oberfläche dieses Pokémon hervor.
+
+[mawile]
+name = Flunkifer
+category = Schwindler
+text = Flunkifers riesiger Kiefer ist in Wahrheit ein umgewandeltes Stahlhorn. Sein sanft wirkendes Gesicht soll den Gegner in Sicherheit wiegen. Wenn er es am wenigsten erwartet, beißt Flunkifer mit seinem weit geöffneten Kiefer zu.
+
+[aron]
+name = Stollunior
+category = Eisenpanzer
+text = Stollunior hat einen Körper aus Stahl. Mit einem einzigen Sturmangriff kann dieses Pokémon sogar einen schweren Kipplaster zerstören. Der zerstörte Laster wird dann zu einer bequemen Mahlzeit.
+
+[lairon]
+name = Stollrak
+category = Eisenpanzer
+text = Stollrak ernährt sich von Eisen aus Gestein und Wasser. Es baut sein Nest in Bergen, in denen Eisenerz lagert. Deshalb gerät dieses Pokémon oft mit Menschen aneinander, die das Erz abbauen.
+
+[aggron]
+name = Stolloss
+category = Eisenpanzer
+text = Stolloss schützt seine Umwelt erstaunlich sorgsam. Wird sein Berg von einem Erdrutsch oder Feuer verwüstet, schafft dieses Pokémon Erde herbei, pflanzt Bäume und stellt sein Revier wunderschön wieder her.
+
+[machop]
+name = Machollo
+category = Kraftprotz
+text = Machollos Muskeln sind besonders – sie bekommen nie Muskelkater, wie viel es auch trainiert. Dieses Pokémon hat genug Kraft, um hundert erwachsene Menschen durch die Luft zu schleudern.
+
+[machoke]
+name = Maschock
+category = Kraftprotz
+text = Maschocks durchtrainierte Muskeln sind hart wie Stahl. Dieses Pokémon ist so stark, dass es mühelos einen Sumoringer auf nur einem Finger hochhalten kann.
+
+[machamp]
+name = Machomei
+category = Kraftprotz
+text = Machomei hat die Kraft, alles beiseitezuschleudern. Versucht es jedoch eine Arbeit, die Sorgfalt und Geschick verlangt, verheddern sich seine Arme. Dieses Pokémon handelt meist, bevor es denkt.
+
+[meditite]
+name = Meditie
+category = Meditation
+text = Meditie steigert seine innere Energie durch Meditation. Es kommt mit nur einer Beere am Tag aus. Möglichst wenig zu essen ist ein weiterer Teil des Trainings dieses Pokémon.
+
+[medicham]
+name = Meditalis
+category = Meditation
+text = Durch die Kraft der Meditation hat Meditalis seinen sechsten Sinn entwickelt. Es kann psychokinetische Kräfte einsetzen. Dieses Pokémon soll einen ganzen Monat lang meditieren können, ohne zu essen.
+
+[electrike]
+name = Frizelbliz
+category = Gewitter
+text = Frizelbliz speichert Elektrizität in seinem langen Fell. Mit elektrischen Ladungen reizt dieses Pokémon seine Beinmuskeln. Diese Stromstöße verleihen seinen Beinen eine explosive Beschleunigung.
+
+[manectric]
+name = Voltenso
+category = Entladung
+text = Voltenso entlädt ständig Elektrizität aus seiner Mähne. Die Funken lösen manchmal Waldbrände aus. Zieht dieses Pokémon in den Kampf, erzeugt es Gewitter­wolken.
+
+[plusle]
+name = Plusle
+category = Jubel
+text = Plusle feuert seine Partner stets an. Strengt sich ein Teamkamerad im Kampf an, schließt dieses Pokémon seinen Körper kurz und lässt knisternde Funken sprühen, um seine Freude zu zeigen.
+
+[minun]
+name = Minun
+category = Jubel
+text = Minun ist das Anfeuern seiner Partner wichtiger als die eigene Sicherheit. Es schließt die Elektrizität in seinem Körper kurz und lässt prächtige Funkenregen sprühen, um seine Teamkameraden anzuspornen.
+
+[magnemite]
+name = Magnetilo
+category = Magnet
+text = Magnetilo schwebt in der Luft, indem es aus den Einheiten an seinen Seiten elektro­magnetische Wellen aussendet. Diese Wellen heben die Schwerkraft auf. Geht seine Stromversorgung zur Neige, kann dieses Pokémon nicht mehr fliegen.
+
+[magneton]
+name = Magneton
+category = Magnet
+text = Magneton sendet eine starke Magnetkraft aus, die Elektronik und Präzisions­instrumenten zum Verhängnis wird. Deshalb sollen manche Städte dazu mahnen, dieses Pokémon in einem Pokéball zu halten.
+
+[voltorb]
+name = Voltobal
+category = Ball
+text = Voltobal wurde zuerst in einer Firma gesichtet, die Pokébälle herstellt. Der Zusammenhang zwischen dieser Sichtung und der Tatsache, dass dieses Pokémon einem Pokéball sehr ähnlich sieht, bleibt ein Rätsel.
+
+[electrode]
+name = Lektrobal
+category = Ball
+text = Lektrobal frisst Elektrizität aus der Atmosphäre. An Tagen mit Blitzeinschlägen sieht man dieses Pokémon überall explodieren, weil es zu viel Elektrizität gefressen hat.
+
+[volbeat]
+name = Volbeat
+category = Glühwürmchen
+text = Volbeats Schweif leuchtet wie eine Glühbirne. Mit anderen Volbeat zeichnet es mit dem Schweif geometrische Formen in den Nachthimmel. Dieses Pokémon liebt den süßen Duft, den Illumise verströmt.
+
+[illumise]
+name = Illumise
+category = Glühwürmchen
+text = Illumise lockt mit einem süßen Duft einen Schwarm Volbeat an. Haben sich die Volbeat versammelt, führt dieses Pokémon den leuchtenden Schwarm an und zeichnet geometrische Muster auf die Leinwand des Nachthimmels.
+
+[oddish]
+name = Myrapla
+category = Unkraut
+text = Myrapla sucht fruchtbaren, nährstoff­reichen Boden und pflanzt sich darin ein. Tagsüber, wenn es eingepflanzt ist, sollen sich die Füße dieses Pokémon verwandeln und Baumwurzeln ähneln.
+
+[gloom]
+name = Duflor
+category = Unkraut
+text = Aus Duflors Mund tropft Honig, der absolut grauenhaft riecht. Offenbar liebt es diesen schrecklichen Gestank. Es schnüffelt an den üblen Dämpfen und sabbert dann noch mehr Honig.
+
+[vileplume]
+name = Giflor
+category = Blumen
+text = Giflor hat die größten Blüten­blätter der Welt. Mit ihnen lockt es Beute an, die es dann mit giftigen Sporen überschüttet. Ist die Beute gelähmt, fängt und verschlingt dieses Pokémon sie.
+
+[bellossom]
+name = Blubella
+category = Blumen
+text = Ein Blubella trägt schönere Blüten, wenn es sich aus einem übel riechenden Duflor entwickelt hat – je stinkiger, desto besser. Nachts schließt dieses Pokémon seine Blüten­blätter und schläft.
+
+[doduo]
+name = Dodu
+category = Duovogel
+text = Dodus zwei Köpfe schlafen nie gleichzeitig. Sie schlafen abwechselnd, damit ein Kopf immer nach Feinden Ausschau halten kann, während der andere schläft.
+
+[dodrio]
+name = Dodri
+category = Trivogel
+text = Vorsicht, wenn Dodris drei Köpfe in drei verschiedene Richtungen blicken. Das ist ein sicheres Zeichen, dass es auf der Hut ist. Geh nicht in die Nähe dieses Pokémon, wenn es wachsam ist – es könnte nach dir picken.
+
+[roselia]
+name = Roselia
+category = Dorn
+text = In äußerst seltenen Fällen soll ein Roselia mit Blüten in ungewöhnlichen Farben auftauchen. Die Dornen am Kopf dieses Pokémon enthalten ein heimtückisches Gift.
+
+[gulpin]
+name = Schluppuck
+category = Magen
+text = Der größte Teil von Schluppucks Körper ist sein Magen – Herz und Gehirn sind im Vergleich winzig. Der Magen dieses Pokémon enthält besondere Enzyme, die alles auflösen.
+
+[swalot]
+name = Schlukwech
+category = Giftbeutel
+text = Schlukwech hat keine Zähne und schluckt daher alles, was es frisst, im Ganzen hinunter. Sein höhlenartiges Maul steht weit offen. Ein Autoreifen passt mühelos in das Maul dieses Pokémon.
+
+[carvanha]
+name = Kanivanha
+category = Gnadenlos
+text = Kanivanhas kräftige Kiefer und spitze Reißzähne haben genug Zerstörungs­kraft, um Bootsrümpfe aufzureißen. Viele Boote wurden von diesem Pokémon angegriffen und versenkt.
+
+[sharpedo]
+name = Tohaido
+category = Brutal
+text = Tohaido wird „Rüpel der Meere“ genannt und ist weithin gefürchtet. Seine grausamen Reißzähne wachsen sofort nach, wenn sie abbrechen. Ein einziges dieser Pokémon kann einen Supertanker völlig zerreißen.
+
+[wailmer]
+name = Wailmer
+category = Kugelwal
+text = Wailmers Nasenlöcher liegen über seinen Augen. Dieses verspielte Pokémon erschreckt gern Menschen, indem es das in seinem Körper gespeicherte Meerwasser kräftig aus den Nasenlöchern prustet.
+
+[wailord]
+name = Wailord
+category = Flutwal
+text = Wailord ist das größte aller bisher bekannten Pokémon. Dieses riesige Pokémon schwimmt gemächlich durch das weite, offene Meer und verschlingt mit seinem gewaltigen Maul riesige Mengen an Nahrung auf einmal.
+
+[numel]
+name = Camaub
+category = Taubheit
+text = Camaub ist äußerst begriffsstutzig – es merkt nicht einmal, wenn es getroffen wird. Hunger hält es dagegen keine Sekunde aus. Der Körper dieses Pokémon ist ein brodelnder Kessel voll kochendem Magma.
+
+[camerupt]
+name = Camerupt
+category = Ausbruch
+text = Camerupt trägt einen Vulkan in seinem Körper. Etwa 10.000 °C heißes Magma fließt durch ihn hindurch. Gelegentlich brechen die Höcker auf dem Rücken dieses Pokémon aus und speien das glühende Magma aus.
+
+[slugma]
+name = Schneckmag
+category = Lava
+text = Durch Schneckmags Blutkreislauf fließt geschmolzenes Magma. Kühlt dieses Pokémon ab, erkaltet und erhärtet das Magma. Sein Körper wird spröde, Brocken fallen ab, und es schrumpft.
+
+[magcargo]
+name = Magcargo
+category = Lava
+text = Magcargos Panzer ist eigentlich seine Haut, die beim Abkühlen erhärtet ist. Er ist sehr spröde und zerbrechlich – schon eine Berührung lässt ihn zerbröckeln. Dieses Pokémon erlangt seine ursprüngliche Größe zurück, indem es in Magma badet.
+
+[torkoal]
+name = Qurtel
+category = Kohle
+text = Qurtel gräbt sich auf der Suche nach Kohle durch Berge. Findet es welche, füllt es die Hohlräume seines Panzers damit und verbrennt sie. Wird dieses Pokémon angegriffen, stößt es dicken schwarzen Rauch aus, um zu fliehen.
+
+[grimer]
+name = Sleima
+category = Schlamm
+text = Sleima entstand aus Schlamm, der sich auf einem verschmutzten Meeresgrund absetzte. Dieses Pokémon liebt alles, was schmutzig ist. Aus seinem ganzen Körper sickert ständig eine ekelhafte, keim­verseuchte Flüssigkeit.
+
+[muk]
+name = Sleimok
+category = Schlamm
+text = Die Leibspeise dieses Pokémon ist alles, was widerlich schmutzig ist. In verdreckten Städten, in denen die Menschen ihren Müll achtlos auf die Straße werfen, sammeln sich ganz sicher Sleimok.
+
+[koffing]
+name = Smogon
+category = Giftwolken
+text = Gerät Smogon in Aufregung, steigert es die Giftigkeit der Gase in seinem Inneren und stößt sie aus seinem ganzen Körper aus. Dieses Pokémon kann seinen runden Körper auch überblähen und dann explodieren.
+
+[weezing]
+name = Smogmog
+category = Giftwolken
+text = Smogmog liebt die Gase, die verrotteter Küchenabfall verströmt. Dieses Pokémon sucht sich ein schmutziges, verwahrlostes Haus als Zuhause. Nachts, wenn die Bewohner schlafen, durchwühlt es den Müll.
+
+[spoink]
+name = Spoink
+category = Sprungfeder
+text = Spoink hüpft auf seinem Schweif umher. Die Erschütterung beim Hüpfen lässt sein Herz schlagen. Deshalb darf dieses Pokémon nie aufhören zu hüpfen – hört es auf, bleibt sein Herz stehen.
+
+[grumpig]
+name = Groink
+category = Manipulator
+text = Groink verstärkt mit den schwarzen Perlen an seinem Körper seine Psycho­wellen, um die völlige Kontrolle über seinen Gegner zu erlangen. Setzt dieses Pokémon seine Spezialkraft ein, wird sein schnaubender Atem schwer.
+
+[sandshrew]
+name = Sandan
+category = Maus
+text = Sandan hat eine sehr trockene und äußerst zähe Haut. Dieses Pokémon kann sich zu einer Kugel zusammenrollen, die jeden Angriff abwehrt. Nachts gräbt es sich zum Schlafen in den Wüstensand ein.
+
+[sandslash]
+name = Sandamer
+category = Maus
+text = Sandamer kann sich zusammenrollen wie eine Kugel voller großer Stacheln. Im Kampf versucht dieses Pokémon, den Gegner mit Stichen seiner Stacheln zurückschrecken zu lassen. Dann stürzt es sich auf den benommenen Gegner und zerfetzt ihn mit seinen scharfen Krallen.
+
+[spinda]
+name = Pandir
+category = Punkt-Panda
+text = Jedes Pandir auf der Welt soll ein völlig einzigartiges Fleckenmuster haben. Durch seine wackeligen, torkelnden Schritte sieht es so aus, als würde dieses Pokémon tanzen.
+
+[skarmory]
+name = Panzaeron
+category = Flugstahl
+text = Panzaeron ist vollständig von einer harten Schutzpanzerung umhüllt. Dieses Pokémon fliegt mit fast 300 km/h. Es schlitzt Gegner mit seinen Flügeln auf, die schwertscharfe Kanten haben.
+
+[trapinch]
+name = Knacklion
+category = Ameisenlöwen
+text = Knacklion ist ein geduldiger Jäger. Es gräbt in der Wüste eine Grube, aus der es kein Entkommen gibt, und wartet, bis seine Beute hineinpurzelt. Dieses Pokémon kann eine ganze Woche ohne Wasser auskommen.
+
+[vibrava]
+name = Vibrava
+category = Vibration
+text = Vibravas Flügel sind noch nicht voll ausgewachsen. Statt für lange Flüge eignen sie sich eher dazu, durch Vibrieren Ultraschall­wellen zu erzeugen.
+
+[flygon]
+name = Libelldra
+category = Mystik
+text = Libelldra entfacht mit seinen Flügeln einen Sandsturm. Die Flügel erzeugen dabei Töne, die wie Gesang klingen. Da dieser „Gesang“ das Einzige ist, was man in einem Sandsturm hört, gilt dieses Pokémon als Geist der Wüste.
+
+[cacnea]
+name = Tuska
+category = Kaktus
+text = Je trockener und rauer die Umgebung, desto schöner und duftender ist die Blüte, die Tuska wachsen lässt. Dieses Pokémon kämpft, indem es wild mit seinen dornigen Armen um sich schlägt.
+
+[cacturne]
+name = Noktuska
+category = Vogelschock
+text = Durchquert ein Reisender mitten in der Nacht eine Wüste, folgen ihm Noktuska in einer losen Gruppe. Diese Pokémon warten geduldig ab, bis der Reisende ermüdet und sich nicht mehr bewegen kann.
+
+[swablu]
+name = Wablu
+category = Wollvogel
+text = Wablu macht gern alles sauber. Entdeckt es etwas Schmutziges, wischt und poliert es dies mit seinen wattigen Flügeln. Werden seine Flügel schmutzig, sucht dieses Pokémon einen Bach und badet darin.
+
+[altaria]
+name = Altaria
+category = Summsel
+text = Altaria singt mit einem herrlichen Sopran. Seine Flügel sind wie Wattewolken. Dieses Pokémon nutzt mit seinen leichten Flügeln Aufwinde und steigt hoch hinauf ins weite Blau.
+
+[zangoose]
+name = Sengo
+category = Frettkatz
+text = Die Erinnerungen an Kämpfe mit seinem Erzrivalen Vipitis sind in jede Zelle von Sengos Körper eingeprägt. Dieses Pokémon weicht Angriffen mit unglaublicher Flinkheit geschickt aus.
+
+[seviper]
+name = Vipitis
+category = Reißzahn
+text = Vipitis’ schwertartiger Schweif erfüllt zwei Zwecke – er schlitzt Gegner auf und überschüttet sie mit abgesondertem Gift. Dieses Pokémon wird seine lange Blutfehde mit Sengo niemals aufgeben.
+
+[lunatone]
+name = Lunastein
+category = Meteoriten
+text = Lunastein wird um die Zeit des Vollmonds aktiv. Statt zu laufen, bewegt es sich schwebend durch die Luft fort. Die einschüchternden roten Augen dieses Pokémon lassen alle, die es sehen, vor Angst erstarren.
+
+[solrock]
+name = Sonnfel
+category = Meteoriten
+text = Sonnfel ist eine neue Pokémon-Art, die aus dem Weltall gefallen sein soll. Es schwebt in der Luft und bewegt sich lautlos. Im Kampf strahlt dieses Pokémon ein äußerst grelles Licht aus.
+
+[barboach]
+name = Schmerbe
+category = Barthaar
+text = Schmerbes Körper ist von einem schleimigen Film bedeckt. Packt ein Gegner es, gleitet dieses Pokémon einfach aus seinem Griff. Trocknet die Schleimschicht aus, wird es schwach.
+
+[whiscash]
+name = Welsar
+category = Barthaar
+text = Gerät Welsar in wilde Raserei, löst es ein bebenartiges Zittern mit einem Radius von über 5 km aus. Dieses Pokémon kann echte Erdbeben vorhersagen.
+
+[corphish]
+name = Krebscorps
+category = Grobian
+text = Krebscorps fängt seine Beute mit seinen scharfen Scheren. Beim Essen ist es nicht wählerisch – es frisst alles. Dieses Pokémon hat keine Mühe, in schmutzigem Wasser zu leben.
+
+[crawdaunt]
+name = Krebutack
+category = Schlingel
+text = Krebutack häutet sich regelmäßig und wirft dabei seinen Panzer ab. Direkt danach ist sein Panzer weich und empfindlich. Bis er erhärtet, versteckt sich dieses Pokémon in seiner Höhle im Bachbett, um Angriffen zu entgehen.
+
+[baltoy]
+name = Puppance
+category = Lehmpuppen
+text = Sobald Puppance Artgenossen entdeckt, schließt es sich ihnen an, und alle beginnen im Chor lautstark zu schreien. Dieses Pokémon schläft, während es geschickt auf seinem einen Fuß balanciert.
+
+[claydol]
+name = Lepumentas
+category = Lehmpuppen
+text = Lepumentas ist ein Rätsel, das aus einer Lehmstatue einer 20.000 Jahre alten Zivilisation hervorging. Dieses Pokémon schießt Strahlen aus beiden Händen.
+
+[lileep]
+name = Liliep
+category = Seeanemonen
+text = Liliep starb vor etwa hundert Millionen Jahren aus. Dieses uralte Pokémon heftet sich an einen Felsen am Meeresgrund und fängt herannahende Beute mit Tentakeln, die wie Blüten­blätter geformt sind.
+
+[cradily]
+name = Wielie
+category = Rankfüßer
+text = Wielie streift auf der Suche nach Nahrung über den Meeresgrund. Dieses Pokémon streckt seinen baumstamm­artigen Hals nach Belieben aus und fängt mit seinen acht Tentakeln unachtsame Beute.
+
+[anorith]
+name = Anorith
+category = Urgarnelen
+text = Anorith soll eine Art Vorfahre der Pokémon sein, mit acht Flügeln an den Körperseiten. Dieses Pokémon schwamm im Urmeer, indem es diese acht Flügel wellenartig bewegte.
+
+[armaldo]
+name = Armaldo
+category = Schild
+text = Armaldo ist eine Pokémon-Art, die in prähistorischer Zeit ausstarb. Dieses Pokémon soll auf seinen Hinterbeinen gelaufen sein, was für das Leben an Land praktischer gewesen wäre.
+
+[igglybuff]
+name = Fluffeluff
+category = Ballon
+text = Fluffeluff hat einen weichen, plüschigen Körper, der sich sehr wie ein Marshmallow anfühlt. Von ihm geht ein sanft süßer Duft aus, der die Gefühle seiner Gegner besänftigt und beruhigt.
+
+[jigglypuff]
+name = Pummeluff
+category = Ballon
+text = Wenn dieses Pokémon singt, hält es nie inne, um Luft zu holen. Kämpft Pummeluff gegen einen Gegner, der nicht leicht einschläft, kann es nicht atmen und bringt sein Leben in Gefahr.
+
+[wigglytuff]
+name = Knuddeluff
+category = Ballon
+text = Knuddeluffs Körper ist sehr dehnbar. Durch tiefes Einatmen kann sich dieses Pokémon scheinbar endlos aufblähen. Aufgebläht hüpft Knuddeluff leicht wie ein Ballon dahin.
+
+[feebas]
+name = Barschwa
+category = Fisch
+text = Auch wenn Barschwas Körper zerfleddert ist, besitzt es eine zähe, ausdauernde Lebenskraft, mit der es überall leben kann. Dieses Pokémon ist aber auch langsam und einfältig und daher leicht zu fangen.
+
+[milotic]
+name = Milotic
+category = Zartheit
+text = Milotic leben am Grund großer Seen. Leuchtet der Körper dieses Pokémon in kräftigem Rosa, sendet es pulsierende Energie­wellen aus, die aufgewühlten Gemütern beruhigende Ruhe bringen.
+
+[castform]
+name = Formeo
+category = Wetter
+text = Formeo leiht sich die Kraft der Natur, um die Gestalt der Sonne, von Regen- oder Schneewolken anzunehmen. Die Gefühle dieses Pokémon ändern sich mit dem Wetter.
+
+[staryu]
+name = Sterndu
+category = Sternform
+text = In Sterndus Mitte sitzt ein Organ namens Kern, das hellrot leuchtet. Gehst du gegen Ende des Sommers an einen Strand, sehen die leuchtenden Kerne dieser Pokémon aus wie die Sterne am Himmel.
+
+[starmie]
+name = Starmie
+category = Mysteriös
+text = Starmies Mittelteil – der Kern – leuchtet hell in sieben Farben. Wegen seines Leuchtens hat dieses Pokémon den Spitznamen „Juwel des Meeres“ erhalten.
+
+[kecleon]
+name = Kecleon
+category = Farbenspiel
+text = Kecleon passt seine Körperfarbe der Umgebung an und schleicht sich so unbemerkt an seine Beute heran. Dann schnellt es seine lange, dehnbare Zunge hervor und umschlingt das ahnungslose Ziel blitzschnell.
+
+[shuppet]
+name = Shuppet
+category = Puppe
+text = Shuppet wird von Gefühlen wie Eifersucht und Rachsucht angezogen. Hegt jemand starke Rachegefühle, erscheinen diese Pokémon in Scharen und reihen sich unter dem Dach­vorsprung seines Hauses auf.
+
+[banette]
+name = Banette
+category = Marionette
+text = Banette erzeugt die Energie für starke Flüche, indem es sich Nadeln in den eigenen Körper sticht. Dieses Pokémon war ursprünglich eine bemitleidens­werte Plüschpuppe, die weggeworfen wurde.
+
+[duskull]
+name = Zwirrlicht
+category = Requiem
+text = Zwirrlicht irrt verloren durch die tiefe Dunkelheit der Mitternacht. Unartigen Kindern wird oft gesagt, dieses Pokémon hole böse Kinder, die von ihren Müttern ausgeschimpft werden.
+
+[dusclops]
+name = Zwirrklop
+category = Wink
+text = Zwirrklop verschluckt alles, wie groß es auch sein mag. Dieses Pokémon hypnotisiert seinen Gegner, indem es auf unheimliche Weise mit den Händen winkt und ihn mit seinem einzigen Auge fixiert. Der hypnotisierte Gegner muss Zwirrklop gehorchen.
+
+[tropius]
+name = Tropius
+category = Obst
+text = Die Kinder der südlichen Tropen naschen die Früchte, die in Büscheln um den Hals von Tropius wachsen. Dieses Pokémon fliegt, indem es mit den Blättern auf seinem Rücken wie mit Flügeln schlägt.
+
+[chimecho]
+name = Palimpalim
+category = Windspiel
+text = Bei starkem Wind schreit Palimpalim, während es mit dem Saugnapf auf seinem Kopf an einem Ast oder Dach­vorsprung hängt. Dieses Pokémon pflückt mit seinem langen Schweif Beeren und frisst sie.
+
+[absol]
+name = Absol
+category = Desaster
+text = Absol kann das Nahen von Natur­katastrophen vorhersehen. Es lebt in rauen, zerklüfteten Bergregionen. Dieses Pokémon wagt sich nur sehr selten von den Bergen herab.
+
+[vulpix]
+name = Vulpix
+category = Fuchs
+text = Bei seiner Geburt hat Vulpix einen weißen Schweif. Er teilt sich in sechs, wenn dieses Pokémon von seinem Trainer viel Liebe erhält. Die sechs Schweife locken sich dann prachtvoll.
+
+[ninetales]
+name = Vulnona
+category = Fuchs
+text = Vulnona wirft mit seinen leuchtend roten Augen ein unheimliches Licht, um den Geist seines Gegners völlig zu beherrschen. Dieses Pokémon soll tausend Jahre alt werden.
+
+[pichu]
+name = Pichu
+category = Babymaus
+text = Pichu lädt sich an Gewittertagen oder bei sehr trockener Luft leichter mit Elektrizität auf. Man hört dann statische Elektrizität um dieses Pokémon knistern.
+
+[pikachu]
+name = Pikachu
+category = Maus
+text = Stößt Pikachu auf etwas Neues, verpasst es ihm einen Stromstoß. Findest du eine verkohlte Beere, ist das ein Zeichen, dass dieses Pokémon die Stärke seiner Ladung falsch eingeschätzt hat.
+
+[raichu]
+name = Raichu
+category = Maus
+text = Sind seine Elektro­beutel übermäßig geladen, steckt Raichu seinen Schweif in den Boden und entlädt sich. In der Nähe des Nests dieses Pokémon findet man versengte Stellen im Boden.
+
+[psyduck]
+name = Enton
+category = Enten
+text = Enton setzt eine geheimnisvolle Kraft ein. Dabei erzeugt dieses Pokémon Gehirnwellen, die angeblich nur bei Schlafenden auftreten. Diese Entdeckung löste unter Gelehrten eine Kontroverse aus.
+
+[golduck]
+name = Entoron
+category = Enten
+text = Die Schwimmhäute an Vorder- und Hinterbeinen und der strom­linien­förmige Körper verleihen Entoron eine beängstigende Geschwindigkeit. Dieses Pokémon ist eindeutig viel schneller als selbst der sportlichste Schwimmer.
+
+[wynaut]
+name = Isso
+category = Strahlekind
+text = Man sieht Isso immer mit einem breiten, fröhlichen Lächeln. Ob es wütend ist, verrät sein Schweif. Ist dieses Pokémon verärgert, schlägt es mit dem Schweif auf den Boden.
+
+[wobbuffet]
+name = Woingenau
+category = Geduld
+text = Treffen zwei oder mehr Woingenau aufeinander, werden sie zu Rivalen und wollen einander an Ausdauer übertreffen. Dabei testen sie womöglich, wer am längsten ohne Nahrung aushält. Trainer sollten auf diese Angewohnheit achten.
+
+[natu]
+name = Natu
+category = Kleinvogel
+text = Natu kann nicht fliegen, weil seine Flügel noch nicht ausgewachsen sind. Begegnen sich deine Augen mit denen dieses Pokémon, starrt es dich unverwandt an. Bewegst du dich aber auch nur ein wenig, hüpft es in Sicherheit.
+
+[xatu]
+name = Xatu
+category = Mystik
+text = Xatu steht den ganzen Tag reglos an einer Stelle. Man glaubt, dass dieses Pokémon dies aus Angst vor den schrecklichen Dingen tut, die es in der Zukunft gesehen hat.
+
+[girafarig]
+name = Girafarig
+category = Langhals
+text = Auch Girafarigs hinterer Kopf hat ein Gehirn, allerdings ein kleines. Der hintere Kopf greift als Reaktion auf Gerüche und Geräusche an. Nähert man sich diesem Pokémon von hinten, kann der hintere Kopf plötzlich zuschnappen.
+
+[phanpy]
+name = Phanpy
+category = Langrüssel
+text = Phanpy duscht sich mit seiner langen Nase. Kommen andere dazu, bespritzen sie einander ausgiebig mit Wasser. Man sieht diese Pokémon am Ufer ihre klitschnassen Körper trocknen.
+
+[donphan]
+name = Donphan
+category = Panzer
+text = Würde Donphan mit seinem harten Körper einen Tackle ausführen, könnte es sogar ein Haus zerstören. Mit seiner gewaltigen Kraft hilft dieses Pokémon, Geröll und Schlamm von verschütteten Bergpfaden zu räumen.
+
+[pinsir]
+name = Pinsir
+category = Kneifkäfer
+text = Pinsir ist erstaunlich stark. Es kann einen Gegner, der doppelt so viel wiegt wie es selbst, mit seinen Hörnern packen und mühelos hochheben. An kalten Orten werden die Bewegungen dieses Pokémon träge.
+
+[heracross]
+name = Skaraborn
+category = Einzelhorn
+text = Skaraborn stürmt geradewegs auf seinen Gegner zu, schlüpft unter seinem Griff hindurch und schleudert ihn dann mit seinem mächtigen Horn davon. Dieses Pokémon ist sogar stark genug, um einen riesigen Baum umzustoßen.
+
+[rhyhorn]
+name = Rihorn
+category = Stachler
+text = Rihorn rennt geradeaus und zertrümmert alles, was ihm im Weg steht. Es stört sich nicht einmal daran, kopfüber gegen einen Stahlblock zu rennen. Am nächsten Tag spürt dieses Pokémon den Aufprall allerdings womöglich.
+
+[rhydon]
+name = Rizeros
+category = Bohrer
+text = Rizeros’ Horn kann sogar Rohdiamanten zermalmen. Ein einziger Schlag seines Schweifs kann ein Gebäude umstoßen. Die Haut dieses Pokémon ist äußerst zäh. Selbst direkte Kanonentreffer hinterlassen keinen Kratzer.
+
+[snorunt]
+name = Schneppke
+category = Schneehut
+text = Schneppke leben in Regionen mit starkem Schneefall. In Jahreszeiten ohne Schnee, etwa im Frühling und Sommer, zieht sich dieses Pokémon tief in Höhlen zurück und lebt still zwischen Stalaktiten und Stalagmiten.
+
+[glalie]
+name = Firnontor
+category = Antlitz
+text = Firnontor hat einen Körper aus Gestein, den es mit einem Panzer aus Eis härtet. Dieses Pokémon kann die Feuchtigkeit in der Luft zu jeder gewünschten Form gefrieren lassen.
+
+[spheal]
+name = Seemops
+category = Applaus
+text = Seemops kommt rollend viel schneller voran als laufend. Wenn Gruppen dieser Pokémon fressen, klatschen alle zugleich, um ihre Freude zu zeigen. Deshalb geht es bei ihren Mahlzeiten laut zu.
+
+[sealeo]
+name = Seejong
+category = Spielball
+text = Seejong jongliert alles, was es zum ersten Mal sieht, auf seiner Nasenspitze. Manchmal vertreibt sich dieses Pokémon die Zeit, indem es ein Seemops auf seiner Nase balanciert und rollt.
+
+[walrein]
+name = Walraisa
+category = Eisbrecher
+text = Walraisas zwei mächtig ausgebildete Stoßzähne können zehn Tonnen schwere Eisblöcke mit einem Schlag zertrümmern. Seine dicke Speckschicht schützt dieses Pokémon vor Minus­temperaturen.
+
+[clamperl]
+name = Perlu
+category = Muschel
+text = Perlu wächst, geschützt von seiner steinharten Schale. Wird sein Körper zu groß für die Schale, ist das ein sicheres Zeichen, dass dieses Pokémon kurz vor seiner Entwicklung steht.
+
+[huntail]
+name = Aalabyss
+category = Tiefsee
+text = Aalabyss’ Schweif ist wie ein Fisch geformt. Mit ihm lockt es Beute an und verschlingt sie dann im Ganzen mit seinem großen, klaffenden Maul. Dieses Pokémon schwimmt, indem es seinen schlanken Körper wie eine Schlange windet.
+
+[gorebyss]
+name = Saganabyss
+category = Südsee
+text = Auch wenn Saganabyss beim Schwimmen der Inbegriff von Eleganz und Schönheit ist, ist es zugleich grausam. Erspäht dieses Pokémon Beute, bohrt es sein dünnes Maul in deren Körper und saugt ihr die Körpersäfte aus.
+
+[relicanth]
+name = Relicanth
+category = Bestand
+text = Relicanth ist eine Pokémon-Art, die hundert Millionen Jahre lang existierte, ohne ihre Gestalt je zu verändern. Dieses uralte Pokémon ernährt sich mit seinem zahnlosen Maul von winzigen Organismen.
+
+[corsola]
+name = Corasonn
+category = Korallen
+text = Corasonn-Kolonien sammeln sich in warmen Meeren, wo sie kleineren Pokémon ideale Verstecke bieten. Sinkt die Wassertemperatur, wandert dieses Pokémon in die südlichen Meere.
+
+[chinchou]
+name = Lampi
+category = Angler
+text = Lampis zwei Fühler sind voller Zellen, die starken Strom erzeugen. Die Zellen dieses Pokémon produzieren so viel elektrische Energie, dass es selbst ein wenig davon kribbelt.
+
+[lanturn]
+name = Lanturn
+category = Leuchten
+text = Lanturn ist dafür bekannt, Licht auszusenden. Blickt man nachts von einem Schiff ins dunkle Meer, sieht man manchmal das Licht dieses Pokémon aus der Tiefe aufsteigen. Das Meer wirkt dann wie eine sternklare Nacht.
+
+[luvdisc]
+name = Liebiskus
+category = Rendezvous
+text = Liebiskus leben in seichten tropischen Meeren. Dieses herzförmige Pokémon erhielt seinen Namen, weil es verliebten Paaren hinterher­schwimmt, die es in den Meeres­wellen erspäht.
+
+[horsea]
+name = Seeper
+category = Drachen
+text = Spürt Seeper Gefahr, spritzt es reflexartig dicke schwarze Tinte aus seinem Maul und versucht zu fliehen. Dieses Pokémon schwimmt, indem es geschickt mit den Flossen auf seinem Rücken schlägt.
+
+[seadra]
+name = Seemon
+category = Drachen
+text = Seemon erzeugt Strudel, indem es seinen Körper dreht. Die Strudel sind stark genug, um sogar Fischerboote zu verschlingen. Dieses Pokémon schwächt seine Beute mit diesen Strömungen und verschluckt sie dann im Ganzen.
+
+[kingdra]
+name = Seedraking
+category = Drachen
+text = Seedraking schläft am Meeresgrund, wo es sonst kein Leben gibt. Zieht ein Sturm auf, soll dieses Pokémon erwachen und auf der Suche nach Beute umherstreifen.
+
+[bagon]
+name = Kindwurm
+category = Steinhaupt
+text = Kindwurm träumt davon, eines Tages durch die Lüfte zu gleiten. Bei aussichtslosen Flugversuchen stürzt sich dieses Pokémon von Klippen. Durch seine Stürze ist sein Kopf zäh und hart wie gehärteter Stahl geworden.
+
+[shelgon]
+name = Draschel
+category = Durchsteher
+text = In Draschels panzer­artiger Schale verwandeln sich die Zellen, um einen völlig neuen Körper zu bilden. Die Schale dieses Pokémon ist äußerst schwer, was seine Bewegungen träge macht.
+
+[salamence]
+name = Brutalanda
+category = Drachen
+text = Brutalanda entstand aus dem starken, lang gehegten Traum, Flügel wachsen zu lassen. Es heißt, dieser mächtige Wunsch habe eine plötzliche Mutation in den Zellen dieses Pokémon ausgelöst, sodass ihm prächtige Flügel wuchsen.
+
+[beldum]
+name = Tanhel
+category = Eisenkugel
+text = Tanhel hält sich schwebend, indem es eine Magnetkraft erzeugt, die den natürlichen Magnetismus der Erde abstößt. Beim Schlafen verankert sich dieses Pokémon mit den Haken an seinem Hinterteil an einer Klippe.
+
+[metang]
+name = Metang
+category = Eisenklauen
+text = Wenn zwei Tanhel miteinander verschmelzen, entsteht Metang. Die Gehirne der Tanhel werden durch ein magnetisches Nervensystem verbunden. Für hohe Geschwindigkeit dreht dieses Pokémon seine Arme nach hinten.
+
+[metagross]
+name = Metagross
+category = Eisenfuß
+text = Metagross entsteht, wenn zwei Metang miteinander verschmelzen. Bei der Jagd drückt dieses Pokémon seine Beute mit seinem massigen Körper zu Boden. Dann frisst es das hilflose Opfer mit dem großen Maul an seinem Bauch.
+
+[regirock]
+name = Regirock
+category = Steingipfel
+text = Regirock wurde vor langer Zeit von Menschen versiegelt. Wird der Körper dieses Pokémon im Kampf beschädigt, soll es sich selbst passende Steine suchen, um sich zu reparieren.
+
+[regice]
+name = Regice
+category = Eisberg
+text = Regice hüllt sich in eisige Luft von minus 200 °C. Alles, was diesem Pokémon nahekommt, gefriert zu Eis. Sein eisiger Körper ist so kalt, dass er nicht einmal in Magma schmilzt.
+
+[registeel]
+name = Registeel
+category = Eisen
+text = Registeels Körper ist härter als jede Art von Metall. Er ist offenbar hohl. Niemand weiß, was dieses Pokémon frisst.
+
+[latias]
+name = Latias
+category = Äon
+text = Latias ist sehr intelligent und versteht die Sprache der Menschen. Es ist von gläsernen Daunen bedeckt. Dieses Pokémon hüllt seinen Körper in seine Daunen und bricht das Licht, um sein Aussehen zu verändern.
+
+[latios]
+name = Latios
+category = Äon
+text = Latios kann seinen Gegner ein Bild dessen sehen lassen, was es gesehen hat oder sich vorstellt. Dieses Pokémon ist intelligent und versteht die Sprache der Menschen.
+
+[kyogre]
+name = Kyogre
+category = Seegründler
+text = In der Mythologie wird Kyogre als das Pokémon genannt, das die Meere ausdehnte, indem es das Land mit sintflutartigen Regenfällen und haushohen Flutwellen bedeckte. Nach einem verheerenden Kampf mit Groudon fiel es in Schlaf.
+
+[groudon]
+name = Groudon
+category = Kontinent
+text = In der Mythologie wird Groudon seit Langem als das Pokémon beschrieben, das Land erhob und Kontinente ausdehnte. Nach einem verheerenden Kampf mit Kyogre fiel dieses Pokémon in Schlaf.
+
+[rayquaza]
+name = Rayquaza
+category = Himmelhoch
+text = Rayquaza soll Hunderte Millionen Jahre lang in der Ozonschicht der Erde gelebt haben, über den Wolken. Seine Existenz war völlig unbekannt, weil es so hoch am Himmel lebte.
+
+[jirachi]
+name = Jirachi
+category = Wünscher
+text = Einer Legende nach erfüllt Jirachi jeden Wunsch, der auf den Zetteln an seinem Kopf steht, wenn es erwacht. Spürt dieses Pokémon Gefahr, kämpft es, ohne aufzuwachen.
+
+[chikorita]
+name = Endivie
+category = Laub
+text = Bonusauftritt auf dem Tisch RUBY.
+
+[cyndaquil]
+name = Feurigel
+category = Feuermaus
+text = Bonusauftritt auf dem Tisch RUBY.
+
+[totodile]
+name = Karnimani
+category = Großmaul
+text = Bonusauftritt auf dem Tisch RUBY.
+
+[aerodactyl]
+name = Aerodactyl
+category = Fossil
+text = Bonusauftritt auf dem Tisch RUBY.
+

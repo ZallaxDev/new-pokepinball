@@ -22,10 +22,12 @@
 #include "titlescreen.h"
 #include "fe_intro.h"
 #include "fe_menu.h"
+#include "fe_collection.h"
 #include "nx_settings.h"
 #include "fe_options.h"
 #include "fe_board.h"
 #include "nx_classic.h"
+#include "nx_platform.h"
 #include "constants/board/main_board.h"
 #include "constants/board/center_screen_states.h"
 #include "constants/board/prize_definitions.h"
@@ -112,8 +114,11 @@ void NxFrontend_RunIntro(void)
 extern struct TitlescreenStruct gTitlescreen;
 extern u16 gPaletteFadeBuffers[3][BG_PLTT_SIZE];
 extern void FieldSelect_PortState(s32 *out);
+extern void FieldSelect_PortSetField(s32 field);
+extern void FieldSelect_PortSetSpeed(s32 speed);
 extern void HighScores_PortState(s32 *out);
 extern void HighScores_PortSetChar(s32 c);
+extern void HighScores_PortSetSlot(s32 slot);
 extern struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
 /* src/pokedex.c */
 extern s16 gPokedexFlags[];
@@ -190,6 +195,155 @@ bool8 FieldSelect_PortChangeMode(void)
     return TRUE;
 }
 
+/* ── The title menu's COLLECTION row ─────────────────────────────────── */
+
+static bool sOnCollection;
+static u16 sHeldBack; // pressed keys kept from the game until let go
+
+void NxFrontend_HoldBack(uint16_t keys)
+{
+    sHeldBack |= keys;
+}
+
+bool NxFrontend_TitleMenuOpen(void)
+{
+    return MenusRemastered() && gMain.mainState == STATE_TITLE
+           && (gMain.subState == FE_TITLE_MENU_INPUT || gMain.subState == FE_TITLE_MENU_INPUT_SAVED);
+}
+
+void NxFrontend_TitleSelect(int item)
+{
+    if (!NxFrontend_TitleMenuOpen())
+        return;
+    sOnCollection = item == FE_ITEM_COLLECTION;
+    if (!sOnCollection && item >= 0 && item < (gTitlescreen.hasSavedGame ? 5 : 4))
+        gTitlescreen.menuCursorIndex = item;
+}
+
+uint16_t NxFrontend_TitleKeys(uint16_t keys, uint16_t pressed)
+{
+    int dex = gTitlescreen.hasSavedGame ? 2 : 1, cursor = gTitlescreen.menuCursorIndex;
+    bool input = NxFrontend_TitleMenuOpen();
+
+    sHeldBack &= keys;
+    if (!input)
+        sOnCollection = false;
+    else if (!sOnCollection)
+    {
+        // Onto it: down from POKéDEX, up from OPTIONS (the game's cursor stays).
+        if (((pressed & DPAD_DOWN) && cursor == dex) || ((pressed & DPAD_UP) && cursor == dex + 1))
+        {
+            sOnCollection = true;
+            sHeldBack |= pressed & (DPAD_UP | DPAD_DOWN);
+            m4aSongNumStart(SE_MENU_MOVE);
+        }
+    }
+    else if (pressed & (A_BUTTON | START_BUTTON))
+    {
+        sHeldBack |= pressed;
+        m4aSongNumStart(SE_MENU_SELECT);
+        FeCollection_Open();
+    }
+    else if (pressed & (DPAD_UP | DPAD_DOWN))
+    {
+        // Off it: to POKéDEX or OPTIONS, a move of the game's own where its
+        // cursor is not there already.
+        sOnCollection = false;
+        if ((pressed & DPAD_UP) ? cursor == dex : cursor == dex + 1)
+        {
+            sHeldBack |= pressed & (DPAD_UP | DPAD_DOWN);
+            m4aSongNumStart(SE_MENU_MOVE);
+        }
+    }
+    else if (pressed & B_BUTTON)
+        sOnCollection = false; // (the game closes its menu)
+    return keys & ~sHeldBack;
+}
+
+/* ── Back while a screen is coming in ───────────────────────────────── */
+
+enum
+{
+    BACK_DROPPED, // nothing to keep one for
+    BACK_LATER,   // coming in: a press is kept
+    BACK_TAKEN,   // the screen reads it now
+};
+
+// src/high_scores.c's HIGH_SCORE_STATE_BROWSE_SCORES: where the records start
+// when they are opened from the title.
+#define HIGH_SCORE_BROWSE 3
+
+/* Where the menu chosen on the title stands. The game reads no key while the
+ * title fades out to it, nor while it loads and fades in (those run whole
+ * inside one step: src/util.c), nor while a Pokédex entry slides in or out,
+ * though the screen already shows its way back. */
+static int BackPhase(void)
+{
+    static bool sOpening; // chosen on the title, not taking keys yet
+    int sub = gMain.subState, ready;
+
+    if (!MenusRemastered())
+        return sOpening = false, BACK_DROPPED;
+    if (gMain.mainState == STATE_TITLE)
+    {
+        int action = gTitlescreen.menuAction;
+
+        // (The second row of a saved game's menu goes back to the board.)
+        sOpening = sub == FE_TITLE_ITEM_CHOSEN
+                   || (sub == FE_TITLE_ITEM_CHOSEN_SAVED && gTitlescreen.menuCursorIndex != 1)
+                   || (sub == FE_TITLE_EXEC && action >= MENU_ACTION_TYPE_FIELD_SELECT
+                       && action <= MENU_ACTION_TYPE_SCORES);
+        return sOpening ? BACK_LATER : BACK_DROPPED;
+    }
+    if (gMain.mainState == STATE_POKEDEX)
+    {
+        // Sub-states 1: the list, 5: an entry; 2: the list scrolling with
+        // SELECT, 3 and 4: an entry's window sliding in and out.
+        if (sub == 1 || sub == 5)
+            return sOpening = false, BACK_TAKEN;
+        if (sOpening && sub == 0)
+            return BACK_LATER;
+        return sub >= 2 && sub <= 4 ? BACK_LATER : BACK_DROPPED;
+    }
+    if (gMain.mainState == STATE_OPTIONS || gMain.mainState == STATE_FIELD_SELECT)
+        ready = 1;
+    else if (gMain.mainState == STATE_SCORES_MAIN)
+        ready = HIGH_SCORE_BROWSE;
+    else
+        return sOpening = false, BACK_DROPPED;
+    if (sub == ready)
+        return sOpening = false, BACK_TAKEN;
+    if (sOpening && sub == 0)
+        return BACK_LATER;
+    return sOpening = false, BACK_DROPPED;
+}
+
+uint16_t NxFrontend_MenuBack(uint16_t keys, uint16_t *pressed)
+{
+    static bool sKept;
+    static u16 sHeld; // B kept from the game until let go
+    int phase = BackPhase();
+
+    sHeld &= keys;
+    if (phase == BACK_LATER)
+    {
+        sKept |= (*pressed & B_BUTTON) != 0;
+        sHeld |= keys & B_BUTTON;
+        return keys & ~sHeld;
+    }
+    if (phase == BACK_TAKEN && sKept)
+    {
+        // A new press for the game, which has seen none of it; still held,
+        // it is kept from it again after this frame, to count once.
+        sKept = false;
+        sHeld |= keys & B_BUTTON;
+        *pressed |= B_BUTTON;
+        return keys | B_BUTTON;
+    }
+    sKept = false;
+    return keys & ~sHeld;
+}
+
 bool NxFrontend_MenuState(FeMenuState *out)
 {
     if (!MenusRemastered())
@@ -205,6 +359,8 @@ bool NxFrontend_MenuState(FeMenuState *out)
         out->menuVisible = gTitlescreen.menuVisible;
         out->deleteWindow = gTitlescreen.deleteSaveWindowVisible;
         out->menuAction = gTitlescreen.menuAction;
+        out->onCollection = sOnCollection;
+        out->collectionNew = FeCollection_HasNew();
     }
     else if (gMain.mainState == STATE_SCORES_MAIN || gMain.mainState == STATE_SCORES_IDLE)
     {
@@ -270,6 +426,24 @@ bool NxFrontend_MenuState(FeMenuState *out)
         out->best[1] = BestScore(1);
     }
     return true;
+}
+
+void NxFrontend_SelectField(int field)
+{
+    if (gMain.mainState == STATE_FIELD_SELECT)
+        FieldSelect_PortSetField(field);
+}
+
+void NxFrontend_SelectSpeed(int speed)
+{
+    if (gMain.mainState == STATE_FIELD_SELECT)
+        FieldSelect_PortSetSpeed(speed);
+}
+
+void NxFrontend_SetNameSlot(int slot)
+{
+    if (gMain.mainState == STATE_SCORES_MAIN)
+        HighScores_PortSetSlot(slot);
 }
 
 void NxFrontend_SetNameChar(int c)
@@ -406,9 +580,9 @@ void NxFrontend_SoundTest(bool se, int index)
 
 void NxFrontend_MenuSound(int which)
 {
-    static const u16 kSounds[] = {SE_MENU_MOVE, SE_MENU_SELECT, SE_MENU_CANCEL};
+    static const u16 kSounds[] = {SE_MENU_MOVE, SE_MENU_SELECT, SE_MENU_CANCEL, MUS_PRIZE_AWARDED};
 
-    if (which >= 0 && which < 3)
+    if (which >= 0 && which < (int)ARRAY_COUNT(kSounds))
         m4aSongNumStart(kSounds[which]);
 }
 
@@ -417,6 +591,8 @@ void NxFrontend_MenuSound(int which)
 extern const u16 gShopItemData[][4];
 extern const u16 gShopCursorToItemMap[];
 
+/* The board shows the frontend's screens: in a game, and in the one the
+ * title plays by itself (never paused). */
 static bool PauseRemastered(void)
 {
     static int enabled = -1;
@@ -426,7 +602,13 @@ static bool PauseRemastered(void)
         const char *mode = getenv("PINBALL_MENU");
         enabled = mode == NULL || strcmp(mode, "original") != 0;
     }
-    return enabled && !gNxFrontendOriginal && gMain.mainState == STATE_GAME_MAIN && gCurrentPinballGame != NULL;
+    return enabled && !gNxFrontendOriginal
+           && (gMain.mainState == STATE_GAME_MAIN || gMain.mainState == STATE_GAME_IDLE) && gCurrentPinballGame != NULL;
+}
+
+bool NxFrontend_DemoShown(void)
+{
+    return gMain.mainState == STATE_GAME_IDLE && PauseRemastered();
 }
 
 /* A classic game's screens are the original's, but for the pause. */
@@ -555,6 +737,19 @@ static bool BonusEnd(const struct PinballGame *g, FeBoardState *out)
     return out->screen != FE_BOARD_NONE;
 }
 
+// The centre hole has the ball and asks: into the next bonus stage (A) or
+// not (B). After A the game stays in the same step until its warp is over.
+static bool BonusStep(const struct PinballGame *g)
+{
+    return gMain.selectedField < MAIN_FIELD_COUNT && g->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE
+           && g->boardSubState == BOSS_HOLE_SUBSTATE_AWAIT_CONFIRMATION;
+}
+
+static bool BonusQuestion(const struct PinballGame *g)
+{
+    return BonusStep(g) && g->modeAnimTimer >= 145;
+}
+
 bool NxFrontend_BoardState(FeBoardState *out)
 {
     static int sTravelFrom = -1;
@@ -580,7 +775,14 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->pause.dimmed = gNxClassic; // by the game
     }
     if (gNxClassic)
-        return out->paused;
+    {
+        // The next bonus stage's question: the keyboard's keys, where the
+        // original's picture shows the GBA's (a controller's are those).
+        out->classic = true;
+        if (!out->paused && BonusQuestion(g) && NxPlatform_KeyboardLeads())
+            out->screen = FE_BOARD_BONUSASK;
+        return out->paused || out->screen != FE_BOARD_NONE;
+    }
     if (gMain.selectedField >= MAIN_FIELD_COUNT)
         return BonusEnd(g, out) || out->paused;
     if (g->boardState != MAIN_BOARD_STATE_EVO_MODE || g->boardSubState < EVOLUTION_SUBSTATE_EVOLVE_CUTSCENE)
@@ -731,6 +933,14 @@ bool NxFrontend_BoardState(FeBoardState *out)
             out->travel.to = gAreaRouletteTable[gMain.selectedField][g->areaRouletteSlotIndex];
         out->travel.from = sTravelFrom >= 0 ? sTravelFrom : g->area;
         out->travel.arrived = !out->travel.asking && g->area == out->travel.to && out->travel.from != out->travel.to;
+    }
+    else if (BonusStep(g))
+    {
+        // The next bonus stage: A enters, B cancels (the game's keys); then
+        // its warp (step 1), the table's centre screen still without the
+        // GBA's question.
+        out->screen = FE_BOARD_BONUSASK;
+        out->step = BonusQuestion(g) ? 0 : 1;
     }
     else if ((gMain.modeChangeFlags & MODE_CHANGE_BANNER) && g->bannerActive && g->bannerGfxIndex != BANNER_MODE_NONE
              && !(g->bannerGfxIndex == BANNER_MODE_TRAVEL && g->bannerDelayTimer != 0))

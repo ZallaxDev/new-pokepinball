@@ -9,6 +9,8 @@ set -euo pipefail
 
 ABIS="${*:-arm64-v8a x86_64}"
 OUT="$ANDROID_PORT/build/sdl"
+# From scratch: ndk-build does not see a change of flags.
+rm -rf "$OUT/obj" "$OUT/libs"
 mkdir -p "$OUT/jni"
 # A one-module project: SDL's own Android.mk does the work.
 cat > "$OUT/jni/Application.mk" <<MK
@@ -17,6 +19,8 @@ APP_PLATFORM := android-26
 APP_STL := c++_shared
 APP_OPTIM := release
 APP_SUPPORT_FLEXIBLE_PAGE_SIZES := true
+# SDL's asserts and logs name their source files: by SDL's own paths, not this computer's.
+APP_CFLAGS := -ffile-prefix-map=$SDL_DIR=SDL2
 MK
 cat > "$OUT/jni/Android.mk" <<MK
 include $SDL_DIR/Android.mk

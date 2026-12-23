@@ -45,8 +45,6 @@ import struct
 import sys
 import zlib
 
-from PIL import Image
-
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE / "scripts"))
 import boss_models as B  # noqa: E402
@@ -56,7 +54,7 @@ import ruby_models as R  # noqa: E402
 COUNT = 205
 MENDS = ("skip", "cut", "paint", "round", "loose", "back", "tints", "tint", "recolour", "coat")
 LIMIT = 9000  # triangles; nearly all the sources have fewer
-TEXTURE = 512
+TEXTURE = 1024
 ARMS = 1.05  # how far arms held out level come down
 
 
@@ -168,6 +166,9 @@ def read(glb, config):
     for part in config.get("extra", ()):
         model.add(**part)
     model.make_rig(config.get("rig", {}))
+    if config.get("tail") == "card":
+        from kecleon_tail import Tail
+        model.tail = Tail(model, card=True)
     return model
 
 
@@ -232,12 +233,13 @@ def numbers(triangles):
 
 
 def pixels(atlas):
-    return struct.pack("<%dH" % (atlas.width * atlas.height),
-                       *((r >> 3) << 11 | (g >> 2) << 5 | b >> 3 for r, g, b in struct.iter_unpack("BBB", atlas.tobytes())))
+    return C.rgb565(atlas)
 
 
 def kept(name, what, make):
     """What make() gives, kept in CACHE while what it is made from is the same."""
+    if name == "card_kecleon":
+        what += Path(__file__).with_name("kecleon_tail.py").read_bytes()
     file = CACHE / ("%s-%s.bin" % (name, hashlib.sha1(what + CODE).hexdigest()[:16]))
     if file.exists():
         return file.read_bytes()

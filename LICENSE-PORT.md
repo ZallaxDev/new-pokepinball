@@ -2,7 +2,7 @@
 
 ## Scope
 
-The licence below applies **only** to the original work of *New Poke Pinball Ruby and Sapphire*:
+The licence below applies **only** to the original work of *New Poké Pinball Ruby and Sapphire*:
 its platform code, renderers, frontend, shaders, build and asset scripts, table generators,
 Android project, the pose settings of the 3D models, the port's own art (where each
 piece comes from: `PROVENANCE.md`), its interface texts and translations, its documentation,
@@ -30,8 +30,8 @@ licence](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0),
 whose full legal code follows. In short, you may copy, fork, modify and share
 it, as long as you:
 
-- **give credit**: name "<<PUBLIC NAME, to be decided>> by Zallax and contributors", link to
-  <<PUBLIC REPOSITORY URL, to be decided>> and say what you changed;
+- **give credit**: name "New Poké Pinball Ruby and Sapphire by Zallax and contributors", link to
+  https://github.com/ZallaxDev/new-pokepinball and say what you changed;
 - **do not use it commercially**: no selling it, no paid access, no
   monetised builds or bundles;
 - **share alike**: forks and derived works are published under this same

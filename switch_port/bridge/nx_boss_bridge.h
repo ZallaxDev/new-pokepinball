@@ -129,6 +129,7 @@ static const struct
     u16 colours;
     s8 x0, y0, x1, y1; // FX_BOX, from the sprite's anchor
 } sBossEffects[] = {
+    {NX_BOSS_VOLBEAT, 0, 16, FX_BRUSH, 0, 0, 0, 0, 0},
     {NX_BOSS_ILLUMISE, 0, 16, FX_BRUSH, 0, 0, 0, 0, 0},
     {NX_BOSS_EGG_SHROOMISH, 0, 0, FX_SPORES, 0, 0, 0, 0, 0},
     {NX_BOSS_KECLEON, 31, 31, FX_BOX, 1 << 1 | 1 << 7, 0, -2, 9, 10},
@@ -165,37 +166,60 @@ enum { FX_SIDE = 160 };
 static void KeepPieces(const u8 *cells, u8 *keep, u16 colours, bool8 loose)
 {
     static u16 queue[FX_SIDE * FX_SIDE];
+    static u8 qx[FX_SIDE * FX_SIDE], qy[FX_SIDE * FX_SIDE];
     static u8 seen[FX_SIDE * FX_SIDE];
+    static const s8 kDx[8] = {-1, 1, 0, 0, -1, 1, -1, 1};
+    static const s8 kDy[8] = {0, 0, -1, 1, -1, -1, 1, 1};
+    const int nDirs = loose ? 8 : 4;
     unsigned largest = 0, largestAt = 0, count = 0;
 
     memset(seen, 0, sizeof(seen));
-    for (unsigned start = 0; start < FX_SIDE * FX_SIDE; start++)
+    for (int sy = 0; sy < FX_SIDE; sy++)
     {
-        unsigned from = count;
-        bool8 outer = FALSE;
-        if (seen[start] || !cells[start] || !(colours & (1 << cells[start])))
-            continue;
-        seen[start] = 1;
-        queue[count++] = start;
-        for (unsigned i = from; i < count; i++)
-            for (int d = 0; d < 9; d++)
+        unsigned row = (unsigned)(sy * FX_SIDE);
+        for (int sx = 0; sx < FX_SIDE; sx++)
+        {
+            unsigned start = row + (unsigned)sx;
+            if (seen[start] || !cells[start] || !(colours & (1 << cells[start])))
+                continue;
+            unsigned from = count;
+            bool8 outer = FALSE;
+            seen[start] = 1;
+            queue[count] = (u16)start;
+            qx[count] = (u8)sx;
+            qy[count] = (u8)sy;
+            count++;
+            for (unsigned i = from; i < count; i++)
             {
-                int x = queue[i] % FX_SIDE + d % 3 - 1, y = queue[i] / FX_SIDE + d / 3 - 1;
-                if ((!loose && d % 2 == 0) || x < 0 || y < 0 || x >= FX_SIDE || y >= FX_SIDE)
-                    continue;
-                int next = y * FX_SIDE + x;
-                outer |= !cells[next];
-                if (!seen[next] && cells[next] && (colours & (1 << cells[next])))
+                int cx = qx[i], cy = qy[i];
+                for (int d = 0; d < nDirs; d++)
                 {
-                    seen[next] = 1;
-                    queue[count++] = next;
+                    int x = cx + kDx[d], y = cy + kDy[d];
+                    if ((unsigned)x >= FX_SIDE || (unsigned)y >= FX_SIDE)
+                        continue;
+                    unsigned next = (unsigned)(y * FX_SIDE + x);
+                    u8 c = cells[next];
+                    if (!c)
+                    {
+                        outer = TRUE;
+                        continue;
+                    }
+                    if (!seen[next] && (colours & (1 << c)))
+                    {
+                        seen[next] = 1;
+                        queue[count] = (u16)next;
+                        qx[count] = (u8)x;
+                        qy[count] = (u8)y;
+                        count++;
+                    }
                 }
             }
-        if (loose || outer)
-            for (unsigned i = from; i < count; i++)
-                keep[queue[i]] = 1;
-        if (loose && count - from > largest)
-            largest = count - from, largestAt = from;
+            if (loose || outer)
+                for (unsigned i = from; i < count; i++)
+                    keep[queue[i]] = 1;
+            if (loose && count - from > largest)
+                largest = count - from, largestAt = from;
+        }
     }
     if (loose)
         for (unsigned i = 0; i < largest; i++)
@@ -227,8 +251,26 @@ static NxTableActor *GroupActor(const struct SpriteGroup *group)
 
 // The brush runs through the hands. Keep the bristles, handle and
 // paint pot in local 48x48 sheet coordinates, before the OAM offsets.
-static bool8 PainterTool(unsigned frame, int x, int y)
+static bool8 PainterTool(unsigned boss, unsigned frame, int x, int y, u8 colour)
 {
+    // Volbeat carries the pot below the shaft in flight. On the turn
+    // the antennae cross the brush, then the handle reaches the floor.
+    if (boss == NX_BOSS_VOLBEAT)
+    {
+        if (frame < 2)
+            return (x < 16 && y >= 28) || (x >= 22 && x <= 32 && y >= 37)
+                || (y >= 33 && y <= 38 && (colour >= 13 || colour == 10));
+        if (frame >= 12 && frame <= 15)
+        {
+            if (x <= 12 && y >= 37)
+                return TRUE;
+            if (frame == 12)
+                return x >= 33 && y <= 13;
+            if (frame == 13)
+                return x >= 18 && x <= 30 && y <= 10;
+            return (x <= 13 && y >= 13 && y <= 23) || (x <= 19 && y >= 24 && colour >= 13);
+        }
+    }
     if (frame < 2)
         return (x < 16 && y >= 28) || (y >= 30 && y <= 34 + x / 10 && y >= 27 + x / 5);
     if (frame < 8)
@@ -292,7 +334,7 @@ static void KeepEffects(const struct SpriteGroup *group, unsigned boss, unsigned
                 if (colour && cx >= 0 && cy >= 0 && cx < FX_SIDE && cy < FX_SIDE)
                 {
                     cells[cy * FX_SIDE + cx] = colour;
-                    if ((sBossEffects[rule].how & FX_BRUSH) && PainterTool(frame, sprite->x + x, sprite->y + y + 8))
+                    if ((sBossEffects[rule].how & FX_BRUSH) && PainterTool(boss, frame, sprite->x + x, sprite->y + y + 8, colour))
                         keep[cy * FX_SIDE + cx] = 1;
                     // Each bumper owns a separate puff above its cap.
                     if ((sBossEffects[rule].how & FX_SPORES) && y < 10 && actor->tilePose[s] >= 2)
@@ -302,13 +344,19 @@ static void KeepEffects(const struct SpriteGroup *group, unsigned boss, unsigned
     }
     // The original face hides the middle of the shaft. Continue it
     // behind the model, between the paint pot and each rotating tip.
-    if (boss == NX_BOSS_ILLUMISE && frame >= 2 && frame <= 7)
+    bool8 turning = boss == NX_BOSS_VOLBEAT && (frame == 12 || frame == 13);
+    if ((sBossEffects[rule].how & FX_BRUSH) && ((frame >= 2 && frame <= 7) || turning))
     {
-        static const u8 ferrule[][2] = {{39, 16}, {37, 15}, {36, 14}, {31, 10}, {27, 8}, {29, 9}};
-        int x = ferrule[frame - 2][0], y = ferrule[frame - 2][1];
+        // Ferrule (x, y) and handle x at y = 32, in sheet pixels.
+        static const u8 shaft[][3] = {
+            {39, 16, 11}, {37, 15, 11}, {36, 14, 11}, {31, 10, 11}, {27, 8, 11}, {29, 9, 11},
+            {34, 10, 12}, {21, 10, 11}, // Volbeat turns to face the player
+        };
+        const u8 *line = shaft[turning ? frame - 12 + 6 : frame - 2];
+        int x = line[0], y = line[1], endX = line[2];
         for (int step = 0; step < 32; step++)
         {
-            int u = x + (11 - x) * step / 32, v = y + (32 - y) * step / 32;
+            int u = x + (endX - x) * step / 32, v = y + (32 - y) * step / 32;
             for (int dx = -1; dx <= 1; dx++)
             {
                 unsigned at = (v - 8 + FX_SIDE / 2) * FX_SIDE + u + dx + FX_SIDE / 2;
@@ -411,10 +459,14 @@ static void FillKecleon(const struct PinballGame *game)
     if (boss != NULL)
     {
         PaletteTint(boss, GroupBank(group), PAL_IX_2);
-        // The scope shows him through his camouflage, see-through.
+        // His camouflage blends him with the board. With the Scope his
+        // sprites (semi-transparent) take the lens's 7/16 blend: behind the
+        // lens's lines he shows whole under them, which the lens drawn over
+        // him gives; while it comes in or goes, at 7/16, or hidden
+        // (kecleonTargetVisible).
         boss->fade = 1 - game->kecleonCamoStrength / 16.f;
-        if (game->kecleonFrameTimer > 0 && boss->fade < .55f)
-            boss->fade = .55f;
+        if (game->kecleonFrameTimer > 0)
+            boss->fade = game->kecleonFrameTimer > 7 ? 1 : game->kecleonCamoStrength <= 15 ? 7 / 16.f : 0;
     }
     KeepEffects(group, NX_BOSS_KECLEON, frame[0]);
 }
@@ -459,12 +511,13 @@ static void FillDusclops(const struct PinballGame *game)
     // The frame is the tiles', loaded this tick: the game keeps no index.
     static unsigned shown;
     const u8 *tiles = VRAM_ + (OBJ_VRAM_ADDR_DUSCLOPS_TILES - VRAM); // before MaskDusclops
-    for (unsigned i = 0; i < 16; i++)
-        if (memcmp(tiles, gDusclopsBoardDusclops_Gfx[i], sizeof(gDusclopsBoardDusclops_Gfx[0])) == 0)
-        {
-            shown = i;
-            break;
-        }
+    if (memcmp(tiles, gDusclopsBoardDusclops_Gfx[shown], sizeof(gDusclopsBoardDusclops_Gfx[0])) != 0)
+        for (unsigned i = 0; i < 16; i++)
+            if (memcmp(tiles, gDusclopsBoardDusclops_Gfx[i], sizeof(gDusclopsBoardDusclops_Gfx[0])) == 0)
+            {
+                shown = i;
+                break;
+            }
     NxTableBoss *boss = AddBoss(NX_BOSS_DUSCLOPS, 0, shown, 15, GroupX(group), GroupY(group));
     if (boss != NULL)
     {
@@ -500,6 +553,14 @@ static void FillKyogre(const struct PinballGame *game)
     if (boss != NULL) // going under, its body darkens through the water
         boss->drowned = frame[2] == 3 || frame[2] == 4 ? 1 : frame[2] == 5 ? .55f : 0;
     KeepEffects(group, NX_BOSS_KYOGRE, frame[2]);
+    // The breach foam is part of the body tiles, separate from the
+    // warning bubbles. Keep the masked tiles for the sprite fallback.
+    NxTableActor *foam = GroupActor(group);
+    if (foam && frame[2] >= 15 && frame[2] <= 25)
+    {
+        foam->kind = NX_FX_BREACH;
+        foam->tilePose[0] = (frame[2] - 15)*8 + game->bossFrameTimer;
+    }
 }
 
 static void FillGroudon(const struct PinballGame *game)
@@ -728,13 +789,17 @@ static void FillBallSaver(const struct PinballGame *game)
     if (boss == NULL)
         return;
     boss->z = z;
-    boss->size = timer < 60 ? 1 + (60 - timer) / 60.f : 1; // towards the camera, as its sprite grows
+    // Towards the camera, as its sprite grows, once its hands have let go.
+    boss->size = timer < 55 ? 1 + (55 - timer) / 55.f : 1;
     boss->fade = timer > 195 ? (203 - timer) / 8.f : timer < 10 ? timer / 10.f : 1;
-    // The ball hangs from its hands, then falls to the launcher.
+    // The ball is between its hands, which its poses keep about the ball's
+    // place (assets/boss), then falls to the launcher.
     float held = timer > 55 ? 1 : timer > 32 ? (timer - 32) / 23.f : 0;
     sTable.ball.z = HOVER * held;
     sTable.ball.y += HOVER * held;
     sTable.ball.layer = 0; // not on the ramp it drained from
+    if (gNxSettings.pokemon3d)
+        RiseFromDrain(timer);
 }
 
 extern u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];
@@ -922,21 +987,16 @@ static void FillTotodile(const struct PinballGame *game)
 /* What each field may show, read before it does. Once there, it stays. */
 static void ExpectModels(const struct PinballGame *game)
 {
-    static const u8 kField[][4] = {
-        [FIELD_RUBY] = {NX_BOSS_LATIOS, NX_BOSS_WHISCASH, NX_BOSS_AERODACTYL, NX_BOSS_TOTODILE},
-        [FIELD_SAPPHIRE] = {NX_BOSS_LATIAS, NX_BOSS_PELIPPER, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_DUSCLOPS] = {NX_BOSS_DUSKULL, NX_BOSS_DUSCLOPS, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_KECLEON] = {NX_BOSS_KECLEON, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_KYOGRE] = {NX_BOSS_KYOGRE, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_GROUDON] = {NX_BOSS_GROUDON, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_RAYQUAZA] = {NX_BOSS_RAYQUAZA, NX_BOSS_COUNT, NX_BOSS_COUNT, NX_BOSS_COUNT},
-        [FIELD_SPHEAL] = {NX_BOSS_SPHEAL, NX_BOSS_SEALEO, NX_BOSS_WHISCASH, NX_BOSS_PELIPPER},
-    };
-
-    if (gMain.selectedField >= (int)ARRAY_COUNT(kField))
+    if (gMain.selectedField >= (int)ARRAY_COUNT(kNxTableBosses))
         return;
-    for (unsigned i = 0; i < ARRAY_COUNT(kField[0]); i++)
-        NxTable_Expect(-1, kField[gMain.selectedField][i]);
+    /* The next board's instead, while the screen is white before it: read
+     * for the table to make their textures there (the board's own, not
+     * drawn then, would only take their places back). */
+    unsigned table = sTable.nextTable >= 0 && sTable.nextTable < (int)ARRAY_COUNT(kNxTableBosses)
+                         ? (unsigned)sTable.nextTable : (unsigned)gMain.selectedField;
+
+    for (unsigned i = 0; i < ARRAY_COUNT(kNxTableBosses[0]); i++)
+        NxTable_Expect(-1, kNxTableBosses[table][i]);
     if (gMain.selectedField != FIELD_RUBY && gMain.selectedField != FIELD_SAPPHIRE)
         return;
     if (game->boardState == MAIN_BOARD_STATE_EGG_HATCH_MODE)
@@ -958,21 +1018,28 @@ static void FillGuardian(const struct PinballGame *game, unsigned target, unsign
         return;
     const s16 *key = gShopGuardianAnimFramesetData[game->shopGuardianAnimFrames[target]];
     unsigned f = key[0];
-    static const s8 centre[] = {16,16,16,14,13,10,11,10,14,15,15,17,17,17,17};
     static const u8 lift[] = {0,0,0,0,0,0,0,0,0,0,0,5,7,9,4};
     if (f >= ARRAY_COUNT(lift))
         return;
     // Centre the stance on each 15-high arm, back along the normal
-    // of its switch in sapphire.shop. Keep the recoil inside the bevel.
+    // of its switch in sapphire.shop. It stays there: in the sprites it is
+    // the ears and arms that swing about its feet. Hit, it rocks about its
+    // middle, back and up again, over the two pictures of the blow.
     float x = target == PLUSLE_TARGET_BUTTON_IX ? 51 : 84;
     float y = target == PLUSLE_TARGET_BUTTON_IX ? 198 : 183;
-    NxTableBoss *boss = AddBoss(kind, 3, f, key[1], x + .45f * (centre[f] - 16), y);
+    NxTableBoss *boss = AddBoss(kind, 3, f, key[1], x, y);
     if (!boss)
         return;
     boss->yaw = -.38f;
     boss->z = 15 + lift[f];
     boss->ground = 15;
     boss->tumble = f >= 11 ? -.78f * (f - 10) : 0;
+    if (f == 4 || f == 5)
+    {
+        float blow = (game->shopGuardianAnimFrameTimer[target] + (f == 5 ? 8 : 0)) / 14.f;
+
+        boss->tumble = -.9f * blow * (1 - blow);
+    }
     boss->flash = f >= 4 && f <= 7 ? .25f : 0;
     HideGroup(group);
 }
@@ -1051,17 +1118,21 @@ static void FillShroomish(void)
         HideGroup(group);
 }
 
+extern const u8 gRubyTravelVolbeat_Gfx[][SIZE_OF_VRAM_FX_TRAVEL_PAINTER];
 extern const u8 gSapphireTravelIllumise_Gfx[][SIZE_OF_VRAM_FX_TRAVEL_PAINTER];
 
-static void FillIllumise(void)
+static void FillTravelPainter(void)
 {
-    const struct SpriteGroup *group = &gMain.spriteGroups[SG_SAPPHIRE_TRAVEL_PAINTER];
+    bool8 ruby = gMain.selectedField == FIELD_RUBY;
+    unsigned kind = ruby ? NX_BOSS_VOLBEAT : NX_BOSS_ILLUMISE;
+    const struct SpriteGroup *group = gMain.fieldSpriteGroups[FIELD_SG_TRAVEL_PAINTER];
     NxTableActor *actor = GroupActor(group);
-    if (!actor || !actor->count || !NxTable_HasBoss(NX_BOSS_ILLUMISE))
+    if (!actor || !actor->count || !NxTable_HasBoss(kind))
         return;
     unsigned frame = RubyTilePose(VRAM_ + (OBJ_VRAM_ADDR_FX_BASE - VRAM),
-                                  gSapphireTravelIllumise_Gfx[0], SIZE_OF_VRAM_FX_TRAVEL_PAINTER, 17);
-    NxTableBoss *boss = AddBoss(NX_BOSS_ILLUMISE, 0, frame, 1, actor->x, actor->y);
+                                  ruby ? gRubyTravelVolbeat_Gfx[0] : gSapphireTravelIllumise_Gfx[0],
+                                  SIZE_OF_VRAM_FX_TRAVEL_PAINTER, 17);
+    NxTableBoss *boss = AddBoss(kind, 0, frame, 1, actor->x, actor->y);
     if (!boss)
         return;
     boss->z = 2;
@@ -1072,7 +1143,7 @@ static void FillIllumise(void)
     while (actor->count && (sTable.sprites[actor->first + actor->count - 1].attr2 & 1023)
                            >= TILE_INDEX(1, 6, 0) + SIZE_OF_VRAM_FX_TRAVEL_PAINTER / TILE_SIZE_4BPP)
         actor->count--;
-    KeepEffects(group, NX_BOSS_ILLUMISE, frame);
+    KeepEffects(group, kind, frame);
     actor->count = count;
     actor->planeFoot = actor->y + 40;
     if (frame >= 2 && frame <= 7)
@@ -1093,6 +1164,7 @@ static void FillBosses(void)
     case FIELD_SAPPHIRE:
         FillBallSaver(game);
         FillHatchling(game);
+        FillTravelPainter();
         if (gMain.selectedField == FIELD_RUBY)
         {
             FillRubyWhiscash(game);
@@ -1102,7 +1174,6 @@ static void FillBosses(void)
         else
         {
             FillSapphirePelipper(game);
-            FillIllumise();
             FillSeedot(game);
             FillShroomish();
             FillGuardian(game, PLUSLE_TARGET_BUTTON_IX, SG_SAPPHIRE_PLUSLE, NX_BOSS_PLUSLE);

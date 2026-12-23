@@ -1,6 +1,43 @@
 Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, board hooks.
 Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
 
+diff --git a/src/all_board_pinball_game_main.c b/src/all_board_pinball_game_main.c
+index f9f3368bdbebd46411b17e59aee6c96def3fa5f3..540d84d6d66ce55cc2883866184928ea97d35757 100644
+--- a/src/all_board_pinball_game_main.c
++++ b/src/all_board_pinball_game_main.c
+@@ -1,5 +1,8 @@
+ #include "global.h"
+ #include "main.h"
++#ifdef PORTABLE
++#include "variables.h"
++#endif
+ #include "m4a.h"
+ #include "constants/ereader.h"
+ #include "constants/fields.h"
+@@ -863,13 +866,23 @@ void PinballGame_State3_4B20C(void)
+         }
+         else if (gMain.eReaderBonuses[EREADER_DX_MODE_CARD] || gMain.eReaderBonuses[EREADER_RUIN_AREA_CARD])
+         {
++#ifdef PORTABLE
++            gAutoDisplayTitlescreenMenu = TRUE; // the title, its menu open: no intro
++            SetMainGameState(STATE_TITLE);
++#else
+             SetMainGameState(STATE_INTRO);
++#endif
+             return;
+         }
+     }
+     else
+     {
++#ifdef PORTABLE
++        gAutoDisplayTitlescreenMenu = TRUE; // the title, its menu open: no intro
++        SetMainGameState(STATE_TITLE);
++#else
+         SetMainGameState(STATE_INTRO);
++#endif
+         return;
+     }
+ 
 diff --git a/src/all_board_portrait_display.c b/src/all_board_portrait_display.c
 index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41fbfeda39 100644
 --- a/src/all_board_portrait_display.c

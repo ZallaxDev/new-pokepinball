@@ -1,0 +1,10 @@
+# mus_high_score.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 119.4 bpm: 26 bars, as many as the original's, from the downbeat at 12.414 s
+# to the one at 64.680 s, where the song goes round again. Two bars after the
+# original's own point: there the second round is louder than the first, and the
+# jump would be heard. A plain jump just before the beat, no fade.
+loop_start = 594839     # 12.392 s
+loop_end = 3103670      # 64.660 s: from here on from loop_start
+gain_db = -2.8        # its level beside the game's sounds (its own: -20.2 dBFS RMS)
+method = hand

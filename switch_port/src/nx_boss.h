@@ -20,7 +20,7 @@ static struct
 {
     bool used, mirror;
     uint8_t boss, slot;
-    unsigned tick, frame;
+    unsigned tick, frame, previous;
     unsigned step, steps; /* ticks into the change of frame, and its length */
     Mesh mesh;            /* as shown: goes to the frame's transient memory */
     float (*from)[6];     /* positions and normals when the frame changed */
@@ -70,6 +70,20 @@ static NxGfxTexture *BossTexture(unsigned boss)
     return sBossTexture[boss];
 }
 
+/* One of a table's, made before it is shown (NxTable_PrepareStep): its model
+ * read now (if it is not yet) and its texture made, rather than in the frame
+ * that first draws it. */
+static void PrepareBoss(int table, unsigned i)
+{
+    unsigned boss;
+
+    if (!gNxSettings.pokemon3d || table < 0 || table >= 8 || i >= sizeof kNxTableBosses[0])
+        return;
+    boss = kNxTableBosses[table][i];
+    if (boss < NX_BOSS_COUNT && NxBossModel_Exists(boss))
+        BossTexture(boss);
+}
+
 static void FreeBosses(void)
 {
     for (unsigned i = 0; i < NX_TABLE_MAX_BOSSES; i++)
@@ -92,23 +106,95 @@ static BossStance FrameStance(const NxBossFrame *f, bool mirror)
 /* Faces (texture coordinates) follow the frame at once; the rest is mixed. */
 static void PoseBoss(unsigned i, const NxBossModel *m, unsigned pose, float t)
 {
+    /* The disc in older packs has no intermediate poses. With the tube,
+     * follow the four stages of unwinding in either direction, using the
+     * same clock as the sprite. A single linear blend folds the tip through
+     * the middle of the spiral. */
+    const NxBossVertex *key = NULL;
+    unsigned src = sBosses[i].previous, dst = sBosses[i].frame;
+    /* Both idle frames bob with a closed bill. Keep frame 1's lift and
+     * easing, and leave the separate watch, grab and flight poses alone. */
+    if (sBosses[i].boss == NX_BOSS_PELIPPER && dst == 1 && m->frames[0].pose < m->poseCount)
+        pose = m->frames[0].pose;
+    if (sBosses[i].boss == NX_BOSS_KECLEON && m->frameCount >= 71 && t < 1
+        && ((src == 24 || src == 28) ? dst == src + 1 : (src == 25 || src == 29) && dst == src - 1))
+    {
+        int step = src < dst ? 1 : -1;
+        int first = (src < 28 ? 63 : 67) + (step < 0 ? 3 : 0);
+        int segment = (int)(5 * t);
+        unsigned a = segment ? m->frames[first + (segment - 1) * step].pose : 0;
+        unsigned b = segment < 4 ? m->frames[first + segment * step].pose : pose;
+        if (a < m->poseCount && b < m->poseCount)
+        {
+            t = 5 * t - segment;
+            if (segment)
+                key = m->vertices + (size_t)a * m->vertexCount;
+            pose = b;
+        }
+    }
     const NxBossVertex *v = m->vertices + (size_t)pose * m->vertexCount;
     Mesh *mesh = &sBosses[i].mesh;
-    sBosses[i].top = -1000;
-    for (unsigned k = 0; k < m->vertexCount; k++)
+    const float invUnit = 1.0f / (float)NX_BOSS_UNIT;
+    const float inv127 = 1.0f / 127.0f;
+    const float inv65535 = 1.0f / 65535.0f;
+    float top = -1000.0f;
+
+    if (t >= 1.0f)
     {
-        const float *a = sBosses[i].from[k];
-        Vertex *o = &mesh->vertices[k];
-        /* The model's y is up, the mesh's is down the board. */
-        o->x = a[0] + (v[k].p[0] / (float)NX_BOSS_UNIT - a[0]) * t;
-        o->y = a[1] + (v[k].p[2] / (float)NX_BOSS_UNIT - a[1]) * t;
-        o->z = a[2] + (v[k].p[1] / (float)NX_BOSS_UNIT - a[2]) * t;
-        sBosses[i].top = fmaxf(sBosses[i].top, o->z);
-        o->nx = a[3] + (v[k].n[0] / 127.f - a[3]) * t;
-        o->ny = a[4] + (v[k].n[2] / 127.f - a[4]) * t;
-        o->nz = a[5] + (v[k].n[1] / 127.f - a[5]) * t;
-        o->u = v[k].uv[0] / 65535.f, o->v = v[k].uv[1] / 65535.f;
+        for (unsigned k = 0; k < m->vertexCount; k++)
+        {
+            Vertex *o = &mesh->vertices[k];
+            o->x = v[k].p[0] * invUnit;
+            o->y = v[k].p[2] * invUnit;
+            o->z = v[k].p[1] * invUnit;
+            if (o->z > top)
+                top = o->z;
+            o->nx = v[k].n[0] * inv127;
+            o->ny = v[k].n[2] * inv127;
+            o->nz = v[k].n[1] * inv127;
+            o->u = v[k].uv[0] * inv65535;
+            o->v = v[k].uv[1] * inv65535;
+        }
     }
+    else if (key != NULL)
+    {
+        for (unsigned k = 0; k < m->vertexCount; k++)
+        {
+            Vertex *o = &mesh->vertices[k];
+            float a0 = key[k].p[0] * invUnit, a1 = key[k].p[2] * invUnit, a2 = key[k].p[1] * invUnit;
+            float a3 = key[k].n[0] * inv127, a4 = key[k].n[2] * inv127, a5 = key[k].n[1] * inv127;
+            o->x = a0 + (v[k].p[0] * invUnit - a0) * t;
+            o->y = a1 + (v[k].p[2] * invUnit - a1) * t;
+            o->z = a2 + (v[k].p[1] * invUnit - a2) * t;
+            if (o->z > top)
+                top = o->z;
+            o->nx = a3 + (v[k].n[0] * inv127 - a3) * t;
+            o->ny = a4 + (v[k].n[2] * inv127 - a4) * t;
+            o->nz = a5 + (v[k].n[1] * inv127 - a5) * t;
+            o->u = v[k].uv[0] * inv65535;
+            o->v = v[k].uv[1] * inv65535;
+        }
+    }
+    else
+    {
+        for (unsigned k = 0; k < m->vertexCount; k++)
+        {
+            const float *a = sBosses[i].from[k];
+            Vertex *o = &mesh->vertices[k];
+            /* The model's y is up, the mesh's is down the board. */
+            o->x = a[0] + (v[k].p[0] * invUnit - a[0]) * t;
+            o->y = a[1] + (v[k].p[2] * invUnit - a[1]) * t;
+            o->z = a[2] + (v[k].p[1] * invUnit - a[2]) * t;
+            if (o->z > top)
+                top = o->z;
+            o->nx = a[3] + (v[k].n[0] * inv127 - a[3]) * t;
+            o->ny = a[4] + (v[k].n[2] * inv127 - a[4]) * t;
+            o->nz = a[5] + (v[k].n[1] * inv127 - a[5]) * t;
+            o->u = v[k].uv[0] * inv65535;
+            o->v = v[k].uv[1] * inv65535;
+        }
+    }
+    sBosses[i].top = top;
 }
 
 static void KeepBossPose(unsigned i)
@@ -143,6 +229,10 @@ static bool StartBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss)
     Colour(255, 255, 255);
     memcpy(mesh->indices, m->indices, m->indexCount * sizeof(*m->indices));
     mesh->indexCount = m->indexCount;
+    NxGfx_DestroyBuffer(&mesh->vbo);
+    NxGfx_DestroyBuffer(&mesh->ibo);
+    mesh->ibo = NxGfx_CreateBuffer(mesh->indices, mesh->indexCount * sizeof(*m->indices));
+    mesh->indexData = (NxGfxData){mesh->ibo, 0};
     sBosses[i].used = true;
     sBosses[i].boss = boss->boss;
     sBosses[i].slot = boss->slot;
@@ -168,6 +258,7 @@ static bool MoveBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss, 
     unsigned index = frame - m->frames;
     BossStance to = FrameStance(frame, boss->mirror);
 
+    bool poseChanged = fresh;
     if (fresh)
     {
         sBosses[i].frame = index;
@@ -181,6 +272,7 @@ static bool MoveBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss, 
     }
     else if (index != sBosses[i].frame || boss->mirror != sBosses[i].mirror)
     {
+        poseChanged = true;
         KeepBossPose(i);
         sBosses[i].fromStance = sBosses[i].stance;
         /* The shortest way round. */
@@ -196,6 +288,7 @@ static bool MoveBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss, 
             bool far = fabsf(jump[k]) > 6 && fabsf(jump[k]) < 60;
             sBosses[i].jump[k] = sBosses[i].jump[k] * left + (far ? jump[k] : 0);
         }
+        sBosses[i].previous = sBosses[i].frame;
         sBosses[i].frame = index;
         sBosses[i].step = 0;
         sBosses[i].steps = steps;
@@ -205,30 +298,58 @@ static bool MoveBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss, 
     sBosses[i].mirror = boss->mirror;
     if (ticks || fresh)
     {
-        sBosses[i].step = sBosses[i].step + ticks < sBosses[i].steps ? sBosses[i].step + ticks : sBosses[i].steps;
-        float t = sBosses[i].step / (float)sBosses[i].steps;
-        /* Between steady and eased: walks flow, stops are not abrupt. */
-        t = .5f * t + .5f * t * t * (3 - 2 * t);
-        PoseBoss(i, m, frame->pose, t);
-        const BossStance *from = &sBosses[i].fromStance;
-        for (int k = 0; k < 3; k++)
+        bool wasDone = !poseChanged && sBosses[i].step >= sBosses[i].steps;
+        Mesh *mesh = &sBosses[i].mesh;
+        if (!wasDone)
         {
-            sBosses[i].stance.turn[k] = MixBoss(from->turn[k], to.turn[k], t);
-            sBosses[i].stance.place[k] = MixBoss(from->place[k], to.place[k], t);
+            sBosses[i].step = sBosses[i].step + ticks < sBosses[i].steps ? sBosses[i].step + ticks : sBosses[i].steps;
+            float t = sBosses[i].step / (float)sBosses[i].steps;
+            /* Between steady and eased: walks flow, stops are not abrupt. */
+            t = .5f * t + .5f * t * t * (3 - 2 * t);
+            PoseBoss(i, m, frame->pose, t);
+            const BossStance *from = &sBosses[i].fromStance;
+            for (int k = 0; k < 3; k++)
+            {
+                sBosses[i].stance.turn[k] = MixBoss(from->turn[k], to.turn[k], t);
+                sBosses[i].stance.place[k] = MixBoss(from->place[k], to.place[k], t);
+            }
+            sBosses[i].stance.size = MixBoss(from->size, to.size, t);
+            sBosses[i].stance.flat = MixBoss(from->flat, to.flat, t);
+            mesh->uploadedVertices = mesh->vertexCount;
+            mesh->uploadedIndices = mesh->indexCount;
+            if (fresh && sBosses[i].step >= sBosses[i].steps)
+            {
+                NxGfx_DestroyBuffer(&mesh->vbo);
+                mesh->vbo = NxGfx_CreateBuffer(mesh->vertices, mesh->vertexCount * sizeof(Vertex));
+                mesh->vertexData = (NxGfxData){mesh->vbo, 0};
+                mesh->dynamic = false;
+            }
+            else
+            {
+                mesh->dynamic = true;
+                mesh->uploadedFrame = ~0u; /* upload again before the next draw */
+            }
         }
-        sBosses[i].stance.size = MixBoss(from->size, to.size, t);
-        sBosses[i].stance.flat = MixBoss(from->flat, to.flat, t);
-        float keep = powf(.55f, ticks);
-        for (int k = 0; k < 3; k++)
-            sBosses[i].tint[k] = MixBoss(boss->tint[k], sBosses[i].tint[k], keep);
-        sBosses[i].flash = MixBoss(boss->flash, sBosses[i].flash, keep);
-        sBosses[i].wash = MixBoss(boss->wash, sBosses[i].wash, keep);
-        sBosses[i].fade = MixBoss(boss->fade, sBosses[i].fade, powf(.8f, ticks));
-        sBosses[i].drowned = MixBoss(boss->drowned, sBosses[i].drowned, powf(.8f, ticks));
-        sBosses[i].mesh.dynamic = true;
-        sBosses[i].mesh.uploadedVertices = sBosses[i].mesh.vertexCount;
-        sBosses[i].mesh.uploadedIndices = sBosses[i].mesh.indexCount;
-        sBosses[i].mesh.uploadedFrame = ~0u; /* upload again before the next draw */
+        else if (mesh->dynamic)
+        {
+            /* Pose held across frames: promote vertices to a static VBO so steady
+             * bosses upload 0 bytes per frame. */
+            NxGfx_DestroyBuffer(&mesh->vbo);
+            mesh->vbo = NxGfx_CreateBuffer(mesh->vertices, mesh->vertexCount * sizeof(Vertex));
+            mesh->vertexData = (NxGfxData){mesh->vbo, 0};
+            mesh->dynamic = false;
+        }
+        if (ticks)
+        {
+            float keep = ticks == 1 ? .55f : powf(.55f, ticks);
+            float keepSlow = ticks == 1 ? .8f : powf(.8f, ticks);
+            for (int k = 0; k < 3; k++)
+                sBosses[i].tint[k] = MixBoss(boss->tint[k], sBosses[i].tint[k], keep);
+            sBosses[i].flash = MixBoss(boss->flash, sBosses[i].flash, keep);
+            sBosses[i].wash = MixBoss(boss->wash, sBosses[i].wash, keep);
+            sBosses[i].fade = MixBoss(boss->fade, sBosses[i].fade, keepSlow);
+            sBosses[i].drowned = MixBoss(boss->drowned, sBosses[i].drowned, keepSlow);
+        }
     }
     return sBosses[i].fade > .02f;
 }
@@ -325,14 +446,22 @@ static void PlaceBosses(const NxTableState *state, float caveFoot)
         model = Multiply(&model, &part);
         if (boss->yaw)
             part = TurnAbout(2, boss->yaw), model = Multiply(&model, &part);
-        part = Translation(0, 0, m->middle), model = Multiply(&model, &part);
-        if (boss->tumble)
-            part = TurnAbout(0, boss->tumble), model = Multiply(&model, &part);
-        part = TurnAbout(1, -s->turn[2]), model = Multiply(&model, &part);
-        part = Translation(0, 0, -m->middle), model = Multiply(&model, &part);
-        part = TurnAbout(0, s->turn[1]), model = Multiply(&model, &part);
-        part = Scaling(1, 1, s->flat * boss->flat), model = Multiply(&model, &part);
-        part = TurnAbout(2, -s->turn[0]), model = Multiply(&model, &part);
+        if (boss->tumble || s->turn[2])
+        {
+            part = Translation(0, 0, m->middle), model = Multiply(&model, &part);
+            if (boss->tumble)
+                part = TurnAbout(0, boss->tumble), model = Multiply(&model, &part);
+            if (s->turn[2])
+                part = TurnAbout(1, -s->turn[2]), model = Multiply(&model, &part);
+            part = Translation(0, 0, -m->middle), model = Multiply(&model, &part);
+        }
+        if (s->turn[1])
+            part = TurnAbout(0, s->turn[1]), model = Multiply(&model, &part);
+        float flat = s->flat * boss->flat;
+        if (flat != 1.0f)
+            part = Scaling(1, 1, flat), model = Multiply(&model, &part);
+        if (s->turn[0])
+            part = TurnAbout(2, -s->turn[0]), model = Multiply(&model, &part);
         if (boss->support == NX_SUPPORT_BASKET)
         {
             Mat4 rock = BasketRock(state);

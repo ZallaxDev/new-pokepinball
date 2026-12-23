@@ -6,23 +6,25 @@
 layout(std140, binding = 0) uniform Block {
     float uBloomStrength; // 0 with bloom off
 };
-layout(binding = 0) uniform sampler2D uScene;
-layout(binding = 1) uniform sampler2D uBloom;
+layout(binding = 0) uniform MED sampler2D uScene;
+layout(binding = 1) uniform MED sampler2D uBloom;
 // The output's size, made by nx_post.c: R the vignette's factor (1 without
 // it), G the dither noise.
-layout(binding = 2) uniform sampler2D uFinish;
+layout(binding = 2) uniform MED sampler2D uFinish;
 layout(location = 0) in vec2 vUv;
-layout(location = 0) out vec4 fragColour;
-vec3 Shoulder(vec3 c) {
-    float m = max(c.r, max(c.g, c.b));
+layout(location = 0) out MED vec4 fragColour;
+MED vec3 Shoulder(MED vec3 c) {
+    MED float m = max(c.r, max(c.g, c.b));
     if (m > 1.0) c = c / m + vec3((m - 1.0) * 0.35);
     return min(c, vec3(1.0));
 }
 void main() {
-    vec3 c = texture(uScene, vUv).rgb * 2.0 + texture(uBloom, vUv).rgb * uBloomStrength; // 2: 1 / NX_SCENE_SCALE
+    MED vec3 c = texture(uScene, vUv).rgb * 2.0; // 2: 1 / NX_SCENE_SCALE
+    if (uBloomStrength > 0.0)
+        c += texture(uBloom, vUv).rgb * uBloomStrength;
     c = Shoulder(c);
 #if GRADE == 1
-    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    MED float l = dot(c, vec3(0.299, 0.587, 0.114));
     c = clamp(mix(vec3(l), c, 1.25), 0.0, 1.0);
     c = c * c * (3.0 - 2.0 * c) * 0.35 + c * 0.65;
 #elif GRADE == 2
@@ -30,6 +32,6 @@ void main() {
 #elif GRADE == 3
     c *= vec3(0.9, 0.98, 1.08);
 #endif
-    vec2 f = texelFetch(uFinish, ivec2(gl_FragCoord.xy), 0).rg;
-    fragColour = vec4(c * f.r + (f.g - 0.5) / 255.0, 1.0);
+    MED vec2 f = texelFetch(uFinish, ivec2(gl_FragCoord.xy), 0).rg;
+    fragColour = vec4(c * f.r + (f.g - 0.5) * (1.0 / 255.0), 1.0);
 }

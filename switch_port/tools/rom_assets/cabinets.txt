@@ -1,11 +1,6 @@
-# The art of the cabinets and their backglasses (src/nx_rom_cabinets.c), the
+# The art of the cabinets, the Pokémon on their backglasses (src/nx_rom_cabinets.c), the
 # four pieces of sprites on the models' sheets and the Pokédex's entries
 # (src/nx_rom_texts.c): one file per line, for scripts/rom_assets.py.
-
-# The logo, on every backglass.
-graphics/titlescreen/titlescreen_bg.8bpp
-graphics/titlescreen/titlescreen_bg_tilemap.bin
-graphics/titlescreen/titlescreen_bg.gbapal
 
 # The two main boards.
 graphics/stage/main/default_timer.gbapal
@@ -26,9 +21,10 @@ graphics/stage/sapphire/sapphire_board_bg1_tilemap.bin
 graphics/stage/sapphire/sapphire_board_bg3_tilemap.bin
 graphics/stage/sapphire/sapphire_board_bgramp_tilemap.bin
 
-# Ruby's shop plaque and the multiplier's digits.
+# Ruby's shop plaque (and its evolution face) and the multiplier's digits.
 graphics/stage/ruby/shopsign.gbapal
 graphics/stage/ruby/intro_sprite_intro_sprite_shop_roof.4bpp
+graphics/stage/ruby/shop.4bpp
 graphics/stage/ruby/progress_digits/digit0_tens.4bpp
 graphics/stage/ruby/progress_digits/digit1_tens.4bpp
 graphics/stage/ruby/progress_digits/digit2_tens.4bpp

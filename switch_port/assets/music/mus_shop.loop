@@ -1,0 +1,9 @@
+# mus_shop.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 123.0 bpm: the intro plays once, then 28 bars loop, as many as the original's:
+# from the downbeat at 4.547 s to the one at 59.187 s, where the song goes round
+# again. A plain jump just before the beat, no fade.
+loop_start = 217291     # 4.527 s
+loop_end = 2840051      # 59.168 s: from here on from loop_start
+gain_db = -2.6        # its level beside the game's sounds (its own: -20.4 dBFS RMS)
+method = hand

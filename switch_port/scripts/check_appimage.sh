@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Linux AppImage (linux.mk) tried as a player gets it: built in its Docker
 # image, and run as it is, with a HOME of its own (its data has to land in
-# ~/.local/share/pokepinball, never PINBALL_DATA_DIR):
+# ~/.local/share/new-pokepinball, never PINBALL_DATA_DIR):
 #  1. With import (the default), the first start shows the ROM screen; the ROM
 #     is imported as on a first run.
 #  2. The recorded games of check.sh, both tables in both orientations and the
@@ -16,6 +16,8 @@
 # recorded game takes 7 to 18 minutes there, so give it few NAMEs. Needs the
 # host build first (its models and boards.pack). Works in build/check_appimage,
 # and keeps there the last run's frames and logs.
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT="$REPO/switch_port"
@@ -24,7 +26,7 @@ case "${1:-}" in import | embed) FLAVOUR=$1; shift ;; esac
 ONLY=" $* "
 EXPECTED="$PORT/scripts/check_frames.sha256"
 ROM="$(realpath "${ROM:-$REPO/pokepinballrs.gba}")"
-MODELS="$PORT/build/models/models.pack"
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
 FRAMES=1000,1700,2400,2900,4200,5000,6000,7000
 LAST=7000
 WORK="$PORT/build/check_appimage"
@@ -36,7 +38,7 @@ wanted() { [ "$ONLY" = "  " ] || [[ "$ONLY" == *" $1 "* ]]; }
 
 echo "== AppImage ($FLAVOUR), in Docker"
 # The game takes only the models.pack that models.lock names. When the models
-# have changed since their last release, it is built for this one instead
+# have changed since they were last published, it is built for this one instead
 # (MODELS_LOCK), and says so: that AppImage is not the one to give.
 LOCK=
 if [ $FLAVOUR = import ] && ! { grep -qx "size $(stat -c %s "$MODELS")" "$PORT/models.lock" \
@@ -48,7 +50,7 @@ if [ $FLAVOUR = import ] && ! { grep -qx "size $(stat -c %s "$MODELS")" "$PORT/m
     cmp -s "$WORK/models.lock.new" "$WORK/models.lock" && rm "$WORK/models.lock.new" || mv "$WORK/models.lock.new" "$WORK/models.lock"
     echo "models.lock is not of build/models/models.pack: built for this one (make it again without $LOCK)"
 fi
-APPIMAGE="$PORT/build/linux$([ $FLAVOUR = import ] && echo -import)/pokepinball-linux-x86_64$([ $FLAVOUR = embed ] && echo -private).AppImage"
+APPIMAGE="$PORT/build/linux$([ $FLAVOUR = import ] && echo -import)/new-pokepinball-linux-x86_64$([ $FLAVOUR = embed ] && echo -private).AppImage"
 PINBALLNX_IMAGE=pinballnx-linux "$PORT/docker/dk.sh" "make -C switch_port PLATFORM=linux ROM_DATA=$FLAVOUR $LOCK -j$(nproc) appimage" \
     >"$WORK/build.log" 2>&1 \
     || { grep -nE 'error|Error' "$WORK/build.log" | cut -c1-300 | tail -n 20; echo "FAILED: the AppImage's build"; exit 1; }
@@ -87,8 +89,8 @@ game() {
             XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-}" "${vars[@]}" timeout 300 "$APPIMAGE" "$@")
     fi
 }
-# A HOME of its own: its data folder is $1/.local/share/pokepinball.
-data() { echo "$1/.local/share/pokepinball"; }
+# A HOME of its own: its data folder is $1/.local/share/new-pokepinball.
+data() { echo "$1/.local/share/new-pokepinball"; }
 
 if [ $FLAVOUR = import ]; then
     if wanted first; then

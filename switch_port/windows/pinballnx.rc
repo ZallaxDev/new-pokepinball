@@ -1,4 +1,35 @@
-/* The Windows build's resources (windows.mk). Its name and icon are placeholders. */
+/* The Windows build's resources (windows.mk): the manifest, the icon
+ * (icon/icon.ico, scripts/make_icons.py) and the name Windows shows for the
+ * program. The name as in product.mk (scripts/check_names.py), the version from
+ * it (nx_version.h, made by the build). UTF-8 (windres -c 65001). */
 #include <winuser.h>
+#include <winver.h>
+#include "nx_version.h"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "pinballnx.manifest"
+1 ICON "icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION NX_GAME_VERSION_NUMBERS, 0
+PRODUCTVERSION NX_GAME_VERSION_NUMBERS, 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "ZallaxDev"
+            VALUE "FileDescription", "New Poké Pinball Ruby and Sapphire"
+            VALUE "FileVersion", NX_GAME_VERSION
+            VALUE "InternalName", "new-pokepinball"
+            VALUE "OriginalFilename", "new-pokepinball.exe"
+            VALUE "ProductName", "New Poké Pinball Ruby and Sapphire"
+            VALUE "ProductVersion", NX_GAME_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

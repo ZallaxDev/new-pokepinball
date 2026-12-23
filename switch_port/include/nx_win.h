@@ -1,7 +1,7 @@
 /*
  * Windows (MinGW-w64), forced into the platform code by windows.mk: the few
  * POSIX calls it uses, as Windows has them. The program's manifest
- * (windows/pinballnx.manifest) makes the C library's file names UTF-8, as
+ * (windows/pinballnx.manifest.in) makes the C library's file names UTF-8, as
  * SDL's are.
  */
 #ifndef NX_WIN_H

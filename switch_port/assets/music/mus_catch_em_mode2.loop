@@ -1,0 +1,10 @@
+# mus_catch_em_mode2.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 144 bpm: 2 bars of intro, then 33 bars that come round again, as in the
+# original (the second time with the kick on every beat). The loop is those 33
+# bars: from the downbeat at 3.625 s to the one at 58.868 s (the chords change
+# on it in both times round). A plain jump just before the beat, no fade.
+loop_start = 172840     # 3.601 s
+loop_end = 2824416      # 58.842 s: from here on from loop_start
+gain_db = -3.8        # its level beside the game's sounds (its own: -19.2 dBFS RMS)
+method = hand

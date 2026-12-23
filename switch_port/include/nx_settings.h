@@ -24,7 +24,10 @@ enum { NX_ART_SHARP, NX_ART_SMOOTH, NX_ART_HQ, NX_ART_AUTO, NX_ART_COUNT };
 enum { NX_VIEW_PLAYFIELD, NX_VIEW_MACHINE, NX_VIEW_COUNT };
 enum { NX_SHADOWS_OFF, NX_SHADOWS_SOFT, NX_SHADOWS_FAST, NX_SHADOWS_COUNT };
 enum { NX_BLOOM_OFF, NX_BLOOM_LOW, NX_BLOOM_HIGH, NX_BLOOM_COUNT };
-enum { NX_BG_BLACK, NX_BG_ARCADE, NX_BG_BEACH, NX_BG_NIGHT, NX_BG_NEON, NX_BG_TRAINER, NX_BG_COUNT };
+enum { NX_RUMBLE_OFF, NX_RUMBLE_LOW, NX_RUMBLE_MEDIUM, NX_RUMBLE_HIGH, NX_RUMBLE_COUNT };
+enum { NX_BG_BLACK, NX_BG_ARCADE, NX_BG_BEACH, NX_BG_NIGHT, NX_BG_NEON, NX_BG_TRAINER,
+       NX_BG_MANOR, NX_BG_SAFARI, NX_BG_ICE, NX_BG_TRENCH, NX_BG_VOLCANO, NX_BG_SKY_PILLAR, NX_BG_HALL_OF_FAME,
+       NX_BG_LITTLEROOT, NX_BG_COUNT };
 enum { NX_BLUR_OFF, NX_BLUR_SOFT, NX_BLUR_STRONG, NX_BLUR_COUNT };
 /* The Switch in handheld: the picture turns with the console (Auto), or not. */
 enum { NX_ORIENT_AUTO, NX_ORIENT_LANDSCAPE, NX_ORIENT_PORTRAIT, NX_ORIENT_COUNT };
@@ -42,9 +45,11 @@ typedef struct
      * sensor (NX_ORIENT_*); docked, always landscape. */
     int orientation;
     /* Camera */
-    int view, pitch, zoom; /* pitch in degrees, zoom in percent */
-    int bonusZoom;         /* the bonus boards' own zoom */
-    int look;              /* looking up (-100) or down (100) the table, percent */
+    int view;
+    /* The two main tables', and the six bonus boards' own: the tilt in
+     * degrees, the zoom in percent, and looking up (-100) or down (100). */
+    int pitch, zoom, look;
+    int bonusPitch, bonusZoom, bonusLook;
     /* Lighting */
     int lights, bloom, shadows, occlusion;
     /* Ball */
@@ -55,7 +60,7 @@ typedef struct
      * mouse then acts as a finger. */
     int touch;
     /* Rumble on the controllers, or the phone with the finger (nx_rumble.c),
-     * as the original's on the Game Boy Player. */
+     * as the original's on the Game Boy Player: NX_RUMBLE_*, how strong. */
     int rumble;
     /* Classic mode (nx_classic.c): whether the next new game is one, and its
      * screen pixels per pixel of the game (0: what suits the screen). */
@@ -63,10 +68,27 @@ typedef struct
     /* Sound: the whole mix and the frontend's own sounds (nx_sfx.c), in
      * percent. */
     int volume, uiVolume;
+    /* The original music in place of the remastered songs (nx_music.h),
+     * in a 3D game and the menus too; a classic game always has it. */
+    int classicMusic;
     /* The frontend: the button hints at the bottom of its screens (kept
      * while touch is on: they are buttons then), and plain fades in place
      * of the pokeball wipe. */
     int hints, reduceMotion;
+    /* While launching: the hand at the plunger and the camera that pulls
+     * back to show it (nx_table.c). Off, only the plunger moves. */
+    int launchCamera;
+    int hand; /* the one that pulls the plunger (NX_HAND_*, nx_profile.h) */
+    /* The first game's guide (fe_guide.c) seen to its end on a table: a bit
+     * for each, Ruby's 1, Sapphire's 2. */
+    int guideSeen;
+    /* The collection (fe_collection.c): a bit per item already looked at,
+     * backgrounds and hands; -1 until it is first opened. */
+    int collectionSeen[2];
+    /* The game's own updates (nx_update.h): whether it looks for one as it
+     * starts, and the version code last told of, which does not open the
+     * screen by itself again. */
+    int updates, updateAsked;
 } NxSettings;
 
 /* The zooms' range, in percent: the least shows a portrait phone a whole

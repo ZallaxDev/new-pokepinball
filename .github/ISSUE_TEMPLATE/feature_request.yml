@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest an improvement.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please search the existing requests first.
+        The game's logic and physics stay the original's: requests to change the rules of play are out of scope, but the picture, sound, menus and controls are not.
+        Do not attach ROMs, game data or the game's own art.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What is missing, or what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: Describe what the game should do.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platforms it concerns
+      multiple: true
+      options:
+        - All
+        - Windows
+        - Linux
+        - Android
+        - Nintendo Switch
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Optional. A simpler way you thought of, or how other games do it.
+    validations:
+      required: false
+  - type: textarea
+    id: mockups
+    attributes:
+      label: Mockups or references
+      description: Optional. Your own sketches or screenshots; not the game's own art.
+    validations:
+      required: false

@@ -17,7 +17,8 @@ void main() {
     vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1);
     vLocal = corner * vec2(box);
     vec2 pos = vec2(aSprite.xy) + vLocal;
-    gl_Position = vec4(pos / uTarget * 2.0 - 1.0, 0.0, 1.0);
+    float depth = uDepth != 0 ? (float((aAttr2 >> 10) & 3) + 0.5) / 4.0 : 0.0;
+    gl_Position = vec4(pos / uTarget * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     if (shape == 3 || (a0 & 0x300) == 0x200 || ((a0 >> 10) & 3) == 2) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vSprite = aSprite;
     vAttr2 = aAttr2;

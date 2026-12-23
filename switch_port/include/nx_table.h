@@ -20,12 +20,16 @@
 typedef struct
 {
     float x, y, z;
+    float fallX, fallY; /* on past the drain's edge, where the game holds it */
+    float lift;  /* above what it rolls on, its shadow left there */
     float scale; /* 1 = normal size */
     float spin;  /* radians */
     bool hidden;
     bool scriptedSpin; /* keep the capture animation aligned with its beam */
     bool captureShell; /* replace the open-ball FX tiles */
+    int8_t captureTick; /* negative during charge, positive during absorption */
     float opening; /* capture hinge, 0 closed to 1 open */
+    uint8_t lostTick; /* lost for good: 1..80 while it goes, 0 in play */
     uint8_t upgrade; /* BALL_UPGRADE_TYPE_* */
     uint8_t layer; /* boardLayerDepth: 0 playfield, 2/3 ramps */
 } NxTableBall;
@@ -47,9 +51,43 @@ enum
     NX_ACTOR_SIGN,    /* Sapphire's animated Mart sign */
     NX_ACTOR_CRYSTAL,
     NX_ACTOR_BOULDER,
+    NX_ACTOR_ICE_TRAP,
+    NX_ACTOR_CAPTURE_FX,
     NX_ACTOR_NET,
     NX_ACTOR_CANOPY,
+    NX_ACTOR_PLANT, /* tilePose: sway frame, flower count (zero for grass) */
     NX_ACTOR_DOOR,    /* the shop's door: shown in the modelled doorway */
+    NX_ACTOR_SHOP_SIGN, /* Ruby: the shop's sign turning (the model's sign turns instead) */
+    /* Effects below replace one sprite group each when 3D is enabled. */
+    NX_FX_STRIKE,
+    NX_FX_PANEL_ARCS,
+    NX_FX_FLASH,
+    NX_FX_SHARD,
+    NX_FX_SMOKE,
+    NX_FX_KICK,
+    NX_FX_GUARDIAN,
+    NX_FX_PILLAR,
+    NX_FX_FIREBALL,
+    NX_FX_IGNITION,
+    NX_FX_SHOCK,
+    NX_FX_TRAP,
+    NX_FX_WHIRLPOOL,
+    NX_FX_SURF,
+    NX_FX_BUBBLES,
+    NX_FX_BREACH,
+    NX_FX_TORNADO,
+    NX_FX_LIFT,
+    NX_FX_CHARGE,
+    NX_FX_WARNING,
+    NX_FX_THUNDER,
+    NX_FX_SHOCK_TRAP,
+    NX_FX_GUST,
+    NX_FX_UPGRADE,
+    NX_FX_PUNCH,
+    NX_FX_HATCH_SPARK,
+    NX_FX_DASH,
+    NX_FX_STARS,
+    NX_FX_PICKUP,
 };
 
 enum
@@ -67,6 +105,14 @@ enum
 
 enum { NX_MON_NONE, NX_MON_GULPIN, NX_MON_SHARPEDO, NX_MON_CHIKORITA, NX_MON_MAKUHITA, NX_MON_NUZLEAF, NX_MON_PIKACHU, NX_MON_PICHU, NX_MON_PICHU_WALK, NX_MON_SPOINK, NX_MON_CYNDAQUIL, NX_MON_PRIZE, NX_MON_SPINNER, NX_MON_ZIGZAGOON, NX_MON_CATCH_ZIGZAGOON, NX_MON_CATCH_NUZLEAF, NX_MON_CATCH_PIKACHU, NX_MON_CATCH_TORCHIC, NX_MON_CATCH_TREECKO, NX_MON_CATCH_WAILMER, NX_MON_CATCH_POOCHYENA, NX_MON_CATCH_SILCOON, NX_MON_CATCH_CASCOON, NX_MON_CATCH_ANY, NX_MON_SAPPHIRE_ZIGZAGOON, NX_MON_SAPPHIRE_WAILMER };
 
+/* The board's central display (not its frame): a picture, or one of the bars
+ * between the slot machine's. */
+enum { NX_PANEL_NONE, NX_PANEL_PICTURE, NX_PANEL_BAR };
+
+/* What the machine's backglass shows instead of the logo, while it is in view:
+ * the same as the board's central display, or backglassPicture. */
+enum { NX_BACKGLASS_LOGO, NX_BACKGLASS_SQUARE, NX_BACKGLASS_PICTURE };
+
 /* Something on the table drawn with the game's own sprite art: a sprite
  * group as the game animates it, its sprites[first .. first + count)
  * composed as on the GBA and shown at its board position (its anchor). */
@@ -79,6 +125,7 @@ typedef struct
     bool catchDim; /* the catch target in its shaded palette (the ball takes it in) */
     uint16_t catchSpecies; /* NX_MON_CATCH_ANY: the encounter (include/nx_catch_models.h) */
     bool lotad;
+    uint8_t panel; /* NX_PANEL_*: part of the board's central display */
     uint8_t pondChange; /* 1..144 while the Ruby pond empties and refills */
     uint8_t pondPose; /* sprite frame + 1, zero keeps the original sprite */
     bool behind; /* behind the board's top layer on the GBA (it covers it) */
@@ -142,6 +189,11 @@ typedef struct
     /* BG0's brightness effect per line, -16 .. 16: towards black below 0,
      * towards white above (BLDCNT, BLDY: the pause dims the HUD). */
     int8_t bg0Fade[160];
+    /* BG1 laid over the whole screen at this opacity, 1 .. 16, where the GBA
+     * blends it over everything under it (BLDCNT, BLDALPHA: Kecleon's Scope,
+     * a lens over the board); 0 when it is not shown. Its scroll. */
+    uint8_t lensAlpha;
+    uint16_t lensScroll[2];
     /* BG3's board rows: 22 rows of tiles stream through VRAM; the others come
      * from rowTiles (32 tiles of 32 bytes), NULL when the row is in VRAM. */
     unsigned streamedTiles;
@@ -157,10 +209,14 @@ typedef struct NxTableState
 {
     int table; /* the game's field order: 0 Ruby, 1 Sapphire, ... */
     NxTableBall ball;
-    uint8_t bonusMultiplier; /* Ruby: two-digit sign over the right target */
+    uint8_t backglass; /* NX_BACKGLASS_* */
+    uint8_t backglassPicture[48 * 32 * 4]; /* RGBA; clear where the logo shows through */
+    uint8_t bonusMultiplier; /* Two-digit bonus on the Ruby sign or Sapphire playfield */
     uint8_t rubyTarget, rubyTargetTimer; /* last accepted switch and its cooldown */
     uint8_t rubyInserts; /* hatch, bumper, shop, catch, evolution shop */
     uint8_t shopDoorFrame; /* Ruby: 0 closed through 3 open */
+    uint8_t shopSign;      /* Ruby: the face the shop's sign shows, or turns from (0 shop, 1 evolution) */
+    uint8_t shopSignTurn;  /* Ruby: frames since the sign began to turn to its other face; 0 at rest */
     uint8_t sling[2];      /* lit frames remaining, including this one */
     float grip, pull;      /* launch hand and plunger travel, 0..1 */
     uint8_t flipper[2];    /* position 0 (down) .. 10 (up) */
@@ -168,11 +224,13 @@ typedef struct NxTableState
     float flipperOriginX[2], flipperOriginY;
     float shakeX, shakeY; /* table nudge and screen shake, board pixels */
     float crystalLight;
+    float groundLight; /* Kyogre's intro: the rock under the crystals, 0 off .. 1 */
     float lavaLight[2]; /* BG3 cracks and BG2 banks */
     struct {
         float x, y, z, scale;
         int stage;
     } boulders[3];
+    int8_t iceStage, iceShake; /* Kyogre trap image (-1 off) and horizontal OAM displacement */
     uint8_t shoreStep;   /* Kyogre background fade, 0..5 */
     int16_t resultsTop; /* Spheal results panel, in GBA rows */
     uint8_t netFrame; /* Spheal hoop or Sapphire Seedot basket */
@@ -180,6 +238,9 @@ typedef struct NxTableState
     int16_t canopyX;      /* Kecleon tree hit displacement */
     int16_t cloudScroll;   /* Kecleon BG3 relative to the shore */
     float followY;        /* the GBA camera's row (middle of its picture) */
+    /* The board's opening wait, 1 at its start .. 0 when play begins (0
+     * outside it): the camera's flight over the table runs on it. */
+    float intro;
     /* The GBA's brightness effect on the table (BLDCNT/BLDY): towards white
      * above 0, towards black below (fades, the board dimmed under banners). */
     float fade;
@@ -187,10 +248,21 @@ typedef struct NxTableState
      * sprites among its targets: fades); otherwise only the table, the
      * overlay's BG0 having its own (NxBoardFrame.bg0Fade: the pause). */
     bool fadeOverlay;
+    /* The table the game goes to next, once it is on its way there (its
+     * fade to the next board under way); -1 otherwise. */
+    int nextTable;
     /* The frontend draws this moment's screen anew (fe_board.h): the GBA
      * screen's picture is left out (its HUD row stays). */
     bool hideScreen;
+    /* The score's tiles in the HUD row (columns 1 on, 7 to 12: its leading
+     * zeros left out, as the game writes it). */
+    uint8_t hudScoreTiles;
+    /* A coin just won, one of two at a time: the game's 17 frames of its
+     * hop, counting down (0: none). The HUD line shows it going into the
+     * counter instead of the GBA's sprite beside the old one. */
+    uint8_t coinHop[2];
     unsigned actorCount, spriteCount;
+    unsigned gravityActor; /* centre well actor + 1, zero when hidden */
     /* The OAM's 32 affine matrices (pa, pb, pc, pd) as the game set them. */
     int16_t affine[32][4];
     NxTableActor actors[NX_TABLE_MAX_ACTORS];
@@ -201,6 +273,14 @@ typedef struct NxTableState
         float ropeX, ropeY, length, eggX, eggY;
         uint8_t ropeShape;
     } delivery;
+    /* Ruby's Nuzleaf as its model is drawn (nx_nuzleaf_bridge.h): what the
+     * game does in one jump, off its camera, is a movement here. */
+    struct {
+        float x;      /* along the lane, in the sprites' pixels */
+        float lift;   /* above the lane */
+        float tip;    /* 0 upright .. 1 lying across the gap */
+        uint8_t pose; /* of its model: 0, 1 standing, 2 .. 4 thrown, 5 sat, 6 .. 9 teetering, 10 .. 12 lying */
+    } nuzleaf;
     unsigned bossCount, bossTick; /* the game's frames on this board */
     NxTableBoss bosses[NX_TABLE_MAX_BOSSES];
 } NxTableState;
@@ -217,15 +297,29 @@ void NxVideo_SetBoardFrame(const NxBoardFrame *frame, const NxTableState *table)
 /* Black instead of any picture (a board loading or closing). */
 void NxVideo_SetBlank(bool blank);
 /* Camera: tilt by degrees, zoom by a factor (on a board, buttons of the
- * bridge's choosing). */
+ * bridge's choosing). The main tables keep one, the bonus boards another. */
 void NxTable_AdjustPitch(float degrees);
 /* Looking up or down the table (the right stick), by amount of the range
  * (-1 up .. 1 down): it stays where it is left. */
 void NxTable_AdjustLook(float amount);
 void NxTable_AdjustZoom(float factor);
+/* Whether the machine's backglass was whole in the last picture, and can show
+ * what happens on the table. */
+bool NxTable_BackglassInView(void);
+/* Whether the board being played uses the bonus boards' camera. */
+bool NxTable_BonusCamera(void);
+/* The camera's goals now (the look -1..1, the zoom, the tilt in degrees):
+ * the first game's guide (fe_guide.c) sees each move tried. */
+void NxTable_CameraGoals(float *look, float *zoom, float *pitch);
+/* Where a point of the board (its pixels; z up from the playfield) is on the
+ * last table drawn, in the picture's pixels; false when none is drawn or it
+ * is behind the camera. */
+bool NxTable_BoardToScreen(float x, float y, float z, float *sx, float *sy);
 
 /* Renderer side (src/nx_table.c, nx_gba_layers.c). */
 struct NxGfxTexture;
+/* The GPU mark (NxGfx_Mark) after the menus drawn over the table. */
+#define NX_TABLE_MARK_MENUS 8
 /* A test switch by name (tabledebug=N: parts of the frame left out, to
  * measure them); false when the name is not one. */
 bool NxTable_Option(const char *key, int value);
@@ -240,11 +334,35 @@ void NxTable_Shutdown(void);
 /* Draws the table into target (an nx_gfx render target), which stays the
  * target. */
 void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, struct NxGfxTexture *target);
+/* The next NxTable_Draw's picture will be hidden there by something opaque:
+ * a rectangle in parts of the picture (left, top, right, bottom, 0 .. 1); NULL: all of it is seen. */
+void NxTable_Covered(const float part[4]);
+/* The board's opening flight turned by this much of its sweep round the
+ * machine (1, the game's own; less starts it nearer the front): for the
+ * pictures of the rooms, put back to 1 afterwards. */
+void NxTable_SetFlightTurn(float turn);
+
+/* The launching hand seen close (the collection's pictures of it): that many
+ * of the board's units from the picture's middle to its top, the hand at
+ * (x, y) of the picture (-1 to 1, right and down). 0 units: the launch's own
+ * camera again. */
+void NxTable_SetHandView(float units, float x, float y);
+/* Makes a table before the game shows it, for an output of width x height,
+ * while the picture is hidden (the field select once a field is chosen;
+ * NxTable_Draw does it in a board's fade to the next): its first frame then
+ * has nothing left to make. NxTable_PrepareStep makes one part a call, true
+ * once all is made, so that no frame is long enough to empty the sound's
+ * queue; NxTable_Prepare makes what is left at once. */
+bool NxTable_PrepareStep(int table, int width, int height);
+void NxTable_Prepare(int table, int width, int height);
 /* A flat image at a rectangle of the current target (width x height), in
  * pixels from its top-left corner. */
 void NxTable_DrawImage(struct NxGfxTexture *texture, float x, float y, float w, float h, int width, int height);
 /* The part of it between (uv[0], uv[1]) and (uv[2], uv[3]). */
 void NxTable_DrawImagePart(struct NxGfxTexture *texture, const float uv[4], float x, float y, float w, float h,
+                           int width, int height);
+/* The same, blended by its alpha over what is there. */
+void NxTable_DrawImageOver(struct NxGfxTexture *texture, const float uv[4], float x, float y, float w, float h,
                            int width, int height);
 /* Height of the ramp surface around a board position (0 off the ramps). */
 float NxTable_RampHeightAt(float x, float y);
@@ -265,6 +383,11 @@ enum
     NX_OVERLAY_ALL = 3,
 };
 void NxGba_DecodeOverlay(const NxBoardFrame *frame, unsigned parts, uint32_t *out);
+/* The lens (NxBoardFrame.lensAlpha), 240 pixels wide and rows (160 or more)
+ * tall: the GBA screen's 160 lines of BG1 from row top, over transparency;
+ * the rows above and below repeat the scan lines of its first and last three
+ * lines, in step with them (they run on to the screen's edges). */
+void NxGba_DecodeLens(const NxBoardFrame *frame, unsigned top, unsigned rows, uint32_t *out);
 /* Sprites drawn as the GBA would into an image (stride pixels per row),
  * relative to (originX, originY); affine: the 32 OAM matrices. */
 void NxGba_DrawSprites(const uint8_t *vram, const uint16_t *objPalette, bool mapping1d, const NxTableSprite *sprites,
@@ -285,7 +408,10 @@ bool NxGpuGba_BoardLayer(unsigned bg, struct NxGfxTexture *texture);
 /* BG3 from the board's own art (NxBoardFrame.plainRows): the playfield with
  * every lamp off, in the frame's palette. */
 bool NxGpuGba_BoardPlain(struct NxGfxTexture *texture);
-bool NxGpuGba_Overlay(struct NxGfxTexture *texture, unsigned parts);
+/* Returns whether the combined picture was redrawn. */
+bool NxGpuGba_Overlays(struct NxGfxTexture *combined, struct NxGfxTexture *hud, struct NxGfxTexture *sprites);
+/* Keep full 160-row combined overlay redraws when comparing against the CPU reference. */
+void NxGpuGba_SetFullOverlay(bool full);
 void NxGpuGba_BeginSprites(struct NxGfxTexture *texture, int width, int height, const int16_t (*affine)[4]);
 void NxGpuGba_AddSprites(const NxTableSprite *sprites, unsigned count, int originX, int originY);
 bool NxGpuGba_EndSprites(void);

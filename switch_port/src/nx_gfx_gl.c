@@ -68,6 +68,7 @@ static const Format kFormats[] = {
     [NXG_R8] = {GL_R8, GL_RED, GL_UNSIGNED_BYTE, 1},
     [NXG_RG8] = {GL_RG8, GL_RG, GL_UNSIGNED_BYTE, 2},
     [NXG_RGBA16F] = {GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, 8},
+    [NXG_RG11B10F] = {GL_R11F_G11F_B10F, GL_RGB, GL_UNSIGNED_INT_10F_11F_11F_REV, 4},
     [NXG_R16F] = {GL_R16F, GL_RED, GL_HALF_FLOAT, 2},
     [NXG_R8UI] = {GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE, 1},
     [NXG_DEPTH24] = {GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, 4},
@@ -96,6 +97,7 @@ typedef struct
     GLuint buffer[2]; /* what each stream's attributes point at */
     uint32_t offset[2];
     GLuint elements;
+    uint8_t streams;  /* 1 or 2 */
 } Vao;
 
 enum
@@ -172,7 +174,9 @@ static GLuint sSlotTexture[MAX_TEXTURE_SLOTS], sSlotSampler[MAX_TEXTURE_SLOTS];
 static unsigned sActiveSlot;
 static size_t sBlockAt = (size_t)-1, sBlockSize;
 static int sViewport[4], sScissor[4];
-static bool sScissorOn;
+static bool sViewportValid, sScissorOn;
+static NxGfxTexture *sTargetColour, *sTargetDepth;
+static bool sTargetValid;
 static int sSwapInterval = -1;
 
 static Vao sVaos[VAO_CACHE];
@@ -185,6 +189,7 @@ static struct
 
 /* Extensions and options. */
 static bool sImplicitMsaa; /* EXT_multisampled_render_to_texture */
+static bool sColorBufferFloat = true; /* GL_EXT_color_buffer_float (RG11B10F renderability on GLES) */
 static bool sDiscardCheck; /* discards as garish clears (discardcheck=1) */
 static bool sStreamMap = true; /* streams written through a mapping (streammap=N), else glBufferSubData */
 /* Streams on storage that stays mapped (buffer storage, where the driver
@@ -282,8 +287,11 @@ static void EditDone(GLuint name)
 
 static void SetViewport(int x, int y, int width, int height)
 {
+    if (sViewportValid && sViewport[0] == x && sViewport[1] == y && sViewport[2] == width && sViewport[3] == height)
+        return;
     glViewport(x, y, width, height);
     sViewport[0] = x, sViewport[1] = y, sViewport[2] = width, sViewport[3] = height;
+    sViewportValid = true;
 }
 
 static void SetScissor(bool enable, int x, int y, int width, int height)
@@ -292,8 +300,11 @@ static void SetScissor(bool enable, int x, int y, int width, int height)
     {
         if (!sScissorOn)
             glEnable(GL_SCISSOR_TEST);
-        glScissor(x, y, width, height);
-        sScissor[0] = x, sScissor[1] = y, sScissor[2] = width, sScissor[3] = height;
+        if (!sScissorOn || sScissor[0] != x || sScissor[1] != y || sScissor[2] != width || sScissor[3] != height)
+        {
+            glScissor(x, y, width, height);
+            sScissor[0] = x, sScissor[1] = y, sScissor[2] = width, sScissor[3] = height;
+        }
     }
     else if (sScissorOn)
         glDisable(GL_SCISSOR_TEST);
@@ -304,66 +315,83 @@ static void ApplyState(const NxGfxState *s)
 {
     if (sStateValid && memcmp(s, &sState, sizeof(sState)) == 0)
         return;
-    switch (s->blend)
+    if (!sStateValid || s->blend != sState.blend)
     {
-    case NXG_BLEND_NONE:
-        glDisable(GL_BLEND);
-        break;
-    case NXG_BLEND_ALPHA:
-        glEnable(GL_BLEND);
-        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        break;
-    case NXG_BLEND_ADD:
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE);
-        break;
-    case NXG_BLEND_PREMUL:
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-        break;
-    case NXG_BLEND_ADD_ALPHA:
-        glEnable(GL_BLEND);
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        break;
+        switch (s->blend)
+        {
+        case NXG_BLEND_NONE:
+            glDisable(GL_BLEND);
+            break;
+        case NXG_BLEND_ALPHA:
+            glEnable(GL_BLEND);
+            glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+        case NXG_BLEND_ADD:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE);
+            break;
+        case NXG_BLEND_PREMUL:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
+        case NXG_BLEND_ADD_ALPHA:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+            break;
+        case NXG_BLEND_UNDER:
+            glEnable(GL_BLEND);
+            glBlendFunc(GL_ONE_MINUS_DST_ALPHA, GL_ONE);
+            break;
+        }
     }
-    switch (s->depth)
+    if (!sStateValid || s->depth != sState.depth)
     {
-    case NXG_DEPTH_OFF:
-        glDisable(GL_DEPTH_TEST);
-        glDepthMask(GL_FALSE);
-        break;
-    case NXG_DEPTH_LESS:
-    case NXG_DEPTH_LEQUAL:
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(s->depth == NXG_DEPTH_LESS ? GL_LESS : GL_LEQUAL);
-        glDepthMask(GL_TRUE);
-        break;
-    case NXG_DEPTH_TEST_ONLY:
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_LEQUAL);
-        glDepthMask(GL_FALSE);
-        break;
-    case NXG_DEPTH_ALWAYS:
-        glEnable(GL_DEPTH_TEST);
-        glDepthFunc(GL_ALWAYS);
-        glDepthMask(GL_TRUE);
-        break;
+        switch (s->depth)
+        {
+        case NXG_DEPTH_OFF:
+            glDisable(GL_DEPTH_TEST);
+            glDepthMask(GL_FALSE);
+            break;
+        case NXG_DEPTH_LESS:
+        case NXG_DEPTH_LEQUAL:
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(s->depth == NXG_DEPTH_LESS ? GL_LESS : GL_LEQUAL);
+            glDepthMask(GL_TRUE);
+            break;
+        case NXG_DEPTH_TEST_ONLY:
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_LEQUAL);
+            glDepthMask(GL_FALSE);
+            break;
+        case NXG_DEPTH_ALWAYS:
+            glEnable(GL_DEPTH_TEST);
+            glDepthFunc(GL_ALWAYS);
+            glDepthMask(GL_TRUE);
+            break;
+        }
     }
-    if (s->cull == NXG_CULL_NONE)
-        glDisable(GL_CULL_FACE);
-    else
+    if (!sStateValid || s->cull != sState.cull)
     {
-        glEnable(GL_CULL_FACE);
-        glCullFace(s->cull == NXG_CULL_BACK ? GL_BACK : GL_FRONT);
+        if (s->cull == NXG_CULL_NONE)
+            glDisable(GL_CULL_FACE);
+        else
+        {
+            glEnable(GL_CULL_FACE);
+            glCullFace(s->cull == NXG_CULL_BACK ? GL_BACK : GL_FRONT);
+        }
     }
-    glColorMask(s->colourMask & 1, (s->colourMask >> 1) & 1, (s->colourMask >> 2) & 1, (s->colourMask >> 3) & 1);
-    if (s->depthBias != 0 || s->depthSlope != 0)
+    if (!sStateValid || s->colourMask != sState.colourMask)
+        glColorMask(s->colourMask & 1, (s->colourMask >> 1) & 1, (s->colourMask >> 2) & 1, (s->colourMask >> 3) & 1);
+    if (!sStateValid || s->depthBias != sState.depthBias || s->depthSlope != sState.depthSlope)
     {
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(s->depthSlope, s->depthBias);
+        if (s->depthBias != 0 || s->depthSlope != 0)
+        {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(s->depthSlope, s->depthBias);
+        }
+        else
+            glDisable(GL_POLYGON_OFFSET_FILL);
     }
-    else
-        glDisable(GL_POLYGON_OFFSET_FILL);
     sState = *s;
     sStateValid = true;
 }
@@ -388,6 +416,9 @@ NxGfxTexture *NxGfx_CreateTexture(int width, int height, NxGfxFormat format, int
                                   NxGfxSampler sampler, unsigned flags)
 {
     NxGfxTexture *t = calloc(1, sizeof(*t));
+
+    if (format == NXG_RG11B10F && !sColorBufferFloat)
+        format = NXG_RGBA16F;
     const Format *f = &kFormats[format];
 
     (void)flags;
@@ -436,6 +467,8 @@ void NxGfx_DestroyTexture(NxGfxTexture **texture)
     if (t == NULL || t->screen)
         return;
     FlushCommands();
+    if (sTargetColour == t || sTargetDepth == t)
+        sTargetValid = false;
     for (unsigned i = 0; i < FBO_CACHE; i++)
         if (sFbos[i].fbo != 0
             && (sFbos[i].colour == FboKey(t, false) || sFbos[i].colour == FboKey(t, true)
@@ -477,11 +510,11 @@ void NxGfx_Upload(NxGfxTexture *texture, int level, int x, int y, int width, int
 
     FlushCommands(); /* draws queued before it read the old pixels */
     EditTexture(texture->name);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, rowBytes ? rowBytes / f->bytes : 0);
+    if (rowBytes != 0)
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, rowBytes / f->bytes);
     glTexSubImage2D(GL_TEXTURE_2D, level, x, y, width, height, f->format, f->type, pixels);
-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    if (rowBytes != 0)
+        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
     EditDone(texture->name);
     sStats.uploads++;
     sStats.uploadBytes += (uint32_t)(width * height * f->bytes);
@@ -494,6 +527,12 @@ void NxGfx_GenerateMipmaps(NxGfxTexture *texture)
     glGenerateMipmap(GL_TEXTURE_2D);
     EditDone(texture->name);
     sStats.mipmaps++;
+}
+
+void NxGfx_GenerateMipmapsPart(NxGfxTexture *texture, int x, int y, int width, int height)
+{
+    (void)x, (void)y, (void)width, (void)height;
+    NxGfx_GenerateMipmaps(texture);
 }
 
 /* The framebuffer of a colour and/or depth target. draw: to be drawn into
@@ -615,15 +654,16 @@ static void StreamBind(Stream *s)
 /* New storage for the stream's buffer in use: s->size bytes, mapped for
  * good where that can be (storage of that kind cannot be made again on the
  * same name, so the buffer is another one then; draws already sent keep
- * the old). */
-static void StreamStorage(Stream *s)
+ * the old). If copyBytes > 0 on a persistent buffer, the already-written
+ * prefix is copied GPU-side via glCopyBufferSubData without CPU readback. */
+static void StreamStorage(Stream *s, size_t copyBytes)
 {
     unsigned slot = s->slot;
+    GLuint old = 0;
 
     if (sPersistent || s->mapped[slot] != NULL)
     {
-        GLuint old = s->name[slot];
-
+        old = s->name[slot];
         /* Its name may be given to the new buffer: nothing points at it now. */
         for (unsigned i = 0; i < sVaoCount; i++)
             for (unsigned k = 0; k < 2; k++)
@@ -631,7 +671,11 @@ static void StreamStorage(Stream *s)
                     sVaos[i].buffer[k] = 0;
         if (sArrayBuffer == old)
             sArrayBuffer = NO_NAME;
-        glDeleteBuffers(1, &old);
+        if (copyBytes == 0)
+        {
+            glDeleteBuffers(1, &old);
+            old = 0;
+        }
         glGenBuffers(1, &s->name[slot]);
         s->mapped[slot] = NULL;
         sBlockAt = (size_t)-1;
@@ -649,10 +693,23 @@ static void StreamStorage(Stream *s)
 #else
         glBufferStorage(s->target, (GLsizeiptr)s->size, NULL, kept | 0x0100);
 #endif
+        if (old != 0 && copyBytes > 0)
+        {
+            glBindBuffer(GL_COPY_READ_BUFFER, old);
+            glUnmapBuffer(GL_COPY_READ_BUFFER);
+            glBindBuffer(GL_COPY_WRITE_BUFFER, s->name[slot]);
+            glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, (GLsizeiptr)copyBytes);
+            glBindBuffer(GL_COPY_READ_BUFFER, 0);
+            glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+            glDeleteBuffers(1, &old);
+            old = 0;
+        }
         s->mapped[slot] = glMapBufferRange(s->target, 0, (GLsizeiptr)s->size, kept);
     }
     else
         glBufferData(s->target, (GLsizeiptr)s->size, NULL, GL_STREAM_DRAW);
+    if (old != 0)
+        glDeleteBuffers(1, &old);
     s->held[slot] = s->size;
 }
 
@@ -663,7 +720,7 @@ static void StreamBegin(Stream *s, unsigned slot, bool busy)
     s->slot = slot;
     s->at = s->ready = s->uploaded = 0;
     if (busy || s->held[slot] < s->size || (s->mapped[slot] != NULL) != sPersistent)
-        StreamStorage(s);
+        StreamStorage(s, 0);
 }
 
 static size_t StreamAllocate(Stream *s, size_t size, size_t align)
@@ -674,11 +731,29 @@ static size_t StreamAllocate(Stream *s, size_t size, size_t align)
     {
         NxLog_Write(NX_LOG_ERROR, "gfx: transient memory full");
         FlushCommands();
+        /* Re-orphan storage so new writes at offset 0 cannot race with the
+         * draws just submitted from the previous buffer. */
+        StreamStorage(s, 0);
         at = 0;
         s->ready = s->uploaded = 0;
     }
+    else if (s->mapped[s->slot] != NULL && at + size > s->held[s->slot])
+    {
+        while (s->size < at + size)
+            s->size *= 2;
+        StreamStorage(s, s->at);
+    }
     s->at = at + size;
     return at;
+}
+
+static uint8_t *StreamWritePtr(Stream *s, size_t at, size_t size)
+{
+    uint8_t *mapped = s->mapped[s->slot];
+
+    if (mapped != NULL && at + size <= s->held[s->slot])
+        return mapped + at;
+    return s->shadow + at;
 }
 
 /* What the caller has written since the last time, into the GL buffer. */
@@ -689,24 +764,25 @@ static void StreamUpload(Stream *s, uint32_t *bytes)
 
     if (s->ready <= from)
         return;
-    if (s->ready > s->held[s->slot])
-    {
-        /* Outgrown: larger storage (draws already sent keep the old one),
-         * the frame's data sent again from the start. */
-        while (s->size < s->ready)
-            s->size *= 2;
-        StreamStorage(s);
-        from = 0;
-        sBlockAt = (size_t)-1;
-    }
-    size = s->ready - from;
     if (s->mapped[s->slot] != NULL)
     {
-        memcpy(s->mapped[s->slot] + from, s->shadow + from, size);
+        /* Already written straight into persistent mapped storage (StreamAllocate
+         * grew the buffer GPU-side if needed). */
+        size = s->ready - from;
         s->uploaded = s->ready;
         *bytes += (uint32_t)size;
         return;
     }
+    if (s->ready > s->held[s->slot])
+    {
+        /* Outgrown: larger storage (draws already sent keep the old one). */
+        while (s->size < s->ready)
+            s->size *= 2;
+        StreamStorage(s, 0);
+        from = 0;
+        sBlockAt = (size_t)-1;
+    }
+    size = s->ready - from;
     StreamBind(s);
     /* Not synchronised: nothing the GPU has been sent reads these bytes. */
     p = sStreamMap ? glMapBufferRange(s->target, (GLintptr)from, (GLsizeiptr)size,
@@ -727,12 +803,13 @@ NxGfxData NxGfx_Transient(const void *data, size_t size, void **write)
 {
     NxGfxData d = {&sTransientRing, 0};
     size_t at = StreamAllocate(&sVertices, size, 16);
+    uint8_t *dst = StreamWritePtr(&sVertices, at, size);
 
     d.offset = (uint32_t)at;
     if (data != NULL)
-        memcpy(sVertices.shadow + at, data, size);
+        memcpy(dst, data, size);
     if (write != NULL)
-        *write = sVertices.shadow + at;
+        *write = dst;
     return d;
 }
 
@@ -868,6 +945,10 @@ static unsigned LayoutVao(const NxGfxLayout *layout)
     }
     memset(&sVaos[sVaoCount], 0, sizeof(sVaos[0]));
     sVaos[sVaoCount].layout = *layout;
+    sVaos[sVaoCount].streams = 1;
+    for (unsigned i = 0; i < layout->count; i++)
+        if (layout->attrs[i].stream == 1)
+            sVaos[sVaoCount].streams = 2;
     return last = sVaoCount++;
 }
 
@@ -876,21 +957,18 @@ static Cmd *RecordDraw(uint8_t kind, const NxGfxLayout *layout, const NxGfxData 
 {
     unsigned vao = LayoutVao(layout);
     Cmd *c;
-    bool second = false;
 
     if (sUniformsDirty)
     {
         sUniformAt = StreamAllocate(&sBlocks, sUniformSize, (size_t)sUniformAlign);
-        memcpy(sBlocks.shadow + sUniformAt, sUniforms, sUniformSize);
+        memcpy(StreamWritePtr(&sBlocks, sUniformAt, sUniformSize), sUniforms, sUniformSize);
         sBlocks.ready = sBlocks.at;
         sUniformsDirty = false;
     }
     c = Record(kind);
-    for (unsigned i = 0; i < layout->count; i++)
-        second |= layout->attrs[i].stream == 1;
     c->u.draw.vao = (uint8_t)vao;
     c->u.draw.streams[0] = streams[0];
-    c->u.draw.streams[1] = second ? streams[1] : streams[0];
+    c->u.draw.streams[1] = sVaos[vao].streams > 1 ? streams[1] : streams[0];
     c->u.draw.first = first, c->u.draw.count = count;
     c->u.draw.uniformAt = (uint32_t)sUniformAt, c->u.draw.uniformSize = (uint32_t)sUniformSize;
     /* Transient memory handed out before a draw is written by now. */
@@ -922,11 +1000,14 @@ void NxGfx_DrawQuad(void)
     NxGfx_Draw(&kQuadLayout, &stream, NXG_TRIANGLE_STRIP, 0, 4, 1);
 }
 
-/* The layout's attributes pointing at the draw's data. */
+/* The layout's attributes pointing at the draw's data: GL 4.3 / GLES 3.1
+ * separate attribute format set once on creation, one glBindVertexBuffer per
+ * stream when the buffer or offset changes. */
 static void UseVao(Vao *v, const NxGfxData *streams)
 {
     static const GLenum types[] = {GL_FLOAT, GL_UNSIGNED_BYTE, GL_SHORT, GL_UNSIGNED_SHORT};
     bool fresh = v->vao == 0;
+    unsigned nstreams = v->streams ? v->streams : 1;
 
     if (fresh)
         glGenVertexArrays(1, &v->vao);
@@ -935,33 +1016,29 @@ static void UseVao(Vao *v, const NxGfxData *streams)
         glBindVertexArray(v->vao);
         sBoundVao = v->vao;
     }
-    for (unsigned s = 0; s < 2; s++)
+    if (fresh)
     {
-        GLuint name = streams[s].buffer->name;
-        bool bound = false;
-
-        if (!fresh && v->buffer[s] == name && v->offset[s] == streams[s].offset)
-            continue;
         for (unsigned i = 0; i < v->layout.count; i++)
         {
             const NxGfxAttr *a = &v->layout.attrs[i];
-            const void *at = (const void *)(uintptr_t)(streams[s].offset + a->offset);
 
-            if (a->stream != s)
-                continue;
-            if (!bound)
-                BindArrayBuffer(name), bound = true;
             if (a->type == NXG_ATTR_SINT16 || a->type == NXG_ATTR_UINT16)
-                glVertexAttribIPointer(a->location, a->components, types[a->type], v->layout.stride[s], at);
+                glVertexAttribIFormat(a->location, a->components, types[a->type], a->offset);
             else
-                glVertexAttribPointer(a->location, a->components, types[a->type], a->type == NXG_ATTR_UNORM8,
-                                      v->layout.stride[s], at);
-            if (fresh)
-            {
-                glEnableVertexAttribArray(a->location);
-                glVertexAttribDivisor(a->location, v->layout.instanced[s] ? 1 : 0);
-            }
+                glVertexAttribFormat(a->location, a->components, types[a->type], a->type == NXG_ATTR_UNORM8, a->offset);
+            glVertexAttribBinding(a->location, a->stream);
+            glEnableVertexAttribArray(a->location);
         }
+        for (unsigned s = 0; s < nstreams; s++)
+            glVertexBindingDivisor(s, v->layout.instanced[s] ? 1 : 0);
+    }
+    for (unsigned s = 0; s < nstreams; s++)
+    {
+        GLuint name = streams[s].buffer->name;
+
+        if (!fresh && v->buffer[s] == name && v->offset[s] == streams[s].offset)
+            continue;
+        glBindVertexBuffer(s, name, (GLintptr)streams[s].offset, v->layout.stride[s]);
         v->buffer[s] = name, v->offset[s] = streams[s].offset;
     }
 }
@@ -1008,7 +1085,7 @@ static void SendDraw(const Cmd *c)
 {
     Vao *v = &sVaos[c->u.draw.vao];
 #ifndef NX_GLES
-    bool counted = sFragCount && sReplayProgram >= NXG_PROG_TABLE && sReplayProgram <= NXG_PROG_TABLE_FLOOR_SAPPHIRE && sFragQueryCount < FRAG_QUERIES;
+    bool counted = sFragCount && sReplayProgram >= NXG_PROG_TABLE && sReplayProgram <= NXG_PROG_TABLE_FLOOR_SAPPHIRE_FAST && sFragQueryCount < FRAG_QUERIES;
 
     if (counted)
     {
@@ -1088,20 +1165,27 @@ static void FlushCommands(void)
             SetScissor(c->u.rect.enable, c->u.rect.x, c->u.rect.y, c->u.rect.width, c->u.rect.height);
             break;
         case CMD_CLEAR_COLOUR:
-            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            if (!sStateValid || sState.colourMask != 15)
+            {
+                glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+                sState.colourMask = 15;
+            }
             glClearColor(c->u.colour[0], c->u.colour[1], c->u.colour[2], c->u.colour[3]);
             glClear(GL_COLOR_BUFFER_BIT);
-            sStateValid = false;
             break;
         case CMD_CLEAR_DEPTH:
-            glDepthMask(GL_TRUE);
+            if (!sStateValid || sState.depth == NXG_DEPTH_OFF || sState.depth == NXG_DEPTH_TEST_ONLY)
+            {
+                glDepthMask(GL_TRUE);
+                if (sStateValid)
+                    sState.depth = 0xFF; /* force depth-mask/func reapply on next draw */
+            }
 #ifdef NX_GLES
             glClearDepthf(c->u.depth);
 #else
             glClearDepth(c->u.depth);
 #endif
             glClear(GL_DEPTH_BUFFER_BIT);
-            sStateValid = false;
             break;
         case CMD_DISCARD:
         {
@@ -1158,11 +1242,23 @@ void NxGfx_SetTarget(NxGfxTexture *colour, NxGfxTexture *depth)
 {
     NxGfxTexture *t = colour ? colour : depth;
 
+    if (sTargetValid && sTargetColour == colour && sTargetDepth == depth)
+    {
+        NxGfx_Viewport(0, 0, t->width, t->height);
+        NxGfx_Scissor(false, 0, 0, 0, 0);
+        return;
+    }
     FlushCommands();
     BindFbo(Fbo(colour, depth, true));
+    sTargetColour = colour, sTargetDepth = depth, sTargetValid = true;
     SetViewport(0, 0, t->width, t->height);
     SetScissor(false, 0, 0, 0, 0);
     sStats.passes++;
+}
+
+bool NxGfx_ImplicitMsaa(void)
+{
+    return sImplicitMsaa;
 }
 
 void NxGfx_SetScreenTarget(void)
@@ -1234,8 +1330,17 @@ void NxGfx_Resolve(NxGfxTexture *source, NxGfxTexture *destination)
     FlushCommands();
     to = Fbo(destination, NULL, true);
     if (IsRenderbuffer(source))
-        Blit(Fbo(source, NULL, true), 0, 0, source->width, source->height, to, 0, 0, destination->width,
-             destination->height, GL_NEAREST, to);
+    {
+        GLuint from = Fbo(source, NULL, true);
+        Blit(from, 0, 0, source->width, source->height, to, 0, 0, destination->width, destination->height, GL_NEAREST,
+             from);
+        if (sDiscards)
+        {
+            GLenum att = GL_COLOR_ATTACHMENT0;
+            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &att);
+        }
+        BindFbo(to);
+    }
     else if (sCopyDraws)
         /* Resolved already (implicit): the picture, as it is. */
         CopyQuad(source, 0, 0, source->width, source->height, to, 0, 0, destination->width, destination->height,
@@ -1243,6 +1348,7 @@ void NxGfx_Resolve(NxGfxTexture *source, NxGfxTexture *destination)
     else
         Blit(Fbo(source, NULL, false), 0, 0, source->width, source->height, to, 0, 0, destination->width,
              destination->height, GL_NEAREST, to);
+    sTargetColour = destination, sTargetDepth = NULL, sTargetValid = true;
     /* The destination is the target from here, whole. */
     SetViewport(0, 0, destination->width, destination->height);
     SetScissor(false, 0, 0, 0, 0);
@@ -1272,6 +1378,28 @@ void NxGfx_Copy(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, i
     sStats.copies++;
 }
 
+void NxGfx_CopyPart(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, int width, int height)
+{
+    GLuint bound, to;
+
+    if (width <= 0 || height <= 0)
+        return;
+    FlushCommands();
+    bound = sBoundFbo;
+    to = Fbo(destination, NULL, true);
+    if (bound == NO_NAME)
+        bound = to;
+    if (sCopyDraws && !IsRenderbuffer(source))
+    {
+        CopyQuad(source, x, y, width, height, to, x, y, width, height,
+                 x == 0 && y == 0 && width == destination->width && height == destination->height);
+        BindFbo(bound);
+    }
+    else
+        Blit(Fbo(source, NULL, false), x, y, x + width, y + height, to, x, y, x + width, y + height, GL_NEAREST, bound);
+    sStats.copies++;
+}
+
 void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh)
 {
     FlushCommands();
@@ -1283,6 +1411,7 @@ void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, in
     }
     else
         Blit(Fbo(source, NULL, false), sx, sy, sx + sw, sy + sh, 0, dx, dy, dx + dw, dy + dh, GL_LINEAR, 0);
+    sTargetValid = false;
     sStats.copies++;
 }
 
@@ -1356,6 +1485,7 @@ bool NxGfx_Init(void *window)
 #ifdef NX_GLES
     sImplicitMsaa = HasExtension("GL_EXT_multisampled_render_to_texture")
                     && glFramebufferTexture2DMultisampleEXT != NULL && glRenderbufferStorageMultisampleEXT != NULL;
+    sColorBufferFloat = HasExtension("GL_EXT_color_buffer_float");
     if (sWantTimes && HasExtension("GL_EXT_disjoint_timer_query") && glQueryCounterEXT != NULL
         && glGetQueryObjectui64vEXT != NULL && glGetQueryivEXT != NULL)
     {
@@ -1399,6 +1529,7 @@ bool NxGfx_Init(void *window)
     sQuad.size = sizeof(quad);
     BindArrayBuffer(sQuad.name);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glGenQueries((NXG_FRAMES_LATE + 1) * NXG_MARKS, &sQueries[0][0]);
     snprintf(sDescription, sizeof(sDescription), "OpenGL %s, %s", (const char *)glGetString(GL_VERSION),
              (const char *)glGetString(GL_RENDERER));
@@ -1460,6 +1591,7 @@ void NxGfx_BeginFrame(int *width, int *height)
     sTransientRing.size = sVertices.max;
     sBlockAt = (size_t)-1;
     sUniformsDirty = sUniformSize > 0;
+    sTargetValid = false;
     sMarksWritten[sFrame % (NXG_FRAMES_LATE + 1)] = 0;
 }
 

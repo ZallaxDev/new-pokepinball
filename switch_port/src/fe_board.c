@@ -17,6 +17,7 @@
 #include "fe_options.h"
 #include "fe_smooth.h"
 #include "fe_ui.h"
+#include "nx_classic.h"
 #include "nx_gfx.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
@@ -1249,92 +1250,117 @@ static void LatiColours(int field, FeCol *c1, FeCol *c2)
     *c2 = field ? FE_HEX(0xffb0bb, 1) : FE_HEX(0xa9c4ff, 1);
 }
 
-/* Where the streak is at k (0..1) along its path, and its heading. */
-static void StreakAt(float k, float *x, float *y, float *angle)
-{
-    float W = gFeUi.w, H = gFeUi.h;
-    const float path[5][3] = {{W + 300, H * .15f, 200}, {W * .6f, H * .55f, 160}, {W * .5f, H * .86f, 180},
-                              {W * .35f, H * .6f, 230}, {-700, H * .2f, 220}};
-    float u = FeUi_Clamp01(k) * 4;
-    int s = u >= 4 ? 3 : (int)u;
-
-    u -= s;
-    *x = FeUi_Lerp(path[s][0], path[s + 1][0], u);
-    *y = FeUi_Lerp(path[s][1], path[s + 1][1], u);
-    *angle = FeUi_Lerp(path[s][2], path[s + 1][2], u) - 180;
-}
-
 /* About three seconds, as the original's banner. */
 #define SAVED_LENGTH 3.1f
+
+/* A piece of the ribbon behind BALL SAVED: from u0 to u1 along it and v0 to
+ * v1 across it (0 its middle), shaded from c0 to c1. The ribbon points left
+ * like an arrow, by lean at its edges (v = half), so its ends and all that is
+ * drawn on it share one shape; what is outside lo..hi is cut off. */
+typedef struct
+{
+    float cy, half, lean;
+} Ribbon;
+
+static void RibbonPiece(const Ribbon *r, float u0, float u1, float v0, float v1, float lo, float hi, FeCol c0,
+                        FeCol c1)
+{
+    float a = fmaxf(u0, lo), b = fminf(u1, hi);
+    FeCol ca, cb;
+
+    if (b <= a)
+        return;
+    ca = FeUi_Mix(c0, c1, (a - u0) / (u1 - u0)), cb = FeUi_Mix(c0, c1, (b - u0) / (u1 - u0));
+    /* Above and below the middle: the arrow's two sides. */
+    for (int side = 0; side < 2; side++)
+    {
+        float top = side ? fmaxf(v0, 0) : v0, bottom = side ? v1 : fminf(v1, 0);
+        float dt = fabsf(top) / r->half * r->lean, db = fabsf(bottom) / r->half * r->lean;
+
+        if (bottom > top)
+            FeUi_Quad4(a + dt, r->cy + top, b + dt, r->cy + top, b + db, r->cy + bottom, a + db, r->cy + bottom, ca, cb,
+                       cb, ca);
+    }
+}
 
 static void Saved(float t, int field)
 {
     const char *word = FeText(TX_BANNER_BALL_SAVED);
     char letters[40][5];
     float W = gFeUi.w, H = gFeUi.h, cx = W / 2, cy = H / 2;
+    float h = gFeUi.land ? 260 : 190;
     float size = gFeUi.land ? 160 : 84, widths[40], total = 0;
     int n = Chars(word, letters, 40);
-    FeCol c1, c2;
+    FeMat skew = SkewY(cx, -6);
+    FeCol c1, c2, deep;
     bool still = Still();
+    float calm = FeUi_Clamp01(t / .3f) * FeUi_Clamp01((SAVED_LENGTH - t) / .3f); /* reduce motion: only fades */
 
     LatiColours(field, &c1, &c2);
+    deep = FeUi_Mix(FE_HEX(0x060a1c, 1), c1, .25f);
+    {
+        /* The table darkens towards the band, in Latios' or Latias' colour. */
+        float a = still ? calm : FeUi_Clamp01(t / .4f) * FeUi_Clamp01((SAVED_LENGTH - t) / .5f);
+        FeCol edge = FeUi_A(deep, .14f), middle = FeUi_A(deep, .62f);
+
+        FeUi_Quad4(0, 0, W, 0, W, cy, 0, cy, edge, edge, middle, middle);
+        FeUi_Quad4(0, cy, W, cy, W, H, 0, H, middle, middle, edge, edge);
+        FeUi_Flush(FE_ID, a);
+    }
     if (!still)
     {
-        /* Speed lines across the screen, along the band's slant. */
-        float a = t < .6f ? t / .6f : t < 2.4f ? 1 : FeUi_Clamp01((3 - t) / .6f);
-        float drift = fmodf(t * 900, 44), slope = tanf(6 * FE_PI / 180) * W;
+        /* Streaks of wind along the band: a sharp head to the left, a tail that
+         * thins out; fewer, smaller and slower the farther from it. */
+        float a = FeUi_Clamp01(t / .4f) * FeUi_Clamp01((SAVED_LENGTH - .2f - t) / .5f);
+        float span = W + 2400; /* (a streak starts over once all of it is outside) */
 
-        for (float y = -slope - 44 + drift; y < H + slope; y += 44)
-            FeUi_Line(-40, y + slope / 2, W + 40, y - slope / 2, 4, FeUi_A(FE_WHITE, .12f));
-        FeUi_Flush(FE_ID, a);
-        /* A streak of Latios' / Latias' colours sweeps through (the game's
-         * own flies over the table), shedding feathers. */
-        for (int i = 0; i < 26; i++)
+        for (int i = 0; i < 30; i++)
         {
-            float born = i * .055f, age = t - born, fx, fy, fa;
-            if (age < 0 || age > 1.2f)
-                continue;
-            StreakAt(FeUi_InOut(FeUi_Clamp01(born / 1.7f)), &fx, &fy, &fa);
-            {
-                float e = FeUi_OutCubic(age / 1.2f), rot = (Hash(i) * 360 + e * Hash(i + 99) * 720) * FE_PI / 180;
-                FeMat m = FeUi_TRS(fx + (Hash(i + 7) - .5f) * 200 * e, fy + (120 + Hash(i + 3) * 120) * e, rot, 1, 1);
-                FeUi_Box(m, 26, 10, 5, i % 2 ? c1 : c2, i % 2 ? c1 : c2, FE_WHITE, 0, 1 - age / 1.2f);
-            }
-        }
-        if (t < 1.8f)
-        {
-            float x, y, angle;
+            float far = powf((i / 2 + Hash(i)) / 15, 1.4f), near = 1 - far;
+            float y = cy + (i % 2 ? 1 : -1) * (h * .5f + 40 + far * H * .46f);
+            float len = 260 + Hash(i + 20) * 380 + near * 360, w = 2.5f + near * (4 + Hash(i + 5) * 7);
+            float x = fmodf(Hash(i + 40) * span - t * (1500 + near * 1500 + Hash(i + 60) * 500), span);
+            FeCol c = FeUi_A(i % 3 ? c2 : FE_WHITE, .3f + .5f * near), gone = FeUi_A(c, 0);
 
-            StreakAt(FeUi_InOut(FeUi_Clamp01(t / 1.7f)), &x, &y, &angle);
-            FeUi_Quad4(-420, 0, 40, -34, 40, 34, -420, 0, FeUi_A(c2, 0), c2, c2, FeUi_A(c2, 0));
-            FeUi_Disc(40, 0, 34, c2);
-            FeUi_Disc(40, 0, 20, FE_WHITE);
-            FeUi_Flush(FeUi_TRS(x, y, angle * FE_PI / 180, 1, 1), 1);
+            x += (x < 0 ? span : 0) - 1200;
+            FeUi_V(x, y, c), FeUi_V(x + w * 5, y - w / 2, c), FeUi_V(x + w * 5, y + w / 2, c);
+            FeUi_V(x + w * 5, y - w / 2, c), FeUi_V(x + len, y, gone), FeUi_V(x + w * 5, y + w / 2, c);
         }
+        FeUi_Flush(skew, a);
     }
     {
-        /* The band sweeps in from the right and out to the left. */
-        float in = FeUi_OutCubic(FeUi_Tw(t, .5f, .38f)), out = FeUi_InOut(FeUi_Tw(t, 2.55f, .42f));
-        float x0 = -W * .1f, x1 = W * 1.1f, w = x1 - x0, h = gFeUi.land ? 260 : 190;
-        float left = still ? x0 : x1 - w * in, right = still ? x1 : x1 - w * out;
-        float a = still ? FeUi_Clamp01(t / .3f) * FeUi_Clamp01((SAVED_LENGTH - t) / .3f) : 1;
+        /* The band sweeps in from the right and out to the left, pointing the way
+         * it goes: a dark ribbon with two light lines, then the band on it. */
+        Ribbon r = {cy, h / 2, gFeUi.land ? 95 : 70};
+        float from = -W * .1f - r.lean, to = W * 1.1f, lo = from, hi = to, out = h / 2 + 22;
+        float mid = FeUi_Lerp(from, to, .55f);
 
-        if (right > left)
+        if (!still)
         {
-            float xs[4] = {x0, x0 + w * .2f, x0 + w * .8f, x1};
-            FeCol cs[4] = {FeUi_A(c1, 0), c1, c2, FeUi_A(c2, 0)};
-
-            for (int i = 0; i < 3; i++)
-            {
-                float lo = fmaxf(xs[i], left), hi = fminf(xs[i + 1], right);
-                if (hi <= lo)
-                    continue;
-                FeCol ca = FeUi_Mix(cs[i], cs[i + 1], (lo - xs[i]) / (xs[i + 1] - xs[i]));
-                FeCol cb = FeUi_Mix(cs[i], cs[i + 1], (hi - xs[i]) / (xs[i + 1] - xs[i]));
-                FeUi_Quad4(lo, cy - h / 2, hi, cy - h / 2, hi, cy + h / 2, lo, cy + h / 2, ca, cb, cb, ca);
-            }
-            FeUi_Flush(SkewY(cx, -6), .95f * a);
+            lo = to - (to - from) * FeUi_OutCubic(FeUi_Tw(t, .5f, .38f));
+            hi = to - (to - from) * FeUi_InOut(FeUi_Tw(t, 2.55f, .42f));
         }
+        RibbonPiece(&r, from, to, -out, out, lo, hi, FeUi_A(deep, .85f), FeUi_A(deep, .85f));
+        for (int s = -1; s <= 1; s += 2)
+            RibbonPiece(&r, from, to, s < 0 ? -out + 6 : out - 12, s < 0 ? -out + 12 : out - 6, lo, hi, c2, FE_WHITE);
+        RibbonPiece(&r, from, mid, -r.half, r.half, lo, hi, FeUi_Mix(c1, deep, .45f), c1);
+        RibbonPiece(&r, mid, to, -r.half, r.half, lo, hi, c1, FeUi_Mix(c1, c2, .75f));
+        {
+            /* Arrows run along it, faint, the way it goes. */
+            float step = gFeUi.land ? 250 : 190, run = still ? 0 : fmodf(t * 420, step);
+
+            for (float u = from - run; u < to; u += step)
+                RibbonPiece(&r, u, u + step * .62f, -r.half, r.half, lo, hi, FeUi_A(c2, .34f), FeUi_A(c2, 0));
+        }
+        if (!still)
+        {
+            /* One gleam, once the letters are there. */
+            float g = FeUi_Lerp(to + 200, from - 200, FeUi_InOut(FeUi_Tw(t, 1.2f, .6f)));
+
+            RibbonPiece(&r, g - 60, g, -r.half, r.half, lo, hi, FeUi_A(FE_WHITE, 0), FeUi_A(FE_WHITE, .5f));
+            RibbonPiece(&r, g, g + 160, -r.half, r.half, lo, hi, FeUi_A(FE_WHITE, .5f), FeUi_A(FE_WHITE, 0));
+        }
+        FeUi_Flush(skew, still ? calm : 1);
     }
     for (int i = 0; i < n; i++)
         total += widths[i] = FeUi_TextWidth(letters[i], size, FE_FONT_BLACK) + size * .02f;
@@ -1348,7 +1374,6 @@ static void Saved(float t, int field)
     {
         /* The letters arrive leaning and leave the other way. */
         float x = cx - total / 2;
-        FeMat skew = SkewY(cx, -6);
 
         for (int i = 0; i < n; i++)
         {
@@ -1406,7 +1431,9 @@ static void Bonus(float t, const FeBoardState *st)
     static const int kLines[] = {TX_BONUS_CAUGHT, TX_BONUS_EVOLUTIONS, TX_BONUS_AREAS, TX_BONUS_SLOTS, TX_BONUS_PIKA_SAVER};
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
     float pw = land ? 1060 : 980, rows = 5, ph = 150 + rows * 76 + 210;
-    float cx = W / 2, cy = land ? H * .6f : H * .5f;
+    /* (A 4:3 picture: between the score's chip and the hints, which the
+     * card's end would be under there.) */
+    float cx = W / 2, cy = land ? H * (W < 1560 ? .555f : .6f) : H * .5f;
     int phase = st->step, sinceRow = 212 - st->timer;
     float close = S.closeT > 0 ? FeUi_InOut(FeUi_Clamp01((S.clock - S.closeT) / .35f)) : 0;
     float enter = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, 0, .6f), 1.2f);
@@ -1687,6 +1714,7 @@ static void Banner(float t, const FeBoardState *st, bool gone)
     int n = Chars(BannerTitle(st->banner.kind), letters, 40);
     FeCol c1, c2;
     FeMat skew = SkewY(W / 2, -5);
+    float pw = land ? 300 : 230, px = land ? W * .2f : W * .24f; /* the Pokémon's card */
 
     BannerColours(st->banner.kind, &c1, &c2);
     /* A light veil, and speed lines along the band. */
@@ -1737,7 +1765,7 @@ static void Banner(float t, const FeBoardState *st, bool gone)
     /* The Pokémon, in a card that pops up at the band's left. */
     {
         float k = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, .18f, .45f), 1.7f), ko = Still() ? 0 : FeUi_InOut(out);
-        float pw = land ? 300 : 230, px = land ? W * .2f : W * .24f, py = cy - (land ? 6 : 0);
+        float py = cy - (land ? 6 : 0);
         float bob = Still() ? 0 : sinf(t * 3) * 6;
 
         if (st->banner.species >= 0 && k > 0)
@@ -1765,7 +1793,7 @@ static void Banner(float t, const FeBoardState *st, bool gone)
         total += widths[i] = FeUi_TextWidth(letters[i], size, FE_FONT_BLACK) + size * .02f;
     {
         /* Narrower if it would not fit beside the card. */
-        float room = st->banner.species < 0 ? W * .9f : land ? W * .66f : W * .66f;
+        float room = st->banner.species < 0 ? W * .9f : fminf(W * .66f, W * .98f - (px + pw * .5f + 30));
 
         if (total > room)
         {
@@ -1780,6 +1808,8 @@ static void Banner(float t, const FeBoardState *st, bool gone)
 
         if (!land && st->banner.species >= 0)
             x = fminf(W * .62f - total / 2, W * .97f - total);
+        if (st->banner.species >= 0)
+            x = fmaxf(x, px + pw * .5f + 30); /* not over the card */
         for (int i = 0; i < n; i++)
         {
             float kin = Still() ? 1 : FeUi_Tw(t, .25f + i * .03f, .4f);
@@ -1843,188 +1873,81 @@ static const char *AreaName(int area)
     }
 }
 
-static void Tri(float ax, float ay, float bx, float by, float cx, float cy, FeCol c)
+/* A question's two answers, side by side around x: A (chosen), B, and their
+ * taps; they come in from delay seconds. */
+static void AskButtons(float x, float y, const char *aWord, const char *bWord, float t, float delay, float a)
 {
-    FeUi_V(ax, ay, c), FeUi_V(bx, by, c), FeUi_V(cx, cy, c);
-}
-
-/* A mound inside the w x h picture: its top at (cx, top), halfW to each
- * side, filled down to the bottom (nothing drawn outside the picture). */
-static void Mound(float w, float h, float cx, float top, float halfW, FeCol c)
-{
-    float x0 = fmaxf(0, cx - halfW), x1 = fminf(w, cx + halfW);
-    const int n = 24;
-
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < 2; i++)
     {
-        float xa = x0 + (x1 - x0) * i / n, xb = x0 + (x1 - x0) * (i + 1) / n;
-        float ua = (xa - cx) / halfW, ub = (xb - cx) / halfW;
-        float ya = fminf(h, top + (h - top) * ua * ua * 1.2f), yb = fminf(h, top + (h - top) * ub * ub * 1.2f);
+        float bw = 300, bh = 96, k4 = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, delay + i * .07f, .4f), 1.5f);
+        float bx = x + (i == 0 ? -1 : 1) * (bw / 2 + 18), by = y + (1 - k4) * 40;
+        bool keys = gFeUi.glyphs == FE_GLYPHS_KEYBOARD;
 
-        FeUi_Quad4(xa, ya, xb, yb, xb, h, xa, h, c, c, c, c);
+        if (i == 0)
+            FeUi_Selected(FeUi_T(bx, by), bw, bh, bh / 2, a * FeUi_Clamp01(k4 * 2));
+        else
+            FeUi_Pill(FeUi_T(bx, by), bw, bh, a * FeUi_Clamp01(k4 * 2));
+        /* (A key is wider than a button: as FeUi_Dialog.) */
+        FeUi_Glyph(i == 0 ? FE_BTN_A : FE_BTN_B, bx - bw / 2 + (keys ? 64 : 50), by, 46, a * FeUi_Clamp01(k4 * 2));
+        {
+            /* (Between the button's glyph and the edge.) */
+            float wx = bx + FeUi_Beside(keys ? 36 : 22);
+            float left = FeUi_ByTouch() ? bx - bw / 2 + 24 : bx - bw / 2 + (keys ? 97 : 83);
+
+            FeUi_TextFit(i == 0 ? aWord : bWord, FE_ID, wx, by, 38, FE_FONT_BLACK, i == 0 ? FE_WHITE : FE_NAVY, .5f,
+                         a * FeUi_Clamp01(k4 * 2), 2 * fminf(wx - left, bx + bw / 2 - 24 - wx));
+        }
+        Hit(HIT_KEY, i == 0 ? KEY_A : KEY_B, bx, by, bw, bh * 1.2f);
     }
 }
 
-/* The area as a postcard: w x h, its top left at the origin. */
-static void Scene(int area, float w, float h, float t)
+#define BONUSASK_OUT .3f
+
+/* The centre hole asks whether to go to the next bonus stage: its two
+ * answers low in the middle, over a light shade, the table seen through (the
+ * table's own screen leaves its question out meanwhile). In a classic game
+ * the original's question stays, and the keyboard's keys cover the GBA's
+ * letters on it: a controller's are those letters (Nintendo's layout), and
+ * the finger has the touch controls' own A and B. */
+#define SIGN_X 104       /* the middle of its A and B, in the table's pixels */
+#define SIGN_A_Y 307.5f
+#define SIGN_B_Y 323.5f
+#define SIGN_LETTER 13   /* their circles' size */
+
+static void BonusAsk(float t, const FeBoardState *st, bool gone)
 {
-    float sway = Still() ? 0 : sinf(t * 1.5f);
+    float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
+    static float leaveT; /* when it was answered (A: the warp goes on, step 1) */
+    bool leaving = gone || st->step == 1;
+    float out, a, y = land ? H * .8f : H * .76f;
 
-    switch (area)
+    if (!leaving)
+        leaveT = 0;
+    else if (leaveT == 0)
+        leaveT = gone ? S.goneT : S.clock;
+    out = leaving ? FeUi_Tw(S.clock, leaveT, BONUSASK_OUT) : 0;
+    a = FeUi_Clamp01(t / .2f) * (1 - out);
+    if (st->classic)
     {
-    case 0:
-    case 1: /* forest: rows of pines */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0x9fe0f0, 1), FE_HEX(0x9fe0f0, 1), FE_HEX(0xd8f3c8, 1), FE_HEX(0xd8f3c8, 1));
-        for (int row = 0; row < 3; row++)
-        {
-            float base = h * (.55f + row * .17f), th = h * (.42f - row * .06f);
-            FeCol c = row == 0 ? FE_HEX(0x2f7d4a, 1) : row == 1 ? FE_HEX(0x23663b, 1) : FE_HEX(0x17502c, 1);
-            for (int i = 0; i < 8; i++)
-            {
-                float x = th * .36f + (w - th * .72f) * (i + Hash(i + row * 13) * .5f + (row % 2) * .3f) / 8.8f;
-                for (int k = 0; k < 3; k++)
-                    Tri(x, base - th + k * th * .22f, x - th * (.22f + k * .06f), base - th * (.45f - k * .2f),
-                        x + th * (.22f + k * .06f), base - th * (.45f - k * .2f), c);
-                FeUi_Rect(x - 5, base - th * .28f, 10, th * .3f, FE_HEX(0x5a3b22, 1));
-            }
-            FeUi_Rect(0, base, w, h - base, c);
-        }
-        break;
-    case 2:
-    case 3: /* plains: hills, a sun, flowers */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0x6cc4f5, 1), FE_HEX(0x6cc4f5, 1), FE_HEX(0xd6f1ff, 1), FE_HEX(0xd6f1ff, 1));
-        FeUi_Disc(w * .8f, h * .22f, h * .12f, FE_HEX(0xfff2a6, 1));
-        Mound(w, h, w * .2f, h * .45f, w * .55f, FE_HEX(0x8fd16b, 1));
-        Mound(w, h, w * .78f, h * .55f, w * .5f, FE_HEX(0x6dbb4c, 1));
-        Mound(w, h, w * .45f, h * .72f, w * .6f, FE_HEX(0x58a83d, 1));
-        for (int i = 0; i < 18; i++)
-            FeUi_Disc(Hash(i) * w, h * (.78f + Hash(i + 30) * .18f), 5, i % 3 ? FE_HEX(0xffffff, 1) : FE_HEX(0xffd84a, 1));
-        break;
-    case 4:
-    case 5: /* ocean: waves */
-        FeUi_Quad4(0, 0, w, 0, w, h * .5f, 0, h * .5f, FE_HEX(0x7fd0ff, 1), FE_HEX(0x7fd0ff, 1), FE_HEX(0xe1f6ff, 1), FE_HEX(0xe1f6ff, 1));
-        FeUi_Disc(w * .25f, h * .28f, h * .1f, FE_HEX(0xffffff, 1));
-        FeUi_Quad4(0, h * .5f, w, h * .5f, w, h, 0, h, FE_HEX(0x2b8ee0, 1), FE_HEX(0x2b8ee0, 1), FE_HEX(0x14549e, 1), FE_HEX(0x14549e, 1));
-        for (int row = 0; row < 5; row++)
-        {
-            /* A wavy line a row, drifting. */
-            float y = h * (.58f + row * .085f), ph = row * 1.7f + (Still() ? 0 : sway * .6f * (row % 2 ? 1 : -1));
-            const int n = 28;
+        float size = SIGN_LETTER * NxClassic_PixelSize() / S.unit;
 
-            for (int i = 0; i < n; i++)
-            {
-                float xa = 12 + (w - 24) * i / n, xb = 12 + (w - 24) * (i + 1) / n;
-                FeUi_Line(xa, y + sinf(xa * .045f + ph) * 6, xb, y + sinf(xb * .045f + ph) * 6, 5,
-                          FeUi_A(FE_WHITE, .75f - row * .1f));
-            }
-        }
-        break;
-    case 6:
-    case 7: /* cave: a dark mouth, stalactites, crystals */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0x5a4a7a, 1), FE_HEX(0x5a4a7a, 1), FE_HEX(0x2c2244, 1), FE_HEX(0x2c2244, 1));
-        Mound(w, h, w * .5f, h * .34f, w * .3f, FE_HEX(0x120c20, 1));
-        for (int i = 0; i < 9; i++)
+        if (gFeUi.glyphs != FE_GLYPHS_KEYBOARD || FeUi_ByTouch())
+            return;
+        for (int i = 0; i < 2; i++)
         {
-            float x = (i + .5f) * w / 9, l = h * (.12f + Hash(i) * .16f);
-            Tri(x - 16, 0, x + 16, 0, x, l, FE_HEX(0x3d3058, 1));
+            float x, cy;
+
+            NxClassic_TableToScreen(SIGN_X, i == 0 ? SIGN_A_Y : SIGN_B_Y, &x, &cy);
+            FeUi_Glyph(i == 0 ? FE_BTN_A : FE_BTN_B, x / S.unit, cy / S.unit, size, a);
         }
-        for (int i = 0; i < 4; i++)
-        {
-            float x = w * (.12f + i * .25f), y = h * .9f, l = h * (.14f + Hash(i + 5) * .08f);
-            Tri(x - 12, y, x + 12, y, x, y - l, FE_HEX(0x7fe3ff, 1));
-            Tri(x + 8, y, x + 26, y, x + 17, y - l * .6f, FE_HEX(0xc58bff, 1));
-        }
-        FeUi_Rect(0, h * .9f, w, h * .1f, FE_HEX(0x1d1530, 1));
-        break;
-    case 8: /* safari: savannah, an acacia, a fence */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0xffb35c, 1), FE_HEX(0xffb35c, 1), FE_HEX(0xffe7a8, 1), FE_HEX(0xffe7a8, 1));
-        FeUi_Disc(w * .7f, h * .5f, h * .16f, FE_HEX(0xfff0c2, 1));
-        FeUi_Rect(0, h * .62f, w, h * .38f, FE_HEX(0xd9b24a, 1));
-        FeUi_Line(w * .28f, h * .64f, w * .3f, h * .36f, 12, FE_HEX(0x5a3b22, 1));
-        for (int i = 0; i < 5; i++)
-            FeUi_Disc(w * (.2f + i * .045f), h * (.34f - (i % 2) * .03f), h * .07f, FE_HEX(0x4f7a2a, 1));
-        for (int i = 0; i < 10; i++)
-            FeUi_Rect(i * w / 9.5f, h * .7f, 8, h * .16f, FE_HEX(0x8a5a2e, 1));
-        FeUi_Rect(0, h * .74f, w, 7, FE_HEX(0x8a5a2e, 1));
-        FeUi_Rect(0, h * .8f, w, 7, FE_HEX(0x8a5a2e, 1));
-        break;
-    case 9: /* volcano: a fiery peak and its smoke */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0xff7a3d, 1), FE_HEX(0xff7a3d, 1), FE_HEX(0xffd27a, 1), FE_HEX(0xffd27a, 1));
-        for (int i = 0; i < 5; i++)
-        {
-            float k = Still() ? i / 5.0f : fmodf(t * .25f + i / 5.0f, 1);
-            FeUi_Disc(w * .5f + sinf(k * 6 + i) * 20, h * (.3f - k * .14f), h * (.05f + k * .05f), FeUi_A(FE_HEX(0x6d5f6a, 1), 1 - k));
-        }
-        FeUi_V(w * .5f - h * .12f, h * .28f, FE_HEX(0x6b3a2a, 1)), FeUi_V(w * .5f + h * .12f, h * .28f, FE_HEX(0x6b3a2a, 1)),
-            FeUi_V(w * .95f, h, FE_HEX(0x3d1f18, 1));
-        FeUi_V(w * .5f - h * .12f, h * .28f, FE_HEX(0x6b3a2a, 1)), FeUi_V(w * .95f, h, FE_HEX(0x3d1f18, 1)),
-            FeUi_V(w * .05f, h, FE_HEX(0x3d1f18, 1));
-        Tri(w * .5f - h * .12f, h * .28f, w * .5f + h * .12f, h * .28f, w * .5f, h * .5f, FE_HEX(0xff5a1f, 1));
-        FeUi_Line(w * .5f, h * .45f, w * .42f, h * .75f, 9, FE_HEX(0xff5a1f, 1));
-        FeUi_Line(w * .5f, h * .45f, w * .6f, h * .82f, 7, FE_HEX(0xff8a2f, 1));
-        break;
-    case 10: /* lake: dusk, still water, reeds */
-        FeUi_Quad4(0, 0, w, 0, w, h * .55f, 0, h * .55f, FE_HEX(0xffa3c4, 1), FE_HEX(0xffa3c4, 1), FE_HEX(0xffe0b8, 1), FE_HEX(0xffe0b8, 1));
-        FeUi_Disc(w * .5f, h * .55f, h * .14f, FE_HEX(0xfff4d6, 1));
-        FeUi_Quad4(0, h * .55f, w, h * .55f, w, h, 0, h, FE_HEX(0x6f9fe0, 1), FE_HEX(0x6f9fe0, 1), FE_HEX(0x34508f, 1), FE_HEX(0x34508f, 1));
-        for (int i = 0; i < 4; i++)
-            FeUi_Rect(w * .5f - (60 - i * 12), h * (.6f + i * .06f), 120 - i * 24, 4, FeUi_A(FE_HEX(0xfff4d6, 1), .6f));
-        for (int i = 0; i < 12; i++)
-        {
-            float x = (i < 6 ? i * 14 + 10 : w - (i - 6) * 14 - 10), l = h * (.2f + Hash(i) * .15f);
-            FeUi_Line(x, h, x + sway * 4, h - l, 5, FE_HEX(0x2f5a2a, 1));
-        }
-        break;
-    case 11: /* wilderness: mesas under a pale sky */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0xb8d8e8, 1), FE_HEX(0xb8d8e8, 1), FE_HEX(0xf3dcb0, 1), FE_HEX(0xf3dcb0, 1));
-        FeUi_Quad4(w * .05f, h * .35f, w * .32f, h * .35f, w * .38f, h * .75f, 0, h * .75f, FE_HEX(0xb3603a, 1),
-                   FE_HEX(0xb3603a, 1), FE_HEX(0x8f4527, 1), FE_HEX(0x8f4527, 1));
-        FeUi_Quad4(w * .6f, h * .45f, w * .85f, h * .45f, w * .9f, h * .75f, w * .55f, h * .75f, FE_HEX(0xc87a48, 1),
-                   FE_HEX(0xc87a48, 1), FE_HEX(0x9c5530, 1), FE_HEX(0x9c5530, 1));
-        FeUi_Rect(0, h * .75f, w, h * .25f, FE_HEX(0xe0b878, 1));
-        for (int i = 0; i < 6; i++)
-            FeUi_Disc(20 + Hash(i) * (w - 40), h * (.82f + Hash(i + 4) * .1f), 8 + Hash(i + 8) * 8, FE_HEX(0xa98656, 1));
-        break;
-    default: /* ruins: broken pillars */
-        FeUi_Quad4(0, 0, w, 0, w, h, 0, h, FE_HEX(0x5fb7a8, 1), FE_HEX(0x5fb7a8, 1), FE_HEX(0xd5efe0, 1), FE_HEX(0xd5efe0, 1));
-        FeUi_Rect(0, h * .78f, w, h * .22f, FE_HEX(0x6f8f5a, 1));
-        for (int i = 0; i < 5; i++)
-        {
-            float x = w * (.12f + i * .19f), top = h * (.25f + Hash(i + 2) * .3f);
-            FeUi_Rect(x - 22, top, 44, h * .78f - top, FE_HEX(0xd8cdb4, 1));
-            FeUi_Rect(x - 30, h * .74f, 60, 16, FE_HEX(0xb9ac90, 1));
-            Tri(x - 22, top, x + 22, top, x + 22 * (Hash(i) - .5f), top - 18, FE_HEX(0xd8cdb4, 1));
-            FeUi_Rect(x - 6, top + 10, 4, h * .7f - top, FE_HEX(0xb9ac90, 1));
-        }
-        break;
+        return;
     }
-}
 
-/* The postcard, centred on m's origin: the scene, a white frame, the name. */
-static void Postcard(FeMat m, int area, float w, float h, float t, float paint, float alpha)
-{
-    FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 16)), w + 28, h + 90, 24, 40, FE_HEX(0x0a1a44, .35f * alpha));
-    FeUi_Box(FeUi_Mul(m, FeUi_T(0, 31)), w + 28, h + 90, 24, FE_WHITE, FE_HEX(0xeef3fb, 1), FE_WHITE, 0, alpha);
-    Scene(area, w, h, t);
-    if (paint < 1)
-    {
-        /* Not painted yet: blank canvas over the rest, three brush strokes
-         * across, each from the left, with a ragged edge. */
-        for (int row = 0; row < 3; row++)
-        {
-            float k = FeUi_Clamp01(paint * 3 - row), y0 = h * row / 3, y1 = h * (row + 1) / 3;
-            float edge = k * (w + 60) - 30;
-
-            for (int j = 0; j < 6; j++)
-            {
-                float ya = y0 + (y1 - y0) * j / 6, yb = y0 + (y1 - y0) * (j + 1) / 6;
-                float e = edge + (Hash(row * 7 + j) - .5f) * 40 * (k > 0 && k < 1);
-                FeUi_Rect(fmaxf(e, 0), ya, w - fmaxf(e, 0), yb - ya + .5f, FE_HEX(0xf7f3ea, 1));
-            }
-        }
-    }
-    FeUi_Flush(FeUi_Mul(m, FeUi_T(-w / 2, -h / 2)), alpha);
-    FeUi_TextFit(AreaName(area), m, 0, h / 2 + 46, 44, FE_FONT_BLACK, FE_NAVY, .5f, alpha, w);
+    Dim(a * .3f);
+    FeUi_BadgeFit(FeText(TX_STAGE_TITLE), W / 2, y - 120 + (Still() ? 0 : (1 - FeUi_OutCubic(FeUi_Tw(t, 0, .35f))) * 30),
+                  a, W - 120);
+    if (a > 0)
+        AskButtons(W / 2, y + 10 + out * 30, FeText(TX_STAGE_PLAY), FeText(TX_HINT_CANCEL), t, .1f, a);
 }
 
 #define TRAVEL_OUT .6f
@@ -2034,107 +1957,60 @@ static void Travel(float t, const FeBoardState *st, bool gone)
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
     float out = gone ? FeUi_Tw(S.clock, S.goneT, TRAVEL_OUT) : 0;
     float a = FeUi_Clamp01(t / .25f) * (1 - out);
-    bool asking = st->travel.asking;
-    float pw = land ? 520 : 600, ph = pw * .62f;
 
-    if (asking)
+    if (st->travel.asking)
     {
-        float k = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, .05f, .5f), 1.3f);
-        float px = land ? W * .3f : W * .5f, py = land ? H * .52f : H * .38f;
-        float tx = land ? W * .66f : W * .5f, ty = land ? H * .38f : py + ph / 2 + 170;
-        float room = 2 * (W - tx) - 80; /* (centred on tx) */
-        char buf[160];
+        /* The question alone, in the middle: the table shows the place. */
+        float tx = W / 2, ty = land ? H * .42f : H * .44f;
+        float room = W - 120;
+        float k2 = Still() ? 1 : FeUi_OutCubic(FeUi_Tw(t, .1f, .4f));
+        float k3 = Still() ? 1 : FeUi_OutCubic(FeUi_Tw(t, .2f, .4f));
+        char buf[160], *big;
 
         Dim(a * .85f);
         FeUi_Badge(FeText(TX_TRAVEL_TITLE), W / 2, TopY() + 20, a * FeUi_Tw(t, .05f, .25f));
-        Postcard(FeUi_TRS(px, py + (1 - k) * 120, Still() ? 0 : -.05f + sinf(t * 1.2f) * .01f, .8f + .2f * k, .8f + .2f * k),
-                 st->travel.to, pw, ph, t, 1, a * FeUi_Clamp01(k * 2));
-        /* The question, and where from. */
+        /* A small line, and a big one under it, then where from. */
+        FeTextf(TX_TRAVEL_QUESTION, buf, sizeof(buf), AreaName(st->travel.to));
+        if ((big = strchr(buf, '\n')) != NULL)
         {
-            float k2 = Still() ? 1 : FeUi_OutCubic(FeUi_Tw(t, .2f, .4f));
-            float k3 = Still() ? 1 : FeUi_OutCubic(FeUi_Tw(t, .3f, .4f));
-
-            char *big;
-
-            /* A small line, and a big one under it. */
-            FeTextf(TX_TRAVEL_QUESTION, buf, sizeof(buf), AreaName(st->travel.to));
-            if ((big = strchr(buf, '\n')) != NULL)
-            {
-                *big++ = 0;
-                FeUi_TextFit(buf, FE_ID, tx, ty - 60 + (1 - k2) * 20, 40, FE_FONT_BOLD, FE_HEX(0xc9d6f2, 1), .5f, a * k2,
-                             room);
-            }
-            big = big != NULL ? big : buf;
-            FeUi_Title(big, FE_ID, tx, ty + 20 + (1 - k2) * 20, FeUi_FitSize(big, room, land ? 92 : 84, FE_FONT_BLACK), .5f,
-                       a * k2);
-            FeTextf(TX_TRAVEL_FROM, buf, sizeof(buf), AreaName(st->travel.from));
-            FeUi_TextFit(buf, FE_ID, tx, ty + 100, 32, FE_FONT_BOLD, FE_HEX(0x9fb4e6, 1), .5f, a * k3, room);
+            *big++ = 0;
+            FeUi_TextFit(buf, FE_ID, tx, ty - 70 + (1 - k2) * 20, 42, FE_FONT_BOLD, FE_HEX(0xc9d6f2, 1), .5f, a * k2,
+                         room);
         }
-        /* A goes, B stays: two buttons (and their taps). */
-        for (int i = 0; i < 2; i++)
-        {
-            float bw = 300, bh = 96, k4 = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, .35f + i * .07f, .4f), 1.5f);
-            float bx = tx + (i == 0 ? -1 : 1) * (bw / 2 + 18), by = ty + 210 + (1 - k4) * 40;
-            const char *word = i == 0 ? FeText(TX_TRAVEL_GO) : FeText(TX_TRAVEL_STAY);
-
-            if (i == 0)
-                FeUi_Selected(FeUi_T(bx, by), bw, bh, bh / 2, a * FeUi_Clamp01(k4 * 2));
-            else
-                FeUi_Pill(FeUi_T(bx, by), bw, bh, a * FeUi_Clamp01(k4 * 2));
-            FeUi_Glyph(i == 0 ? FE_BTN_A : FE_BTN_B, bx - bw / 2 + 50, by, 46, a * FeUi_Clamp01(k4 * 2));
-            {
-                /* (Between the button's glyph and the edge.) */
-                float wx = bx + FeUi_Beside(22), left = bx - bw / 2 + 83;
-
-                FeUi_TextFit(word, FE_ID, wx, by, 38, FE_FONT_BLACK, i == 0 ? FE_WHITE : FE_NAVY, .5f,
-                             a * FeUi_Clamp01(k4 * 2), 2 * fminf(wx - left, bx + bw / 2 - 24 - wx));
-            }
-            Hit(HIT_KEY, i == 0 ? KEY_A : KEY_B, bx, by, bw, bh * 1.2f);
-        }
+        big = big != NULL ? big : buf;
+        FeUi_Title(big, FE_ID, tx, ty + 20 + (1 - k2) * 20, FeUi_FitSize(big, room, 104, FE_FONT_BLACK), .5f, a * k2);
+        FeTextf(TX_TRAVEL_FROM, buf, sizeof(buf), AreaName(st->travel.from));
+        FeUi_TextFit(buf, FE_ID, tx, ty + 110, 34, FE_FONT_BOLD, FE_HEX(0x9fb4e6, 1), .5f, a * k3, room);
+        /* A goes, B stays. */
+        AskButtons(tx, ty + 220, FeText(TX_TRAVEL_GO), FeText(TX_TRAVEL_STAY), t, .3f, a);
         return;
     }
 
-    /* On the way: the postcard comes down to the side and is painted in. */
+    /* On the way: nothing over the table until it arrives, then the new
+     * area's name is stamped over it. */
     {
-        float paint = FeUi_Clamp01((st->timer - 60) / 130.0f), arrive = st->travel.arrived ? 1 : 0;
-        float k = Still() ? 1 : FeUi_OutCubic(FeUi_Tw(t, 0, .5f));
-        float sc = land ? .62f : .7f;
-        float px = land ? W - pw * sc / 2 - 90 : W / 2, py = land ? H - ph * sc / 2 - 150 : H - ph * sc / 2 - 260;
         static float sArrivedT;
-        char buf[160];
+        float arrive, ny = H * .3f;
 
-        if (st->travel.arrived && sArrivedT <= 0)
-            sArrivedT = S.clock;
         if (!st->travel.arrived)
-            sArrivedT = 0, arrive = 0;
-        else
-            arrive = Still() ? 1 : FeUi_Tw(S.clock, sArrivedT, .5f);
-        Postcard(FeUi_TRS(px + (1 - k) * 200 + out * 300, py, Still() ? 0 : .04f, sc, sc), st->travel.to, pw, ph, t,
-                 st->travel.arrived ? 1 : paint, a);
-        snprintf(buf, sizeof(buf), "%s", st->travel.arrived ? FeText(TX_TRAVEL_WELCOME) : FeText(TX_TRAVEL_PAINTING));
         {
-            float size = FeUi_FitSize(buf, fminf(W - 80, 2 * (W - px) - 40) - 60, 32, FE_FONT_BLACK);
-
-            FeUi_Box(FeUi_T(px + out * 300, py - ph * sc / 2 - 50), FeUi_TextWidth(buf, size, FE_FONT_BLACK) + 60, 60, 30,
-                     FE_HEX(0x14234f, .95f), FE_HEX(0x0a1430, .95f), FE_WHITE, 3, a * k);
-            FeUi_Text(buf, FE_ID, px + out * 300, py - ph * sc / 2 - 50, size, FE_FONT_BLACK,
-                      st->travel.arrived ? FE_YELLOW : FE_WHITE, .5f, a * k);
+            sArrivedT = 0;
+            return;
         }
-        if (arrive > 0 && !Still() && S.clock - sArrivedT < 1 / 50.0f)
-            Burst(px, py, 30, FE_YELLOW, 380);
-        if (arrive > 0)
+        if (sArrivedT <= 0)
+            sArrivedT = S.clock;
+        arrive = Still() ? 1 : FeUi_Tw(S.clock, sArrivedT, .5f);
+        if (!Still() && S.clock - sArrivedT < 1 / 50.0f)
+            Burst(W / 2, ny, 30, FE_YELLOW, 380);
         {
-            /* The new area's name, stamped over the table. */
-            float e = Still() ? 1 : FeUi_OutBack(arrive, 2);
-            float ny = land ? H * .3f : H * .3f;
-            FeMat m = FeUi_Mul(FeUi_T(W / 2 - (land ? pw * sc / 2 : 0), ny), FeUi_TRS(0, 0, -.04f, 1.6f - .6f * e, 1.6f - .6f * e));
-
-            float room = land ? W - pw * sc - 160 : W - 80;
+            float e = Still() ? 1 : FeUi_OutBack(arrive, 2), room = W - 80;
+            FeMat m = FeUi_Mul(FeUi_T(W / 2, ny), FeUi_TRS(0, 0, -.04f, 1.6f - .6f * e, 1.6f - .6f * e));
 
             FeUi_TextFit(FeText(TX_TRAVEL_NEW_AREA), m, 0, -70, 36, FE_FONT_BLACK, FE_YELLOW, .5f,
                          a * FeUi_Clamp01(arrive * 3), room);
-            FeUi_Title(AreaName(st->travel.to), m, 0, 10, FeUi_FitSize(AreaName(st->travel.to), room, land ? 130 : 100, FE_FONT_BLACK),
-                       .5f, a * FeUi_Clamp01(arrive * 3));
+            FeUi_Title(AreaName(st->travel.to), m, 0, 10,
+                       FeUi_FitSize(AreaName(st->travel.to), room, land ? 130 : 100, FE_FONT_BLACK), .5f,
+                       a * FeUi_Clamp01(arrive * 3));
         }
         DrawBursts();
     }
@@ -2365,7 +2241,7 @@ static void FollowClock(int screen)
     S.count.k = FeUi_Clamp01(S.count.k + (on ? 1 : -1) / (60 * .35f));
 }
 
-/* A pill at the right, under the corner's counters: the ring
+/* A pill at the right, under the top counters: the ring
  * empties as the time goes; yellow when it runs low, red and beating in the
  * last seconds. */
 static void DrawClock(void)
@@ -2385,6 +2261,11 @@ static void DrawClock(void)
     s = 1 + (c->level == 2 ? .1f : c->level == 1 ? .04f : 0) * beat;
     x = gFeUi.w - 36 - w / 2 + (Still() ? 0 : (1 - FeUi_OutBack(k, 1.3f)) * (w + 60));
     y = fmaxf(118, cornerH * gFeUi.h) + 14 + h / 2;
+#ifdef __ANDROID__
+    /* On a phone upright the counters are lower (nx_table.c), and right over it. */
+    if (!gFeUi.land)
+        y = fmaxf(y, gFeUi.h * .05f + gFeUi.w * .06f + 14 + h / 2);
+#endif
     m = FeUi_TRS(x, y, 0, s, s);
     FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 8)), w, h, h / 2, 24, FE_HEX(0x000000, .4f * k));
     FeUi_Box(m, w, h, h / 2, top, bottom, c->level == 1 ? FE_YELLOW : FE_WHITE, 5, k);
@@ -2626,6 +2507,9 @@ static void Pause(void)
     float cx = W / 2, chosenY = 0;
     char buf[48], num[32];
 
+    /* (A 3:4 picture: the lines under the score's chip, not on it.) */
+    if (!land)
+        top = fmaxf(top, TopY() + 150 + 35 + 24 + bh / 2);
     if (a <= 0)
         return;
     Dim(st->pause.dimmed ? a * .4f : a);
@@ -2722,6 +2606,21 @@ int FeBoard_PauseAction(void)
     return action;
 }
 
+/* The title's demonstration: what the title itself asks, in its words and
+ * with its pokeballs, on the bar at the foot of the table. */
+static void DemoPrompt(void)
+{
+    const char *word = FeText(FeUi_ByTouch() ? TX_TITLE_TAP_TO_START : TX_TITLE_PRESS_START);
+    float size = FeUi_FitSize(word, gFeUi.w - 300, gFeUi.land ? 58 : 64, FE_FONT_BLACK), t = S.clock;
+    float y = gFeUi.h * (gFeUi.land ? .86f : .85f), ball = size * .42f;
+    float alpha = .7f + .3f * cosf(t * 3.4f), bob = Still() ? 0 : sinf(t * 3.4f) * 10;
+    float hw = FeUi_TextWidth(word, size, FE_FONT_BLACK) / 2 + size * .9f;
+
+    FeUi_Title(word, FE_ID, gFeUi.w / 2, y, size, .5f, alpha);
+    for (int side = -1; side <= 1; side += 2)
+        FeUi_Pokeball(FeUi_TRS(gFeUi.w / 2 + side * (hw + bob), y, Still() ? 0 : -side * t * 3, 1, 1), ball, alpha);
+}
+
 static float Outro(int screen)
 {
     switch (screen)
@@ -2738,11 +2637,24 @@ static float Outro(int screen)
         return BANNER_OUT;
     case FE_BOARD_TRAVEL:
         return TRAVEL_OUT;
+    case FE_BOARD_BONUSASK:
+        return BONUSASK_OUT;
     case FE_BOARD_TIMEUP:
         return TIMEUP_OUT;
     default:
         return 0;
     }
+}
+
+void FeBoard_NewGame(void)
+{
+    float clock = S.clock;
+    uint16_t keys = S.lastKeys;
+
+    memset(&S, 0, sizeof(S));
+    S.clock = clock, S.lastKeys = keys;
+    S.pause.outT = -1; /* no pause has closed yet */
+    S.goal = -1;
 }
 
 static void Start(int screen)
@@ -2763,7 +2675,7 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
 {
     float unit = fminf((float)width, (float)height) / 1080.0f, t;
     int screen = st != NULL ? st->screen : FE_BOARD_NONE;
-    bool gone;
+    bool gone, demo = NxFrontend_DemoShown();
 
     if (S.clock == 0)
         S.pause.outT = -1; /* no pause has closed yet */
@@ -2804,7 +2716,7 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     }
     S.hitCount = 0;
     FollowClock(screen);
-    if (S.screen == FE_BOARD_NONE && !S.pause.on && S.clock - S.pause.outT > .25f && S.count.k <= 0)
+    if (S.screen == FE_BOARD_NONE && !S.pause.on && S.clock - S.pause.outT > .25f && S.count.k <= 0 && !demo)
     {
         S.lastKeys = NxPlatform_Keys();
         return;
@@ -2850,6 +2762,9 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     case FE_BOARD_TIMEUP:
         TimeUp(t, &S.last, gone);
         break;
+    case FE_BOARD_BONUSASK:
+        BonusAsk(t, &S.last, gone);
+        break;
     default:
         break;
     }
@@ -2861,10 +2776,17 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
             PauseKeys();
         Pause();
     }
+    if (demo)
+        DemoPrompt();
     S.lastKeys = NxPlatform_Keys();
 }
 
 /* ---------- touch ---------- */
+
+bool FeBoard_Showing(void)
+{
+    return S.screen != FE_BOARD_NONE || S.pause.on;
+}
 
 int FeBoard_CursorGoal(void)
 {
@@ -2877,6 +2799,7 @@ bool FeBoard_TakesTouch(void)
         return !FeOptions_IsOpen();
     return S.showing && (S.screen == FE_BOARD_SHOP || S.screen == FE_BOARD_EVO || S.screen == FE_BOARD_BONUS
                          || S.screen == FE_BOARD_GAMEOVER || (S.screen == FE_BOARD_TRAVEL && S.last.travel.asking)
+                         || (S.screen == FE_BOARD_BONUSASK && !S.last.classic && S.last.step == 0)
                          || (S.screen == FE_BOARD_BONUSEND && S.last.end.kind == FE_END_SPHEAL && S.last.timer > 189));
 }
 
@@ -2974,7 +2897,7 @@ int FeBoard_Touch(int phase, float x, float y, uint16_t *keys, int max)
     for (int i = S.hitCount - 1; i >= 0; i--)
         if (S.hits[i].kind == HIT_KEY && dx >= S.hits[i].x0 && dx < S.hits[i].x1 && dy >= S.hits[i].y0 && dy < S.hits[i].y1)
             return Repeat((uint16_t)S.hits[i].index, 1, keys, 0, max);
-    if (S.screen == FE_BOARD_TRAVEL)
+    if (S.screen == FE_BOARD_TRAVEL || S.screen == FE_BOARD_BONUSASK)
         return 0;
     if (!carousel)
         return Repeat(KEY_A, 1, keys, 0, max);

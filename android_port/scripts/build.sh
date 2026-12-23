@@ -10,7 +10,7 @@
 #   ROM_DATA=import android_port/scripts/build.sh   without the game's data: it
 #                                                 asks for the player's ROM
 #
-# Output: android_port/build/pokepinball-<variant>.apk (-import-<variant>)
+# Output: android_port/build/new-pokepinball-<variant>.apk (-import-<variant>)
 set -euo pipefail
 . "$(cd "$(dirname "$0")" && pwd)/env.sh"
 
@@ -25,9 +25,10 @@ SUFFIX=""
 [ -x "$JAVA_HOME/bin/java" ] && [ -d "$ANDROID_NDK_HOME" ] && [ -f "$SDL_DIR/include/SDL.h" ] \
     || { echo "toolchain missing: run android_port/scripts/setup_sdk.sh" >&2; exit 1; }
 
-# SDL2, once per set of ABIs.
+# SDL2, once per set of ABIs, and again when build_sdl.sh changes.
 for abi in $ABIS; do
-    [ -f "$ANDROID_PORT/build/sdl/libs/$abi/libSDL2.so" ] || { "$ANDROID_PORT/scripts/build_sdl.sh" $ABIS; break; }
+    lib="$ANDROID_PORT/build/sdl/libs/$abi/libSDL2.so"
+    [ "$lib" -nt "$ANDROID_PORT/scripts/build_sdl.sh" ] || { "$ANDROID_PORT/scripts/build_sdl.sh" $ABIS; break; }
 done
 
 # The boards' 3D models: switch_port/Makefile makes them (Blender) or stops.
@@ -49,7 +50,8 @@ for abi in $ABIS; do
         "$ANDROID_PORT/build/jniLibs/$abi/libmain.so"
 done
 
-python3 "$ANDROID_PORT/scripts/make_icon.py" "$ANDROID_PORT/build/res"
+rm -rf "$ANDROID_PORT/build/res"
+python3 "$ROOT/switch_port/scripts/make_icons.py" android "$ANDROID_PORT/build/res"
 
 cd "$ANDROID_PORT"
 TASK="assemble${VARIANT^}"
@@ -58,5 +60,5 @@ TASK="assemble${VARIANT^}"
 rm -rf "$ANDROID_PORT/app/build/outputs/apk/$VARIANT"
 gradle --no-daemon -q "$TASK"
 APK="$(ls "$ANDROID_PORT/app/build/outputs/apk/$VARIANT/"*.apk | head -1)"
-cp "$APK" "$ANDROID_PORT/build/pokepinball$SUFFIX-$VARIANT.apk"
-ls -l "$ANDROID_PORT/build/pokepinball$SUFFIX-$VARIANT.apk"
+cp "$APK" "$ANDROID_PORT/build/new-pokepinball$SUFFIX-$VARIANT.apk"
+ls -l "$ANDROID_PORT/build/new-pokepinball$SUFFIX-$VARIANT.apk"

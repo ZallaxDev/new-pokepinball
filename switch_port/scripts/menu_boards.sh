@@ -3,7 +3,7 @@
 # from the port's own 3D table: the host build is run headless into each
 # board and one frame of it kept, once new and once classic, then packed as
 # menu_pack.py packs.
-#   scripts/menu_boards.sh BINARY OUT.pack
+#   scripts/menu_boards.sh BINARY OUT.pack   (and room.pack beside it)
 # It needs the game itself only (no ROM file); it takes a few seconds.
 set -e
 bin=$(realpath "$1")
@@ -22,8 +22,11 @@ for board in ruby sapphire; do
 1751 -'; else move=''; fi
     printf '1420 START\n1421 -\n1600 START\n1601 -\n%s\n1800 A\n1801 -\n1900 A\n1901 -\n' "$move" > "$d/input_script.txt"
     echo 2300 > "$d/dump_frames.txt"
+    # Ruby's frame is also kept whole as room.pack, beside OUT: the
+    # collection draws its rooms with it (nx_room.h).
+    if [ $board = ruby ]; then room="$work/room.pack"; else room=''; fi
     (cd "$d" && PINBALL_SIZE=1920x1080 PINBALL_INTRO=original PINBALL_MENU=original PINBALL_DATA_DIR="$d" \
-        PINBALL_HEADLESS=1 PINBALL_EXIT_FRAME=2301 "$bin" > /dev/null 2>&1)
+        PINBALL_ROOM="$room" PINBALL_HEADLESS=1 PINBALL_EXIT_FRAME=2301 "$bin" > /dev/null 2>&1)
     python3 -c "
 import sys
 from PIL import Image
@@ -41,3 +44,4 @@ Image.open(sys.argv[1]).convert('RGB').crop((0, 0, 256, 448)).resize((768, 1344)
 done
 echo '# boards' > "$work/png/offsets.txt"
 python3 "$here/menu_pack.py" "$out" "$work/png"
+cp "$work/room.pack" "$(dirname "$out")/room.pack"

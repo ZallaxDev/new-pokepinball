@@ -113,7 +113,7 @@ Those on the generic catch path have every pose and expression set by hand again
 | 77 | 309 | Electrike | [Git](assets/catch/electrike.glb) | — | ☑ R · ☑ S | ☑ | Generic catch path, `catchid77` preview · turned slightly left |
 | 81 | 081 | Magnemite | [Git](assets/catch/magnemite.glb) | — | ☑ R · ☑ S | ☑ | Generic catch path, `catchid81` preview |
 | 83 | 100 | Voltorb | [Git](assets/catch/voltorb.glb) | — | ☑ R · ☑ S | ☑ | Generic catch path, `catchid83` preview · posed by hand against its sprite |
-| 85 | 313 | Volbeat | [Git](assets/catch/volbeat.glb) | — | ☑ S | ☑ | Generic catch path, `catchid85` preview |
+| 85 | 313 | Volbeat | [Git](assets/catch/volbeat.glb) | — | ☑ S | ☑ | Ruby travel painter, `catchid85` preview |
 | 86 | 314 | Illumise | [Git](assets/catch/illumise.glb) | — | ☑ R | ☑ | Sapphire travel painter, `catchid86` preview |
 | 91 | 084 | Doduo | [Git](assets/catch/doduo.glb) | — | ☑ R | ☑ | Generic catch path, `catchid91` preview · turned slightly left |
 | 93 | 315 | Roselia | [Git](assets/catch/roselia.glb) | — | ☑ S | ☑ | Generic catch path, `catchid93` preview · posed by hand against its sprite |
@@ -166,8 +166,8 @@ Those on the generic catch path have every pose and expression set by hand again
 
 | Game ID | National | Pokémon | GLB | Egg | Capture | Pokédex | Notes |
 | ---: | ---: | --- | --- | --- | --- | --- | --- |
-| 195 | 380 | Latias | [Git](assets/catch/latias.glb) | — | ☑ S | ☑ | Rare encounter · `catchid195` preview · the Sapphire ball saver, carrying the ball ([boss model](assets/boss/latias.json)) |
-| 196 | 381 | Latios | [Git](assets/catch/latios.glb) | — | ☑ R | ☑ | Rare encounter · `catchid196` preview · the Ruby ball saver, carrying the ball ([boss model](assets/boss/latios.json)) |
+| 195 | 380 | Latias | [Git](assets/catch/latias.glb) | — | ☑ S | ☑ | Rare encounter · `catchid195` preview · the Sapphire ball saver, carrying the ball and rendered on the SAVER lamp ([boss model](assets/boss/latias.json)) |
+| 196 | 381 | Latios | [Git](assets/catch/latios.glb) | — | ☑ R | ☑ | Rare encounter · `catchid196` preview · the Ruby ball saver, carrying the ball and rendered on the SAVER lamp ([boss model](assets/boss/latios.json)) |
 | 200 | 385 | Jirachi | [Git](assets/catch/jirachi.glb) | — | ☑ R · ☑ S | ☑ | `catchid200` preview · also wandering in its own mode (`jirachi`) |
 | 201 | 152 | Chikorita | [Git](assets/chikorita.glb) | — | ☑ R · ☑ S | ☑ | Special guest · `catchid201` preview · Ruby leaf attack |
 | 202 | 155 | Cyndaquil | [Git](assets/cyndaquil.glb) | — | ☑ R · ☑ S | ☑ | Special guest · `catchid202` preview · Ruby cave guard |
@@ -188,13 +188,13 @@ Those that live on a bonus board without being caught there. Every frame of thei
 
 | Game ID | National | Pokémon | Board | Model | Status | Notes |
 | ---: | ---: | --- | --- | --- | --- | --- |
-| 144 | 352 | Kecleon | Kecleon | [Git](assets/boss/kecleon.glb) | ☑ | Walking, camouflage, hit, tired and beaten, its white flag held in the curl of its tail |
+| 144 | 352 | Kecleon | Kecleon | [Git](assets/boss/kecleon.glb) | ☑ | Walking, camouflage, hit, continuous spiral tail that unrolls on a grounded hit, tired and beaten, its white flag held in the curl of its tail |
 | 147 | 355 | Duskull | Dusclops | [Git](assets/boss/duskull.glb) | ☑ | Drifting, turning and hit |
 | 148 | 356 | Dusclops | Dusclops | [Git](assets/boss/dusclops.glb) | ☑ | Walking, roaring, joining its palms and beaten |
 | 172 | 363 | Spheal | Spheal | [Git](assets/boss/spheal.glb) | ☑ | Swimming, climbing, pushing, rolling and stunned · frames 20 and 38 only seen in the preview |
 | 173 | 364 | Sealeo | Spheal | [Git](assets/boss/sealeo.glb) | ☑ | Resting, calling, rearing up and stunned |
 | 127 | 340 | Whiscash | Ruby, Spheal | [Git](assets/boss/whiscash.glb) | ☑ | Ruby pond and Spheal delivery share all eleven poses · Ruby previews `whiscash` and `whiscashhit` |
-| 27 | 279 | Pelipper | Sapphire, Spheal | [Git](assets/boss/pelipper.glb) | ☑ | Pond, grab and takeoff on Sapphire, shared flight frames 13–16 · preview `pelipper` |
+| 27 | 279 | Pelipper | Sapphire, Spheal | [Git](assets/boss/pelipper.glb) | ☑ | Pond, closed bill on both idle frames, open bill with painted mouth and tongue, grab and takeoff on Sapphire, shared flight frames 13–16 · preview `pelipper` |
 
 ## Evolution only
 

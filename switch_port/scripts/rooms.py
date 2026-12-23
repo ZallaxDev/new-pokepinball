@@ -1,5 +1,6 @@
-"""Bake the two rooms into one mesh and atlas. Coordinates are table pixels."""
+"""Bake the furnished rooms into one mesh and atlas. Coordinates are table pixels."""
 import math
+import numpy as np
 import random
 import sys
 from pathlib import Path
@@ -507,6 +508,338 @@ bed(-545, WALL+4)
 nightstand(-288, WALL+7)
 study(502, WALL+4)
 
+
+# The collection rooms share one replacement page in the room texture.
+# Project the actual mesh onto the floor once at build time. Keep a tight
+# contact shadow and soften the penumbra as the caster gets taller.
+original_atlas = atlas
+atlas = Image.new("RGB", (SIZE, SIZE), "white")
+SPAN = 1792
+SCALE = 512 / SPAN
+Y0 = -448
+fy, fx = np.mgrid[:512, :512]
+fx = (fx + .5) / SCALE - SPAN/2
+fy = (fy + .5) / SCALE + Y0
+
+
+def floor_tile(name, colour):
+    x, y = {'manor': (0, 0), 'safari': (512, 0), 'hall': (0, 512)}[name]
+    tiles[name] = (x+.5, y+.5, x+511.5, y+511.5)
+    # Wide and pulled-back views see beyond the near floor. Mirror the
+    # empty outer strip without repeating the runner or furniture shadows.
+    top(0, -1800, 0, 14000, 6400, colour)
+    top(0, Y0, 0, SPAN, SPAN, 'ffffff', name)
+    for side, edge in [(-1, x+.5), (1, x+511.5)]:
+        inner = edge-side*77
+        for i in range(10):
+            a, b = (inner, edge) if (i%2 == 0) == (side < 0) else (edge, inner)
+            tiles['extension'] = (a, y+.5, b, y+511.5)
+            top(side*(SPAN/2+140+i*280), Y0, 0, 280, SPAN, 'ffffff', 'extension')
+
+
+def treeline():
+    # Distant layers are painted once. The nearer grove has real trunks.
+    image = gradient(512, 360, [(0, '74cbb9'), (187, 'acdca2'), (360, '134e46')])
+    pen = ImageDraw.Draw(image)
+    rand = random.Random(459)
+    for y, shade, mid, light in [(157, '#488e7e', '#62aa89', '#88bd85'),
+                                  (202, '#286659', '#388561', '#529853'),
+                                  (267, '#14483f', '#23654d', '#327949')]:
+        for x in range(-20, 550, 32):
+            h = y + rand.randrange(-39, 39)
+            pen.polygon([(x-6,360), (x+3,h), (x+7,h), (x+6,360)], shade)
+            for _ in range(10):
+                u, v = x+rand.randrange(-31,32), h+rand.randrange(-16,17)
+                r = rand.randint(12, 31)
+                pen.ellipse((u-r,v-r,u+r,v+r), shade)
+                pen.ellipse((u-r,v-r,u+r,v+r//3), mid)
+                pen.ellipse((u-r+4,v-r,u+r//2,v-r//2), light)
+    for _ in range(240):
+        x, y = rand.randint(0,512), rand.randint(328,378)
+        pen.ellipse((x-19,y-22,x+19,y+22),rand.choice(('#12453b','#194e3f','#1c5937')))
+    tile('distant', 512, 648, image)
+    u,v,r,b = tiles['distant']
+    front(0, Y0, 0, 14000, 3900, '74cbb9')
+    for i in range(-7,8):
+        tiles['grove'] = (r,v,u,b) if i%2 else (u,v,r,b)
+        front(i*960, Y0, 0, 960, 675, 'ffffff', 'grove')
+
+
+def bake(name, base, start, light, strength, wall):
+    masks = [Image.new('L', (512, 512)) for _ in range(3)]
+    pens = [ImageDraw.Draw(mask) for mask in masks]
+    for i in range(start, len(vertices), 3):
+        triangle = [v[0] for v in vertices[i:i+3]]
+        height = max(v[2] for v in triangle)
+        points = [((x+SPAN/2+z*light[0])*SCALE, (y-Y0+z*light[1])*SCALE) for x,y,z in triangle]
+        pens[1 if height < 85 else 2].polygon(points, 255)
+        if height < 45:
+            pens[0].polygon([((x+SPAN/2)*SCALE, (y-Y0)*SCALE) for x,y,z in triangle], 255)
+    shade = np.zeros_like(fx)
+    for mask, radius, opacity in zip(masks, (2.1, 1.1, 2.8), (.74, strength, strength*.88)):
+        shade = np.maximum(shade, np.asarray(mask.filter(ImageFilter.GaussianBlur(radius)))*(opacity/255))
+    foot = np.hypot(np.maximum(abs(fx)-157, 0), np.maximum(abs(fy-227)-260, 0))
+    shade = np.maximum(shade, .86*np.exp(-foot/42))
+    shade = np.maximum(shade, .57*np.exp(-abs(fy-wall)/36))
+    if name == 'safari':
+        shade = np.maximum(shade, .69*np.exp(-abs(fy-wall)/135))
+    pixels = np.asarray(base, dtype=float)*(1-shade[..., None]*[1, .94, .79])
+    u, v, _, _ = tiles[name]
+    atlas.paste(Image.fromarray(np.uint8(np.clip(pixels, 0, 255))), (int(u), int(v)))
+
+
+def aisle(name, rug, trim):
+    hall = name == 'hall'
+    stone = [92, 113, 145] if hall else [55, 51, 79]
+    noise = np.random.default_rng(42)
+    # Narrow chamfers along the grout and fine mineral streaks.
+    a, b = fx+56, fy+56
+    tint = noise.uniform(.78, 1.18, (18, 18))[(a//112).astype(int), (b//112).astype(int)]
+    edge = np.minimum(abs((a+56)%112-56), abs((b+56)%112-56))
+    vein = np.sin(fx*.043 + fy*.084 + 2*np.sin(fy*.057+fx*.03))
+    tint += .07*vein - .12*vein**12
+    tint *= .44 + .56*np.clip(edge/4, 0, 1)
+    tint += .14*np.exp(-((edge-4)/2)**2)
+    floor = tint[..., None]*stone
+    x = abs(fx)
+    floor[x < 356] = rug
+    def inlay(distance, width):
+        coverage = np.clip(.5+(width-distance)*SCALE, 0, 1)[...,None]
+        floor[:] += (trim-floor)*coverage
+
+    for pos, width in [(350, 4), (337, 1.9), (259, 1.9), (247, 3)]:
+        inlay(abs(x-pos), width)
+    dy = abs((fy+34)%68-34)
+    diamond = abs(x-298)*1.3+dy
+    inlay(abs(diamond-23)/1.64, 2.2)
+    inlay(diamond/1.64, 4.8)
+    floor *= (1+noise.normal(0, .026, fx.shape))[..., None]
+    floor_tile(name, '252335' if not hall else '536385')
+    return floor
+
+
+def manor():
+    floor = aisle('manor', (91, 13, 43), (188, 120, 53))
+    lights = []
+    front(0, WALL, 0, 14000, 3900, '27213e', levels=(.2, .4, 1, .8))
+    for z, h, c in [(0, 16, '694239'), (482, 11, '704555'), (499, 5, 'c5996b')]:
+        front(0, WALL, z, 4600, h, c)
+    # Moonlit lancets framed by walnut panelling.
+    for x in range(-2040, 2041, 240):
+        for width, colour in [(213, '160f2b'), (190, '65455b'), (175, '221b41'), (153, '7074bf')]:
+            front(x, WALL, 70, width, 295, colour, levels=(.48, .54, 1, .85))
+            quad([(x-0.1,WALL,460), (x+.1,WALL,460),
+                  (x+width/2,WALL,365), (x-width/2,WALL,365)], colour)
+        for z in (108, 233):
+            quad([(x,WALL,z+42), (x+28,WALL,z), (x,WALL,z-42), (x-28,WALL,z)], 'a4d5ef')
+        for offset in (-33, 33):
+            front(x+offset, WALL, 70, 7, 333, '241e40')
+        for z in (163, 295, 360):
+            front(x, WALL, z, 156, 7, '241e40')
+        box(x, WALL, 60, 200, 21, 12, 'ba8362', '845045', '421e33')
+    # Brass candelabra with amber flames, set along both sides of the rug.
+    start = len(vertices)
+    for y in (-86, 190, 471, 802):
+        for x in (-389, 389):
+            lathe(x, y, 0, [(55,0,'492038'), (55,7,'e9a549'), (52,11,'854032'),
+                            (41,17,'e59a47'), (22,23,'834144'), (14,35,'ffc867'),
+                            (18,44,'e39337'), (9,54,'ba7246'), (9,117,'e79730'),
+                            (16,125,'ffc965'), (11,135,'efaa55'), (23,158,'8b4941'), (0,160,'000000')], 12)
+            box(x, y-6, 148, 143, 12, 10, 'ffd281', 'a85434', '79313d')
+            for offset in (-63, 0, 63):
+                h = 70 if offset == 0 else 41
+                lights.append((x+offset, y, 176+h))
+                lathe(x+offset, y, 158, [(18,0,'be6725'), (20,6,'ffbe50'), (11,10,'ffdda2'),
+                      (10,h,'fff1c1'), (2,h+1,'56231c'), (2,h+6,'ff6412'),
+                      (12,h+15,'ffab15'), (7,h+27,'ffdc30'), (0,h+48,'fffab0')], 8)
+
+
+    # Cool shafts from the lancets and warm light falling on the runner.
+    floor += np.exp(-((abs((fx-.45*fy+120)%240-120)/65)**4 + ((fy+110)/245)**2))[...,None]*[14,27,51]
+    for x, y, z in lights:
+        falloff = np.exp(-((fx-x)**2+(fy-y)**2)/116**2)
+        floor += falloff[...,None]*[52,24,5]
+    bake('manor', floor, start, (.61, .65), .61, WALL)
+    # Additive glow cards are part of the cached room, not the live table.
+    global flame_start
+    flame_start = len(vertices)
+    yy, xx = np.mgrid[-64:64, -64:64]
+    r = (xx+.5)**2 + (yy+.5)**2
+    glow = np.exp(-r/610)*.39 + np.exp(-r/80)*.89
+    tile('glow', 512, 512, Image.fromarray(np.uint8(np.clip(glow*255,0,255))).convert('RGB'))
+    for x, y, z in lights:
+        quad([(x-85,y-60,z+60), (x+85,y-60,z+60),
+              (x+85,y+60,z-60), (x-85,y+60,z-60)], 'ff901c', 'glow')
+
+
+trainer_end = len(vertices)
+manor()
+manor_end = len(vertices)
+
+
+def safari():
+    # Keep a clear path through the rainforest. Paint the ground cover and
+    # filtered sun directly into the floor, reserving geometry for the canopy.
+    rand = random.Random(147)
+    noise = np.random.default_rng(59)
+
+    def clouds(width):
+        field = Image.fromarray(noise.random((width, width), dtype=np.float32))
+        return np.asarray(field.resize((512, 512), Image.Resampling.BICUBIC))
+
+    light = .52*clouds(14) + .32*clouds(42) + .16*clouds(112)
+    sun = np.clip(4*(light-.58), 0, 1)
+    grass = [17, 67, 55] + light[...,None]*[52, 94, 19] + sun[...,None]*[67, 55, 11]
+    trail = [151, 110, 63] + light[...,None]*[82, 91, 61]
+    edge = abs(fx) - 276 - 23*np.sin(fy/103) - 48*(clouds(63)-.5)
+    amount = np.clip((12-edge)/24, 0, 1)[...,None]
+    ground = grass*(1-amount) + trail*amount
+    ground *= (1+noise.normal(0, .046, fx.shape))[...,None]
+    surface = Image.fromarray(np.uint8(np.clip(ground, 0, 255)))
+    pen = ImageDraw.Draw(surface)
+    for _ in range(5200):
+        u, v = rand.randrange(512), rand.randrange(512)
+        if edge[v,u] < 0:
+            pen.ellipse((u,v,u+2,v+1), rand.choice(('#cfad68','#967343','#f1ce84')))
+        else:
+            c = rand.choice(('#84b543','#226441','#95bf4b','#4a973d','#336d32'))
+            pen.polygon([(u,v), (u+rand.randint(-4,4), v-6), (u+2,v-1)], c)
+    floor_tile('safari', '22523e')
+    treeline()
+    start = len(vertices)
+
+    def tree(x, y, h, radius):
+        # The ridges broaden into buttress roots, not a separate base.
+        lean = rand.uniform(-.23,.23)
+        n = 12
+        roots = [rand.uniform(1.7,2.1) if j%2 else 1.05 for j in range(n)]
+        last = None
+        for t, width in [(0,1), (.15,.9), (.55,.72), (1,.56)]:
+            ring = []
+            for j in range(n):
+                a = j*math.tau/n
+                r = radius*width*(roots[j] if not t else 1+.08*math.sin(5*j))
+                ring.append((x+r*math.cos(a)+h*t*lean,y+r*math.sin(a),h*t))
+            if last:
+                for j in range(-n//2, n//2):
+                    tone = ('653733','95502e','b16b36','804431')[j%4]
+                    quad([ring[j],ring[j+1],last[j+1],last[j]], tone,
+                         levels=(.84,.99,.73,.60) if t > .15 else (.77,.68,.37,.45))
+            last = ring
+        return x+h*lean
+
+    def leaves(x, y, z, size, count, crown):
+        # A curved midrib and overlapping pairs of leaflets. Draw the far
+        # fronds first so a near one can hang in front of the trunk.
+        phase = rand.random()*math.tau
+        for a in sorted((phase+i*math.tau/count for i in range(count)), key=math.sin):
+            length = size*rand.uniform(.74,1.14)
+            lift = rand.uniform(.12,.38) if crown else rand.uniform(.38,.75)
+            fall = .47 if crown else .19
+            def point(u, v, fold=0):
+                height = lift*math.sin(math.pi*u*.78) - fall*u*u - fold
+                return (x+length*(u*math.cos(a)-v*math.sin(a)),
+                        y+length*(u*math.sin(a)+v*math.cos(a)), z+length*height)
+            shade, lime = rand.choice([('116444','59ac39'), ('248443','94c838'),
+                                       ('0f7555','58bd58'), ('427f2c','aec944')])
+            steps = 7 if crown else 4
+            for j in range(steps):
+                u, end = j/steps, (j+1)/steps
+                width = .21*math.sin((u+.05)*math.pi)**.65
+                for sign, colour in [(-1,shade), (1,lime)]:
+                    outer = .005 if j+1==steps else width*.87
+                    gap = .045 if crown else 0
+                    quad([point(u,0),point(end,0),point(end+gap,sign*outer,.32*outer),
+                          point(u+.09,sign*width,.30*width)], colour,
+                         levels=(.60+.36*u, .74+.26*u, .85+.15*u, .66+.25*u))
+
+    # Set the far grove well behind the first pair of palms. Stagger bases
+    # and keep the path clear of root flares, even at the shallow pitch.
+    # Break up the horizon during the low opening flyover. Let the last
+    # few trunks recede into the painted grove at the sides.
+    for i in range(-10,11):
+        x = 151*i+rand.randint(-32,32)
+        y = -323+rand.randint(-37,37)-min(74,max(0,abs(i)-5)*15)
+        h = rand.randint(155,260)
+        cx = tree(x, y, h, rand.randint(23,39))
+        for dx, dy, dz, r in [(0,-8,24,91), (-53,12,-9,59), (51,19,-23,54), (0,61,-17,48)]:
+            tint = rand.choice(('50a73e','6cb334','449343','7ab442'))
+            lathe(cx+dx, y+dy, h+dz, [(16,-.71*r,'104836'), (.92*r,-.39*r,'196c40'),
+                  (r,.14*r,'328d44'), (.65*r,.61*r,tint), (0,.71*r,tint)], 8)
+    rand.seed(89)
+    for side in (-1,1):
+        for j in range(19):
+            y = -247+62*j+rand.randint(-8,8)
+            x = side*(235+20*math.sin(y/103)+rand.randint(-9,9))
+            r = rand.randint(21,29)
+            lathe(x,y,0,[(r,0,'70523a'),(r-2,5,'ceb784'),(r-6,9,'e4d399'),(0,10,'ead6a1')], 7)
+    for row in (-155, 115, 413, 739):
+        for side in (-1,1):
+            y = row+rand.randint(-27,27)
+            x = side*rand.randint(415,492)
+            h = rand.randint(144,191)
+            cx = tree(x,y,h,34)
+            leaves(cx,y,h,154,10,True)
+            for dx, dy in [(342,54), (536,93), (391,148)]:
+                x = side*(dx+rand.randint(-21,21))
+                leaves(x,y+dy,0,rand.randint(47,76),7,False)
+                if dx == 342:
+                    for offset, height in [(-14,38), (4,55), (16,34)]:
+                        lathe(x+offset,y+dy,0,[(4,0,'18683d'), (5,height-20,'c92c29'),
+                              (10,height-8,'ff6726'), (6,height,'ffb81b'), (0,height+9,'ffda51')], 6)
+    bake('safari', surface, start, (.52, .72), .65, Y0)
+
+
+safari()
+safari_end = len(vertices)
+
+
+def hall():
+    floor = aisle('hall', (28, 54, 132), (238, 199, 110))
+    front(0, WALL, 0, 14000, 3900, '4579a0', levels=(.32, .36, 1, .95))
+    for z, h, c in [(0, 12, '2c3457'), (427, 12, 'f8cf66'), (441, 29, '283352')]:
+        front(0, WALL, z, 4600, h, c)
+    for x in range(-1920, 1921, 240):
+        # Silk pennants with a gold star at the centre.
+        front(x, WALL, 12, 165, 413, 'b8324a', levels=(.7, .8, 1, .9))
+        for dx in (-76, 76):
+            front(x+dx, WALL, 12, 6, 413, 'ffd88a')
+        for i in range(5):
+            a = i*math.tau/5
+            def star(t, r):
+                return (x+math.sin(t)*r, WALL+1, 83+math.cos(t)*r)
+            quad([star(a,0), star(a-.63,27), star(a,59), star(a+.63,27)], 'ffe590')
+    start = len(vertices)
+    for y in (-60, 300, 666, 998):
+        for x in (-374, 374):
+            box(x, y-79, 0, 158, 158, 10, '9196b4', '393858', '262c50')
+            box(x, y-73, 10, 146, 146, 28, 'eee4ca', 'a6acc5', '67688b')
+            box(x, y-75, 38, 150, 150, 5, 'fff3d4', 'd4a84e', '905924')
+            # Fluted podium, gold cup, handles and a highlight around the lip.
+            lathe(x, y, 43, [(74,0,'bd782f'), (71,12,'ffe493'), (55,20,'babddd'),
+                  (55,101,'dadff7'), (66,108,'f5ba52'), (74,121,'fff8c6'), (0,121,'ffffff')], 16)
+            for sign in (-1, 1):
+                for i in range(12):
+                    def handle(j, radius):
+                        a = math.tau*j/12
+                        return (x+sign*(63+radius*math.cos(a)), y+12, 258+radius*1.19*math.sin(a))
+                    quad([handle(i,31), handle(i+1,31), handle(i+1,21), handle(i,21)],
+                         'ffe38b' if i < 6 else 'dc8627', levels=(1,.94,.66,.74))
+            lathe(x, y, 164, [(44,0,'9b4d29'), (44,10,'ffdc6b'), (13,24,'e89b38'),
+                  (13,46,'ffdd72'), (39,58,'e39a32'), (57,112,'ffe882'),
+                  (62,117,'fff3b1'), (55,122,'bb6120'), (49,113,'e29a32'),
+                  (41,105,'ffa62a'), (30,96,'c9751f'), (21,93,'9d4c13'), (0,92,'000000')], 20)
+
+
+    floor += np.exp(-((abs(fx)-359)/205)**2)[...,None]*[18,15,10]
+    bake('hall', floor, start, (-.56, .64), .65, WALL)
+
+
+hall()
+hall_end = len(vertices)
+
+collection_atlas = atlas
+atlas = original_atlas
 for i, surface in enumerate(floors):
     # Local contact shadows and softer indirect occlusion, baked once.
     room = i
@@ -526,13 +859,15 @@ for i, surface in enumerate(floors):
     atlas.paste(ImageChops.multiply(surface, mask), (i*512, 0))
 
 with Path(sys.argv[1]).open("w") as out:
-    print(f"#define ROOM_SIZE {SIZE}\n#define ROOM_SPLIT {split}\nstatic const RoomVertex kRooms[] = {{", file=out)
+    print(f"#define ROOM_SIZE {SIZE}\n#define ROOM_SPLIT {split}\n#define TRAINER_END {trainer_end}\n#define FLAME_START {flame_start}\n#define MANOR_END {manor_end}\n#define SAFARI_END {safari_end}\n#define HALL_END {hall_end}\nstatic const RoomVertex kRooms[] = {{", file=out)
     for vertex in vertices:
         print("{" + ",".join("{" + ",".join(map(str, field)) + "}" for field in vertex) + "},", file=out)
-    print("};\nstatic const unsigned char kRoomAtlas[] =", file=out)
-    data = atlas.convert("RGBA").tobytes()
+    print("};", file=out)
     escapes = [f'\\{b:03o}' for b in range(256)]
-    for i in range(0, len(data), 64):
-        print('"' + ''.join(escapes[b] for b in data[i:i+64]) + '"', file=out)
-    print(";", file=out)
-print(f"Room triangles: neon {split//3}, trainer {(len(vertices)-split)//3}")
+    for name, page in [('kRoomAtlas', atlas), ('kCollectionAtlas', collection_atlas)]:
+        print(f"static const unsigned char {name}[] =", file=out)
+        data = page.convert("RGBA").tobytes()
+        for i in range(0, len(data), 64):
+            print('"' + ''.join(escapes[b] for b in data[i:i+64]) + '"', file=out)
+        print(";", file=out)
+print(f"Room triangles: neon {split//3}, trainer {(trainer_end-split)//3}")

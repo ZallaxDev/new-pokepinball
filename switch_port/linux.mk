@@ -41,7 +41,7 @@ DATA64_ARRAY_ALIGN := 16
 # The AppImage (only the import build's can be given to anyone: the other
 # carries the game's data, and its name says so), and the program in it
 # without its debugging information (the build's keeps it).
-APPIMAGE_NAME := pokepinball-linux-x86_64$(if $(IMPORT),,-private)
+APPIMAGE_NAME := $(GAME_SLUG)-linux-x86_64$(if $(IMPORT),,-private)
 APPIMAGE := $(BUILD)/$(APPIMAGE_NAME).AppImage
 LINUX_EXE := $(BUILD)/stripped/pinballnx
 $(LINUX_EXE): $(TARGET)

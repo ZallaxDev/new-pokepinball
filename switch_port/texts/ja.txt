@@ -1,0 +1,625 @@
+# The game's texts in Japanese. The same keys as en.txt, which is the reference
+# and explains each section and the format. A {value} goes where the sentence
+# needs it, without the :d of the English.
+
+
+[format]
+thousands = ,
+decimal = .
+percent = {number}%
+degrees = {number}°
+metres = {number} m
+kilograms = {number} kg
+feet_inches = {feet}フィート{inches}インチ
+pounds = {number}ポンド
+megabytes = {number} MB
+
+[hint]
+choose = 決定
+back = もどる
+close = とじる
+cancel = キャンセル
+delete = 消す
+continue = つづける
+quit = やめる
+open = ひらく
+
+[link]
+title = 通信ケーブル
+no_partner = 通信の相手が見つかりません。
+no_dex = 通信でずかんを交換することはできません。
+no_scores = 通信でスコアを交換することはできません。
+
+[table]
+ruby = ルビー
+sapphire = サファイア
+
+[title]
+press_start = STARTボタンをおしてね
+tap_to_start = 画面をタップしてね
+game_start = ゲームスタート
+continue = つづきから
+pokedex = ポケモンずかん
+options = せってい
+hi_score = ハイスコア
+delete_save = セーブデータを消しますか？
+yes = はい
+no = いいえ
+select = けってい
+back = もどる
+field_select = フィールドセレクト
+mode_new = ニュー
+mode_classic = クラシック
+best_score = {table}のベストスコア
+ball_speed = ボールのはやさ
+speed_normal = ふつう
+speed_slow = おそい
+
+[area]
+forest = 森
+plains = 草原
+ocean = 海
+cave = どうくつ
+safari = サファリゾーン
+volcano = 火山
+lake = みずうみ
+wilderness = あれち
+ruins = いせき
+
+[ball]
+poke = モンスターボール
+great = スーパーボール
+ultra = ハイパーボール
+master = マスターボール
+
+[shop]
+title = フレンドリィショップ
+latios = ラティオス
+latias = ラティアス
+ball_saver = ボールセーバー{seconds}秒
+ball_upgrade = ボールのランクアップ
+bonus_time = ボーナスステージ+30秒
+pichu = ピチューセーバー
+spheal_whiscash = タマザラシとナマズン
+spheal_pelipper = タマザラシとペリッパー
+extra_ball = エクストラボール
+saver_30_help = これから30秒の間にボールが落ちても、{latios}が発射台にもどしてくれる。
+saver_60_help = これから1分の間にボールが落ちても、{latios}が発射台にもどしてくれる。
+saver_90_help = 90秒の間、{latios}がアウトホールを見はってくれる。
+ball_upgrade_help = ボールのランクが1つ上がり、当てるたびに点がふえる。\n{from}から{to}へ
+bonus_time_help = 次のボーナスステージが30秒長くなる。
+pichu_help = ピチューがピカチュウといっしょにアウトレーンを守る。
+spheal_help = タマザラシのボーナスステージへ行ける。
+extra_ball_help = このゲームのボールが1つふえる。
+need_coins = コインがあと{coins}まい足りない
+sold_out = 売り切れ
+bought = 買った！
+buy = 買う
+leave = 出る
+
+[evolution]
+title = 進化
+from = {name}から
+stage = だんかい
+evolve = 進化させる
+done = 進化した！
+
+[caught]
+title = つかまえた！
+number = ずかんNo.{number}
+new = ずかんに新しく登録
+
+[banner]
+catch = ゲットだぜ！
+catch_help = バンパーに当てて、ポケモンをあらわそう
+evolution = 進化！
+evolution_help = 進化させるポケモンをえらぼう
+travel = 旅立ち！
+travel_help = レーンを通って、まん中へ
+jirachi = ジラーチ！
+jirachi_help = 星にねがいを
+triple = トリプルヒット！
+triple_help = {name}がポケモンをあらわす
+ball_saved = ボールセーブ！
+time_up = タイムアップ！
+
+[travel]
+title = 旅立ち
+question = 行き先は\n{area}？
+from = いまいる場所：{area}
+go = 行く
+stay = とどまる
+new_area = 新しいエリア
+
+[bonus]
+title = ボールボーナス
+balls_left = のこり{balls}こ
+last_ball = ラストボール
+caught = つかまえたポケモン
+evolutions = 進化
+areas = おとずれたエリア
+slots = スロット
+pika_saver = ピカセーバー
+score = スコア
+subtotal = 小計
+total = 合計
+skip = スキップ
+speed_up = はやおくり
+
+[over]
+final_score = 最終スコア
+caught = {count}ひきゲット
+high_score = ハイスコアこうしん！・{table}で{rank}位
+
+[stage]
+title = ボーナスステージ
+play = あそぶ
+cleared = クリア！
+yours = {name}をつかまえた！
+beaten = {name}をたおした
+spheal = タマザラシのけっか
+spheal_in = ネットに入ったタマザラシ
+balls_in = ネットに入ったボール
+
+[pause]
+title = ポーズ
+options = せってい
+save = セーブしてやめる
+quit = セーブしないでやめる
+continue_help = 台にもどって、続きから遊ぶ。
+options_help = 音、画面、操作、カメラ。
+save_help = ゲームを残して、タイトルから続けられる。
+quit_help = タイトルにもどる。このゲームは消える。
+accept = OK
+resume = 再開
+quit_question = セーブしないでやめますか？
+quit_text = このゲームは消えてしまいます。
+
+[scores]
+title = ハイスコア
+title_new = 新記録
+you = あなた
+new = ハイスコアこうしん！
+best = ベストスコア！
+enter_name = {table}で{rank}位！名前を入力してください
+key_delete = 消す
+key_ok = OK
+key_space = スペース
+letter = 文字
+move = 移動
+next = 次へ
+previous = もどる
+board = 台
+tap = タップでつづける
+press_start = STARTボタンをおしてね
+dex_complete = ずかん完成！
+dex_complete_text = すべてのポケモンをつかまえた。おめでとう！
+dex_complete_ok = OK
+delete = ハイスコアを消しますか？
+delete_text = 両方の台が、はじめのスコアにもどります。
+
+[dex]
+title = ポケモンずかん
+caught = つかまえた
+by_link = 通信
+seen = 見た
+unseen = まだ見ていない
+caught_count = つかまえた数{count}/{all}
+seen_count = 見つけた数{count}
+height = 高さ
+weight = 重さ
+category = 分類
+not_seen = まだ見たことのないポケモンです。
+not_caught = つかまえると、くわしい説明が見られます。
+read = 説明を読む
+page = ページ
+entry = 説明
+delete = ずかんを消しますか？
+delete_text = 見たポケモンも、つかまえたポケモンも、すべて消えます。
+
+[language]
+badge = 言語
+step = 言語
+title = 言語をえらんでください
+later = あとで、せっていから変えられます。
+system = システム
+soon = 近日
+
+[rom]
+badge = あなたのゲーム
+step = ゲーム
+title = あなたのROMが必要です
+why = このソフトには元のゲームが入っていません。お持ちの『Pokémon Pinball: Ruby & Sapphire』の北米版（.gbaファイル）をえらんでください。
+choose = ファイルをえらぶ
+once = 読みこむのは一度だけです。ファイルが変えられたり、どこかへ送られたりすることはありません。
+drop = このウィンドウにファイルをドロップすることもできます。
+again = もう一度ROMが必要です
+again_text = ゲームのデータがこわれていて、直せません。もう一度ROMをえらんでください。セーブデータはそのまま残ります。
+list = ファイルをえらぶ
+above = 上のフォルダ
+empty = ここには.gbaファイルもフォルダもありません。
+checking = ROMをチェックしています…
+preparing = 台を準備しています…
+moment = 少し時間がかかります。今回だけです。
+ready = 正しいROMです！
+ready_text = もうROMをたずねられることはありません。
+last = 最後の準備をしています…
+last_text = 少し時間がかかります。今回だけです。
+stop = 中止しますか？
+stop_text = ここまでの作業は消え、もう一度ファイルをえらぶことになります。ROMはそのままです。
+stop_yes = 中止
+stop_no = つづける
+another = ほかのファイルをえらぶ
+try_again = もう一度ためす
+close = ゲームをとじる
+not_game = このゲームではありません
+not_game_text = 「{file}」は『Pokémon Pinball: Ruby & Sapphire』ではありません。
+region = ほかの地域のバージョンです
+region_text = このファイルは{region}版です。必要なのは北米版で、そのコードはBPPEです。
+cut = ファイルが完全ではありません
+cut_text = {total}のうち{have}しかありません。元のデータからもう一度コピーして、ためしてください。
+long = ファイルが大きすぎます
+long_text = 元の8 MBより大きいので、このROMは変えられています。正確なコピーが必要です。
+changed = 正確なコピーではありません
+changed_text = ROMがこわれているか、変えられています（翻訳、チート、パッチなど）。元とまったく同じコピーが必要です。
+zip = ファイルが圧縮されています
+zip_text = 「{file}」から.gbaファイルを取り出して、それをえらんでください。
+unopened = ファイルを開けません
+unopened_text = ファイルがもうないか、読みこむ権限がありません。
+unread = ファイルを最後まで読めません
+unread_text = 読みこみがとちゅうで失敗しました。ファイルのあるカードやディスクを確かめるか、別の場所にコピーしてください。
+space = 空き容量が足りません
+space_text = データを保存するには{size}の空きが必要です。空きを作って、もう一度ためしてください。
+folder = データを保存できません
+folder_text = フォルダに書きこめません。権限を確かめるか、カードがロックされていないか確かめてください：
+memory = メモリが足りません
+memory_text = ほかのソフトをとじて、もう一度ためしてください。
+applet = ゲームから起動してください
+applet_text = 最初の1回は、本体のメモリをすべて使います。これをとじて、Rボタンをおしながら好きなゲームを起動し、表示されるhomebrewメニューから開いてください。2回目からは、アルバムからでも開けます。
+pack = ゲームのデータを開けません
+pack_text = それを使っているかもしれないほかのソフトをとじて、もう一度ためしてください。
+failed = 完了できませんでした
+failed_text = ゲームの準備中に問題が起きました。もう一度ためしてください。また起きるときは、log.txtに原因が書かれています。
+
+[pick]
+window = 開いたウィンドウでファイルをえらんでください。
+searching = SDカードをさがしています…
+found = SDカードで見つかりました
+browse = フォルダからさがす
+drives = ドライブ
+filter_gba = ゲームボーイアドバンスのROM
+filter_all = すべてのファイル
+
+[models]
+badge = 3Dモデル
+step = モデル
+title = 3Dのポケモン
+why = 遊ぶのに必要です。ダウンロードは一度だけ：{size}。
+download = ダウンロード
+go_on = ダウンロードをつづける
+try_again = もう一度ためす
+part_here = {total}のうち{have}はダウンロードずみ
+by_hand = 通信できないときは、models.packをここにコピーしてください：
+connecting = 接続しています…
+downloading = 3Dのポケモンをダウンロードしています…
+checking = ファイルをチェックしています…
+ready = 完了！
+progress = {have} / {total}
+percent = {number}%
+stop = 中止
+failed = 完了できませんでした
+no_connection = 接続がありません。ネットワークを確かめて、もう一度ためしてください。ダウンロードした分は残ります。
+server = いまサーバーにファイルがありません。あとでためすか、ゲームの新しいバージョンをさがしてください。
+disk = ファイルを保存できません。空きを作って、もう一度ためしてください。
+wrong = ダウンロードしたものが正しいファイルではありません。もう一度ためすか、ゲームの新しいバージョンをさがしてください。
+wrong_copy = ゲームのフォルダにあるmodels.packがこわれているか、ちがうバージョンです。
+
+[update]
+badge = アップデート
+row = アップデート
+row_help = ゲームの新しいバージョンをさがして、インストールします。
+check = さがす
+auto = アップデートをさがす
+auto_help = ゲームをはじめるたびに、新しいバージョンがあるか一度だけ確かめます。あなたのことは何も送りません。
+corner = {version}があります
+looking = 新しいバージョンをさがしています…
+latest = 最新のバージョンです
+latest_why = いまのバージョンは{version}です。
+unknown = 確かめられませんでした
+unknown_why = 接続がないか、いまは新しいバージョンがあるか分かりません。
+found = バージョン{version}があります
+found_why = いまのバージョンは{version}です。セーブ、設定、モデルはそのまま残ります。
+get = アップデート（{size}）
+page_why = このゲームは自分ではアップデートできません。新しいバージョンはこのページからダウンロードしてください：
+open_page = ページをひらく
+not_now = あとで
+downloading = 新しいバージョンをダウンロードしています…
+server = いまサーバーにファイルがありません。あとでもう一度ためしてください。
+wrong = ダウンロードしたものが正しいファイルではないので、インストールしませんでした。あとでためしてください。
+ready = バージョン{version}の準備ができました
+restart = いますぐ再起動
+restart_why = ゲームをとじて、新しいバージョンでもう一度はじめます。
+install = インストール
+install_why = Androidが確かめてからインストールし、ゲームをとじます。そのあとで、もう一度ひらいてください。
+installing = バージョン{version}をインストールしています…
+refused = インストールされませんでした
+refused_why = Androidがインストールしなかったか、中止されました。いまのバージョンはそのままです。
+went_back = 新しいバージョンをインストールできませんでした
+went_back_why = バージョン{version}にもどりました。セーブなどはそのままです。オプションからもう一度ためせます。
+ok = OK
+
+[options]
+title = せってい
+tab_game = ゲーム
+tab_controls = 操作
+tab_sound = サウンド
+tab_picture = 画面
+tab_camera = カメラ
+tab_room = 部屋
+tag_gba = GBA
+tag_new = NEW
+tag_pc = PCのみ
+change = 変更
+set = 設定
+restore = もどす
+play = 再生
+press_button = ボタンをおしてください
+off = オフ
+on = オン
+card_game = 言語とヒントはすぐに変わります。台のポケモンと背景は、次の台から変わります。
+card_touch = 変更は台に反映されます。ゲーム中は、ポーズボタンでこのせっていのメニューが開きます。
+card_pad = 変更は台に反映されます。ゲーム中は、{key}で台の上にこのせっていが開き、すぐに確かめられます。
+sound_test = サウンドテスト
+sound_tap = 曲をタップして聞く
+sound_pick = 曲をえらんでおす
+
+[controls]
+gba_buttons = GBAのボタン・{setup}
+own = カスタム
+on_this_port = この移植版
+left_flipper = 左フリッパー
+right_flipper = 右フリッパー
+nudge_left = 左にゆらす
+nudge_right = 右にゆらす
+nudge_up = 上にゆらす
+flippers = フリッパー
+nudge = ゆらす
+zoom = ズーム
+options = せってい
+fingers = 指で
+finger_flippers = 下の左か右
+finger_nudge = まん中をタップ
+finger_look = まん中をドラッグ
+finger_zoom = ピンチ
+finger_tilt = 2本指で上か下へ
+look = 台を上下に見わたす
+tilt = カメラをかたむける
+
+[opt]
+language = 言語
+language_help = メニューとゲーム内の文章の言語。
+pokemon = 台のポケモン
+pokemon_help = あるものは3Dモデルにするか、元のスプライトのままにする。
+pokemon_sprites = 元のスプライト
+pokemon_3d = 3Dモデル
+backgrounds = 台の背景
+backgrounds_help = ピクセルのフィルターとは別に、台の絵をえらぶ。
+backgrounds_original = オリジナル
+backgrounds_remastered = リマスター
+hints = ボタンのヒント
+hints_help = 各画面で使えるボタンを、下に表示する。
+motion = 動きをへらす
+motion_help = モンスターボールのワイプのかわりにシンプルなフェード。この画面のバウンドもなし。
+setup = ボタン配置
+setup_help = GBAの4つの配置と、カスタム。どれをえらんでも、{flippers}と{nudge}でフリッパーとゆらしが使える。
+setup_own = カスタム
+left_flipper = 左フリッパー
+right_flipper = 右フリッパー
+nudge_left = 左にゆらす
+nudge_right = 右にゆらす
+nudge_up = 上にゆらす
+bind_help = {a}をおしてから、新しいボタン（2つ同時でもよい）をおす。{start}でキャンセル。
+touch = タッチ操作
+touch_help = 画面の場所でフリッパーとゆらし。ドラッグとピンチでカメラを動かす。
+touch_only = 画面の場所でフリッパーとゆらし。指だけで遊んでいる間はオンのまま。オフにするにはコントローラーをつなぐ。
+touch_handheld = 携帯モードでは、画面の場所でフリッパーとゆらし、ドラッグとピンチでカメラを動かす。TVモードでは画面にさわれない。
+rumble = 振動
+rumble_help = 元のゲームと同じように、ボールが当たるとコントローラーが振動する。
+rumble_phone = 元のゲームと同じように、ボールが当たるとコントローラーが振動する。指で遊ぶときは、スマホが振動する。
+rumble_low = 弱
+rumble_medium = 中
+rumble_high = 強
+volume = 音量
+volume_help = ゲーム全体の音。
+menu_sounds = メニューの音
+menu_sounds_help = 新しいメニューの音（タブ、スイッチ、画面の切りかえ）。
+classic_music = クラシックサウンドトラック
+classic_music_help = リマスター曲のかわりに元の音楽を流す。クラシックモードのゲームではいつも元の音楽。
+music_test = ミュージックテスト
+music_test_help = ゲームの34曲。{key}で再生。
+music_test_touch = ゲームの34曲。
+sound_test = サウンドテスト
+sound_test_help = ゲームの184の音。{key}で再生。
+sound_test_touch = ゲームの184の音。
+default_look = はじめの見た目
+default_look_help = 画面、エフェクト、部屋をはじめの状態にもどす。カメラはそのまま。
+head_quality = 画質
+resolution = 解像度
+resolution_screen_help = 台をえがくサイズ。オートは画面に合わせる。
+resolution_auto = オート
+resolution_window_help = ウィンドウのサイズか、画面のサイズの1つでえがく。
+resolution_window = ウィンドウサイズ
+display = 表示モード
+display_help = 全画面かウィンドウ（F11）。
+display_window = ウィンドウ
+display_full = 全画面
+orientation = 画面の向き
+orientation_help = 携帯モードでは、オートにすると本体の向きに合わせて画面が回る。TVモードでは常に横向き。
+orientation_auto = オート
+orientation_landscape = 横向き
+orientation_portrait = 縦向き
+antialias = アンチエイリアス
+antialias_help = 3Dモデルのふちをなめらかにする。
+art = ピクセルアート
+art_help = くっきり：元のピクセル。なめらか：ふちをなめらかにかき直す。オート：大きな画面ではなめらか。
+art_switch_help = くっきり：元のピクセル。なめらか：ふちをなめらかに（TVモードはHQ）。
+art_sharp = くっきり
+art_smooth = なめらか
+art_auto = オート
+head_effects = エフェクト
+lights = 台のライト
+lights_help = ついたランプが光り、まわりの床を照らす。
+bloom = ブルーム
+bloom_help = 明るい光のまわりの光のにじみ。
+bloom_low = 弱
+bloom_high = 強
+shadows = 影
+shadows_help = スロープ、かべ、フリッパー、ボールが影を落とす（高速：ふちがかたい）。
+shadows_soft = ソフト
+shadows_fast = 高速
+occlusion = アンビエントオクルージョン
+occlusion_help = 面と面が合わさる所を、やわらかく暗くする。
+reflections = ボールの反射
+reflections_help = ボールに台と部屋がうつりこむ。
+trail = 残像
+trail_help = ボールが速いとき、うっすらと残像が出る。
+glass = ガラス
+glass_help = 台をおおうガラスへのうつりこみ。
+vignette = ビネット
+vignette_help = 画面のすみを暗くする。
+colour = 色
+colour_help = 画面全体の色あい。
+colour_neutral = ニュートラル
+colour_vivid = あざやか
+colour_warm = あたたかい
+colour_cool = つめたい
+head_classic = クラシックモード
+classic_size = 画面サイズ
+classic_size_help = 元のピクセルを大きくする。自動：小さすぎなければ、台全体が見える大きさ。
+classic_size_auto = 自動
+view = 視点
+view_help = プレイフィールドは台を画面いっぱいに、マシン全体はバックボックスまで見せる。
+view_playfield = プレイフィールド
+view_machine = マシン全体
+head_main_tables = ルビーとサファイア
+head_bonus_boards = ボーナスステージ
+tilt = かたむき
+tilt_help = カメラの角度（台で十字ボタンの上下を長おし）。
+tilt_keys = カメラの角度（台で上下のやじるしキーを長おし）。
+tilt_touch = カメラの角度（台で2本指を上か下へ）。
+zoom = ズーム
+zoom_help = 台で{keys}を長おし。
+zoom_touch = 台でピンチ。
+height = 高さ
+height_help = 台を上下に見わたす（台で右スティックの上下）。
+height_keys = 台を上下に見わたす（台で{keys}）。
+height_touch = 台を上下に見わたす（台でドラッグ）。
+launch_camera = 発射カメラ
+launch_camera_help = カメラが引くと同時に、手がプランジャーを引く。オフ：カメラは止まったまま、プランジャーだけが動く。
+background_black = 黒
+background_arcade = ゲームセンター
+background_beach = ホウエンのビーチ
+background_night = 夜空
+background_neon = ネオンのゲームセンター
+background_manor = おばけやしき
+background_safari = サファリの森
+background_ice = 流氷
+background_trench = 深海
+background_volcano = 火山
+background_sky_pillar = そらのはしら
+background_hall_of_fame = でんどういり
+background_littleroot = ミシロタウン
+background_bedroom = トレーナーの部屋
+blur = ふちのぼかし
+blur_help = 3Dのけしきのふちを、やわらかくする。
+blur_soft = 弱め
+blur_strong = 強め
+backbox = バックボックスの表示
+backbox_help = バックボックスのディスプレイにスコアを表示（マシン全体の視点）。
+
+[credits]
+title = クレジット
+row = クレジット
+row_help = ゲーム、移植版、3Dポケモン、ライブラリ、フォント、サウンドを作った人たちと、ライセンスの全文。
+open = 見る
+scroll = スクロール
+section = セクション
+fan_port = ファンが作った『Pokémon Pinball: Ruby & Sapphire』の移植版です。Nintendo、Creatures Inc.、GAME FREAK inc.、The Pokémon Companyとは関係がなく、販売するものではありません。
+head_game = 元のゲーム
+game_makers = 開発：Jupiter。発売：NintendoとThe Pokémon Company。
+head_port = この移植版
+port_licence = この移植版独自の制作物は、CC BY-NC-SA 4.0のライセンスです。クレジットを表示し、営利目的でなく、同じライセンスで公開するかぎり、共有と改変ができます。ゲーム、デコンパイル、3Dモデル、ライブラリはふくまれません。
+ai = この移植版の制作にはAIツールが使われました。どのように使ったかは、リポジトリのAI_DISCLOSURE.mdに書かれています。
+head_decomp = デコンパイル
+decomp = ゲームのロジックはこれからコンパイルされています。ライセンスが書かれていないため、ここにクレジットとして記すのみで、再ライセンスはしていません。
+sound_engine = サウンドエンジンは、コミュニティが作ったGBAの音楽エンジンのC言語版です：
+head_models = 3Dポケモン
+models = 各モデルは作者のライセンスのままです。ゲームでは、ポーズをつけ、一部を切り取り、色をぬり直し、シンプルにし、変換しています。ライセンスの中には営利目的の利用を認めないものもあります。リポジトリのMODELS.mdに、それぞれへのリンクがあります。
+models_missing = 次のモデルのファイルには、作者もライセンスも書かれていません：
+head_scenery = ミシロタウンの はいけい
+scenery = ミシロタウン、101ばんどうろ、コトキタウンは Emerald 3DS からのものです。ボクセルの けしきと 木は CC BY-NC-SA 4.0 です。
+head_libraries = ライブラリ
+head_fonts = フォント
+head_tools = 制作に使ったツール
+head_sounds = サウンド
+sounds_rest = ほかのすべての効果音と音楽は、プレイヤーのROMから取り出した、ゲーム本来のものです。
+music = この移植のために作られたリマスターサウンドトラック：
+sounds_rest_remastered = ほかのすべての効果音と、リマスターされていない曲は、プレイヤーのROMから取り出した、ゲーム本来のものです。
+head_texts = ライセンス文
+texts = ゲームにふくまれるライセンスの全文。
+
+[guide]
+step = {step} / {steps}
+paused = ポーズちゅう
+launch = はっしゃ
+launch_touch = 画面の右下をおしつづけて、はなすとボールをはっしゃします。
+launch_buttons = ボタンをおしつづけて、はなすとボールをはっしゃします。
+launch_keys = キーをおしつづけて、はなすとボールをはっしゃします。
+hold = おしつづける · はなす
+flippers = フリッパー
+flippers_touch = 左下か右下をタッチ：それぞれのがわのフリッパーがうごきます。
+flippers_buttons = それぞれのボタンでフリッパーがうごきます。
+flippers_keys = それぞれのキーでフリッパーがうごきます。
+nudge = 台をゆらす
+nudge_touch = まんなかをすばやくタップすると、台がゆれてボールがうごきます。
+nudge_buttons = ボールがにげそうなときは、台をゆらしてコースをかえよう。
+nudge_sides = 左か右にゆらす
+tap = タップ
+camera = カメラ
+camera_text = 3つともためしてみよう。えらんだ見えかたはつぎのゲームでもつかわれます。
+skip = ガイドをとばす
+
+[collection]
+menu = コレクション
+title = コレクション
+tab_backgrounds = はいけい
+tab_hands = 手
+use = つかう
+in_use = つかっている
+locked = まだつかえない
+unlocked = ゲット
+now_in_use = {name}をつかっています
+from_start = さいしょからつかえる。
+no_background = はいけいなし：くろい画面に台だけ。
+species = ちがうポケモンを{count}しゅるいつかまえる。
+species_progress = {have} / {count}しゅるい
+score = どちらかの台で、1回のゲームで{points}点とる。
+score_progress = きろく：{points}
+beat_dusclops = ボーナスステージでサマヨールをたおす。
+beat_kecleon = ボーナスステージでカクレオンをたおす。
+clear_spheal = タマザラシのボーナスステージをクリアする。
+beat_kyogre = ボーナスステージでカイオーガをたおす。
+beat_groudon = ボーナスステージでグラードンをたおす。
+beat_rayquaza = ボーナスステージでレックウザをたおす。
+all_backgrounds = ほかの はいけいを ぜんぶ てにいれる。
+backgrounds_progress = {have} / {count}こ
+not_yet = まだ
+done = クリア
+hand_usual = いつもの手
+hand_generation = だい{number}せだい
+
+[unlock]
+new_background = あたらしい はいけい！
+new_hand = あたらしい 手！
+in_collection = コレクションに くわわった！
+skip_all = ぜんぶ スキップ

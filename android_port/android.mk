@@ -15,8 +15,10 @@ NDK_BIN := $(ANDROID_NDK_HOME)/toolchains/llvm/prebuilt/linux-x86_64/bin
 
 ifeq ($(ANDROID_ABI),arm64-v8a)
 NDK_TRIPLE := aarch64-linux-android
+ARCH := -fomit-frame-pointer
 else ifeq ($(ANDROID_ABI),x86_64)
 NDK_TRIPLE := x86_64-linux-android
+ARCH :=
 # clang assumes extern arrays of 16+ bytes are 16-byte aligned (movaps).
 DATA64_ARRAY_ALIGN := 16
 else
@@ -30,7 +32,6 @@ endif
 CC := $(NDK_BIN)/clang --target=$(NDK_TRIPLE)$(ANDROID_API)
 NM := $(NDK_BIN)/llvm-nm
 OBJCOPY := $(NDK_BIN)/llvm-objcopy
-ARCH :=
 BUILD := build/android-$(ANDROID_ABI)$(IMPORT:%=-%)
 PIC := -fPIC
 

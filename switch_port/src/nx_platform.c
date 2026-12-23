@@ -3,11 +3,13 @@
  * input, the save file, video and audio output, and the per-frame loop.
  * Both builds use SDL2 (switch-sdl2 on Switch); what differs is behind
  * __SWITCH__. Debug files in the data folder, as in the 3DS port:
- *   input_script.txt  "<frame> <KEY+KEY|->" lines, scripted input
+ *   input_script.txt  "<frame> <KEY+KEY|->" lines, scripted input (LOOKUP and
+ *                     LOOKDOWN: the right stick, or R and F, held)
  *   dump_frames.txt   frame numbers to save as frame_NNNNN.bmp (the GBA
  *                     picture) and screen_NNNNN.bmp (the screen as shown)
  *   log.txt           written by the port
- * Linux only (environment): PINBALL_DATA_DIR, PINBALL_HEADLESS=1 (hidden
+ * Linux only (environment): PINBALL_DATA_DIR, PINBALL_OLD_DATA_DIR (the folder
+ * to copy when PINBALL_DATA_DIR is missing; also Windows), PINBALL_HEADLESS=1 (hidden
  * window, no audio, no frame pacing), PINBALL_EXIT_FRAME=N (quit after
  * frame N), PINBALL_SIZE=WxH (the screen's size, default 1280x720),
  * PINBALL_KEYBOARD=1 (the first run names the keys, as without a controller).
@@ -30,11 +32,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __SWITCH__
 #include <switch.h>
 #include <arpa/inet.h>
+#include "nx_audio_switch.h"
 #endif
 #ifdef NX_XDG_DATA
 #include <pwd.h>
@@ -47,19 +51,27 @@
 #include "fe_options.h"
 #include "fe_text.h"
 #include "fe_board.h"
+#include "fe_guide.h"
 #include "nx_gfx.h"
 #ifndef __SWITCH__
 #include "nx_gl.h"
 #endif
 #include "nx_profile.h"
+#include "nx_room.h"
+#include "fe_collection.h"
+#include "fe_update.h"
+#include "fe_unlock.h"
 #include "nx_scripts.h"
 #include "nx_models.h"
 #include "nx_models_get.h"
 #include "nx_platform.h"
+#include "nx_product.h"
+#include "nx_update.h"
 #include "nx_rom.h"
 #include "nx_rumble.h"
 #include "nx_settings.h"
 #include "nx_sfx.h"
+#include "nx_music.h"
 #include "nx_table.h"
 #include "nx_classic.h"
 #include "nx_orient.h"
@@ -69,12 +81,22 @@
 #endif
 
 #define AUDIO_RATE 42060 /* 701 mixer samples per frame at 60 Hz */
+#ifdef __SWITCH__
+/* (nx_audio_switch.c holds no buffers of its own beyond this queue, where
+ * SDL's device held two of 1024 samples more: the same latency.) */
+#define AUDIO_MAX_QUEUED_FRAMES 8
+#else
 #define AUDIO_MAX_QUEUED_FRAMES 6
+#endif
 /* Mixer frames kept queued ahead of the device: it starts once that many
  * are in, and the rate is nudged (up to AUDIO_RATE_NUDGE) to hold it there,
  * so the video and audio clocks drifting apart or a late frame don't empty
  * the queue (a gap of silence: the small stutters heard on hardware). */
+#ifdef __SWITCH__
+#define AUDIO_TARGET_FRAMES 5
+#else
 #define AUDIO_TARGET_FRAMES 3
+#endif
 #define AUDIO_RATE_NUDGE 0.005f
 /* The device's own rate (the Switch mixes at 48 kHz): the game's 42060 Hz
  * are converted here, by a windowed sinc (AUDIO_TAPS taps, AUDIO_PHASES
@@ -120,6 +142,19 @@ static int sArgc;
 static char **sArgv;
 static const char *sScriptName = "input_script.txt";
 static bool sGfxBench; /* gfxbench=1 */
+/* trace=1 (NxPlatform_Trace): this frame's sections, and how many frames
+ * more get a line whatever their time. */
+static struct
+{
+    bool on;
+    unsigned window, count;
+    float audio; /* the audio queue's fill at this frame's audio, in frames (least of the frame) */
+    struct
+    {
+        const char *name;
+        uint32_t us;
+    } sections[24];
+} sTrace = {.audio = 1e9f};
 #ifdef ROM_IMPORT
 static const char *sRomPath; /* rom=PATH: the player's ROM, for the first run */
 static const char *sModelsUrl; /* models_url=URL: the models from another place, to test it */
@@ -175,8 +210,11 @@ static unsigned sDumpCount;
 #define MAX_SCRIPT_STEPS 4096
 static uint32_t sScriptFrame[MAX_SCRIPT_STEPS];
 static uint16_t sScriptKeys[MAX_SCRIPT_STEPS];
+static int8_t sScriptLook[MAX_SCRIPT_STEPS];
 static unsigned sScriptSteps, sScriptNext;
 static uint16_t sScriptHeld;
+static int sScriptLookHeld; /* -1 up, 1 down the table */
+static bool sGuideScripted; /* guide=1 */
 /* Scripted fingers (TOUCH lines). */
 #define MAX_SCRIPT_TOUCHES 1024
 static struct
@@ -214,7 +252,6 @@ static void ScreenToPicture(float sx, float sy, float *px, float *py)
     else
         *px = bx, *py = by;
 }
-/* The screen's density, for the touch controls' sizes. */
 static float sScreenPpi = 96;
 /* The Back key (Android): B, START when paused (resumes), the options on a
  * board. Gesture navigation sends press and release together, so the key
@@ -255,7 +292,7 @@ static bool Recording(void)
 
 static void MakeDirs(const char *path)
 {
-    char buf[512];
+    char buf[640];
 
     snprintf(buf, sizeof(buf), "%s", path);
     for (char *p = buf + 1; *p; p++)
@@ -277,6 +314,193 @@ static FILE *OpenData(const char *name, const char *mode)
     snprintf(path, sizeof(path), "%s/%s", sDataDir, name);
     return fopen(path, mode);
 }
+
+#ifndef __ANDROID__
+/* ── The old data folder's copy ──────────────────────────────────────────
+ * The data folder took the game's public name (nx_product.h). When the new
+ * folder does not exist yet and the old one does, the new one starts as a copy
+ * of it: saves, settings, profile, the files made from the ROM, the models. The
+ * old folder is only read, never moved or changed, so an older build goes on
+ * finding everything where it was. The copy is made in NEW.copying and renamed
+ * NEW once whole, with copied-from.txt in it: a copy cut short is never taken
+ * for a finished one, is copied again over at the next start, and once NEW
+ * has been played in it is never made again. A NEW that holds only the
+ * program (a Switch player's .nro in sdmc:/switch/new-pokepinball) counts as
+ * missing: the copy then goes into it, copied-from.txt last. (Android's folder
+ * follows the app's id: an app cannot read another's, so there it is copied
+ * by hand.) */
+
+static bool CopyFileTo(const char *from, const char *to)
+{
+    FILE *in = fopen(from, "rb"), *out;
+    static char buf[65536];
+    size_t n;
+    bool ok;
+
+    if (in == NULL)
+        return false;
+    out = fopen(to, "wb");
+    if (out == NULL)
+    {
+        fclose(in);
+        return false;
+    }
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0)
+        if (fwrite(buf, 1, n, out) != n)
+            break;
+    ok = !ferror(in) && !ferror(out) && feof(in);
+    fclose(in);
+    return fclose(out) == 0 && ok;
+}
+
+/* Links are not followed (FAT and Windows' folders have none to see). */
+#if defined(_WIN32) || defined(__SWITCH__)
+#define CopyStat stat
+#else
+#define CopyStat lstat
+#endif
+
+static bool IsProgram(const char *name)
+{
+    size_t n = strlen(name);
+
+    return n > 4 && strcmp(name + n - 4, ".nro") == 0;
+}
+
+/* FROM's files and folders into TO (made if missing), the old logs left out.
+ * A file that is gone by the time it is reached was not there; one that cannot
+ * be read, or a tree too deep, fails the copy. */
+static bool CopyTree(const char *from, const char *to, int depth)
+{
+    DIR *dir;
+    struct dirent *entry;
+    bool ok = true;
+
+    if (depth > 16)
+        return false;
+    mkdir(to, 0777);
+    dir = opendir(from);
+    if (dir == NULL)
+        return false;
+    while ((entry = readdir(dir)) != NULL)
+    {
+        char src[1024], dst[1024];
+        struct stat st;
+        const char *name = entry->d_name;
+
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+            continue;
+        /* The old build's logs (the Linux launcher's build.log too) stay with it;
+         * a .nro put there is the program, not data. */
+        if (depth == 0 && (strcmp(name, "log.txt") == 0 || strcmp(name, "build.log") == 0))
+            continue;
+        if (IsProgram(name))
+            continue;
+        if ((size_t)snprintf(src, sizeof(src), "%s/%s", from, name) >= sizeof(src)
+            || (size_t)snprintf(dst, sizeof(dst), "%s/%s", to, name) >= sizeof(dst))
+        {
+            ok = false;
+            continue;
+        }
+        if (CopyStat(src, &st) != 0)
+            continue; /* gone since the folder was listed */
+        if (S_ISDIR(st.st_mode))
+            ok = CopyTree(src, dst, depth + 1) && ok;
+        else if (S_ISREG(st.st_mode))
+            ok = CopyFileTo(src, dst) && ok;
+    }
+    closedir(dir);
+    return ok;
+}
+
+static bool IsDir(const char *path)
+{
+    struct stat st;
+
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+/* Whether NEW, which exists, has never been played in: it holds nothing but
+ * programs (.nro) and what a copy cut short left there (names OLD has), and no
+ * copied-from.txt nor log.txt (the game writes that at every start). */
+static bool OnlyProgram(const char *oldDir, const char *newDir)
+{
+    DIR *dir = opendir(newDir);
+    struct dirent *entry;
+    bool only = dir != NULL;
+
+    while (only && (entry = readdir(dir)) != NULL)
+    {
+        char path[1024];
+        struct stat st;
+        const char *name = entry->d_name;
+
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 || IsProgram(name))
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", oldDir, name);
+        only = strcmp(name, "copied-from.txt") != 0 && strcmp(name, "log.txt") != 0 && CopyStat(path, &st) == 0;
+    }
+    if (dir != NULL)
+        closedir(dir);
+    return only;
+}
+
+/* What happened, for the log (opened only once the folder is settled). */
+static char sCopyNote[1200];
+static bool sCopyFailed;
+
+/* Copies OLD into NEW if NEW is missing; returns false only if a copy was
+ * needed and failed, in which case this run uses OLD as it is. */
+static bool CopyOldData(const char *oldDir, const char *newDir)
+{
+    char tmp[600], marker[640];
+    const char *into = tmp;
+    FILE *f;
+
+    if (oldDir[0] == '\0' || strcmp(oldDir, newDir) == 0 || !IsDir(oldDir))
+        return true;
+    if (IsDir(newDir))
+    {
+        if (!OnlyProgram(oldDir, newDir))
+            return true;
+        into = newDir; /* the program's own folder: copied into in place */
+    }
+    snprintf(tmp, sizeof(tmp), "%s.copying", newDir);
+    MakeDirs(into); /* its parents too (a new HOME's ~/.local/share) */
+    if (!CopyTree(oldDir, into, 0))
+    {
+        snprintf(sCopyNote, sizeof(sCopyNote),
+                 "could not copy the old data folder %s into %s: this run uses the old one, "
+                 "and the copy is tried again at the next start", oldDir, into);
+        return false;
+    }
+    snprintf(marker, sizeof(marker), "%s/copied-from.txt", into);
+    f = fopen(marker, "w");
+    if (f != NULL)
+    {
+        bool written = fprintf(f, "This folder started as a copy of %s, which was left as it was.\n", oldDir) > 0;
+
+        if (fclose(f) != 0 || !written)
+            f = NULL;
+    }
+    if (f == NULL)
+    {
+        snprintf(sCopyNote, sizeof(sCopyNote), "could not write %s: this run uses the old data folder %s", marker,
+                 oldDir);
+        return false;
+    }
+    if (into == tmp && rename(tmp, newDir) != 0)
+    {
+        snprintf(sCopyNote, sizeof(sCopyNote),
+                 "copied the old data folder %s, but could not rename %s to %s: this run uses "
+                 "the old one", oldDir, tmp, newDir);
+        return false;
+    }
+    snprintf(sCopyNote, sizeof(sCopyNote), "the data folder %s is a copy of the old %s (left as it was)",
+             newDir, oldDir);
+    return true;
+}
+#endif
 
 const char *NxPlatform_DataDir(void)
 {
@@ -355,7 +579,8 @@ void NxLog_Write(int channel, const char *fmt, ...)
     if (sLog != NULL)
     {
         fprintf(sLog, "%s\n", line);
-        fflush(sLog);
+        if (channel == NX_LOG_ERROR)
+            fflush(sLog);
     }
 }
 
@@ -375,7 +600,7 @@ void NxPlatform_Fatal(const char *message)
     NxLog_Write(NX_LOG_ERROR, "fatal: %s", message);
 #ifdef __SWITCH__
     consoleInit(NULL);
-    printf("Pokemon Pinball: fatal error\n\n%s\n\nPress + to exit.\n", message);
+    printf("Fatal error\n\n%s\n\nPress + to exit.\n", message); /* the console has no é */
     PadState pad;
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
     padInitializeDefault(&pad);
@@ -390,24 +615,29 @@ void NxPlatform_Fatal(const char *message)
 #else
     /* Never closed without a word. */
     if (!sHeadless)
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Pokemon Pinball", message, sWindow);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, NX_GAME_NAME, message, sWindow);
 #endif
     End(1);
 }
 
 /* ── Input ────────────────────────────────────────────────────────────── */
 
-static uint16_t ParseKeys(char *text)
+static uint16_t ParseKeys(char *text, int8_t *look)
 {
     static const char *const names[] = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y", "ZL", "ZR"};
     uint16_t keys = 0;
 
+    *look = 0;
     if (strcmp(text, "-") == 0)
         return 0;
     for (char *tok = strtok(text, "+"); tok != NULL; tok = strtok(NULL, "+"))
+    {
         for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
             if (strcmp(tok, names[i]) == 0)
                 keys |= 1 << i;
+        if (strcmp(tok, "LOOKUP") == 0 || strcmp(tok, "LOOKDOWN") == 0)
+            *look = tok[4] == 'U' ? -1 : 1;
+    }
     return keys;
 }
 
@@ -435,7 +665,8 @@ static void AddScriptLine(const char *line)
     if (sScriptSteps >= MAX_SCRIPT_STEPS || line[0] == '#' || sscanf(line, "%lu %95s", &frame, keys) != 2)
         return;
     sScriptFrame[sScriptSteps] = (uint32_t)frame;
-    sScriptKeys[sScriptSteps++] = ParseKeys(keys);
+    sScriptKeys[sScriptSteps] = ParseKeys(keys, &sScriptLook[sScriptSteps]);
+    sScriptSteps++;
 }
 
 static void AddScript(const char *text)
@@ -498,13 +729,32 @@ bool NxPlatform_Scripted(void)
 static void StepInputScript(void)
 {
     while (sScriptNext < sScriptSteps && sScriptFrame[sScriptNext] <= sFrameCount)
-        sScriptHeld = sScriptKeys[sScriptNext++];
+        sScriptLookHeld = sScriptLook[sScriptNext], sScriptHeld = sScriptKeys[sScriptNext++];
     while (sScriptTouchNext < sScriptTouches && sScriptTouch[sScriptTouchNext].frame <= sFrameCount)
     {
         const int i = sScriptTouchNext++;
         NxTouch_Finger(1000 + sScriptTouch[i].id, sScriptTouch[i].phase, sScriptTouch[i].x * sWidth,
                        sScriptTouch[i].y * sHeight);
     }
+}
+
+static float sKeyLook; /* R or F held: -1 up, 1 down */
+
+const char *NxPlatform_KeyLabel(char letter)
+{
+    static char names[26][2];
+    SDL_Keycode key;
+    int i = letter - 'A';
+
+    if (i < 0 || i >= 26)
+        return "?";
+    /* (Unknown before the video starts, and for a letter the font may lack.) */
+    key = SDL_GetKeyFromScancode((SDL_Scancode)(SDL_SCANCODE_A + i));
+    if (key >= 'a' && key <= 'z')
+        names[i][0] = (char)(key - 'a' + 'A');
+    else
+        names[i][0] = letter;
+    return names[i];
 }
 
 static uint16_t KeyboardKeys(void)
@@ -542,6 +792,8 @@ static uint16_t KeyboardKeys(void)
         keys |= NX_KEY_X;
     if (k[SDL_SCANCODE_TAB])
         keys |= NX_KEY_Y;
+    /* R and F: up and down the table, as the right stick (RightStickY). */
+    sKeyLook = (k[SDL_SCANCODE_F] ? 1.0f : 0) - (k[SDL_SCANCODE_R] ? 1.0f : 0);
     return keys;
 }
 
@@ -655,9 +907,18 @@ static uint16_t PadKeys(void)
     return keys;
 }
 
+/* Not while an input script plays (the recorded games): it would stop them. */
+bool NxPlatform_GuideAllowed(void)
+{
+    return sGuideScripted || (sScriptSteps == 0 && sScriptTouches == 0);
+}
+
 float NxPlatform_RightStickY(void)
 {
-    return sRightY;
+    /* (The keys at about the speed of a stick pushed most of the way.) */
+    if (sScriptLookHeld != 0)
+        return sScriptLookHeld * 0.7f;
+    return sRightY != 0 ? sRightY : sKeyLook * 0.7f;
 }
 
 /* Played with the keyboard, not a controller: the last of them used, or what
@@ -682,8 +943,11 @@ static uint16_t RawKeys(void)
         uint16_t pad = PadKeys(), keyboard = KeyboardKeys();
 
         keys |= keyboard | pad;
-        if (pad != 0 || keyboard != 0)
+        /* (R and F look without a key of the GBA's: KeyboardKeys.) */
+        if (pad != 0 || keyboard != 0 || sKeyLook != 0)
             sKeyboardLeads = pad == 0;
+        if (sKeyLook != 0)
+            NxTouch_OtherInput();
     }
     if (keys != 0)
         NxTouch_OtherInput();
@@ -968,6 +1232,7 @@ static void DumpScreen(uint32_t number)
                  : Recording()                        ? "pictures"
                  : FeRom_Active()                     ? "rom"
                  : FeModels_Active()                  ? "models"
+                 : FeUpdate_IsOpen()                  ? "update"
                                                       : "screen",
                  (unsigned long)number);
         WriteBmp(name, bgr, sWidth, sHeight);
@@ -982,6 +1247,27 @@ void NxVideo_SetBoardFrame(const NxBoardFrame *frame, const NxTableState *table)
 {
     sBoardFrame = frame;
     sTableState = table;
+}
+
+/* PINBALL_ROOM=FILE: the board frame of a dump frame kept as room.pack
+ * (nx_room.h; scripts/menu_boards.sh). */
+static void DumpRoom(void)
+{
+    const char *path = getenv("PINBALL_ROOM");
+    size_t size;
+    uint8_t *bytes;
+    FILE *f;
+
+    if (path == NULL || *path == 0 || sBoardFrame == NULL || sTableState == NULL)
+        return;
+    bytes = NxRoom_Pack(sBoardFrame, sTableState, &size);
+    if (bytes != NULL && (f = fopen(path, "wb")) != NULL)
+    {
+        if (fwrite(bytes, 1, size, f) == size)
+            NxLog_Write(NX_LOG_VIDEO, "room kept in %s", path);
+        fclose(f);
+    }
+    free(bytes);
 }
 
 void NxVideo_SetClassicFrame(const NxClassicFrame *frame)
@@ -1097,9 +1383,17 @@ static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
     if (sHeadless)
         return;
 #ifndef __ANDROID__ /* always the whole screen there */
-    if (gNxSettings.fullscreen != sFullscreenShown)
+#if defined(ROM_IMPORT) && !defined(_WIN32)
+    /* A dialog of the desktop's would be hidden behind a window on the whole
+     * screen, by some window managers. (Windows keeps it over its owner.) */
+    int fullscreen = gNxSettings.fullscreen && NxPlatform_PickShown() != NX_PICK_WINDOW;
+#else
+    int fullscreen = gNxSettings.fullscreen;
+#endif
+
+    if (fullscreen != sFullscreenShown)
     {
-        sFullscreenShown = gNxSettings.fullscreen;
+        sFullscreenShown = fullscreen;
         SDL_SetWindowFullscreen(sWindow, sFullscreenShown ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     }
 #endif
@@ -1145,7 +1439,7 @@ static bool VideoInit(void)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
 #endif
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    sWindow = SDL_CreateWindow("Pokemon Pinball R/S", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowWidth,
+    sWindow = SDL_CreateWindow(NX_GAME_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, windowWidth,
                                windowHeight,
                                SDL_WINDOW_OPENGL
                                    | (sHeadless ? SDL_WINDOW_HIDDEN
@@ -1236,6 +1530,29 @@ static void DrawGbaPicture(const uint16_t *frame)
                       NX_GBA_HEIGHT * scale, sWidth, sHeight);
 }
 
+uint64_t NxPlatform_Trace(const char *section, uint64_t start)
+{
+    if (!sTrace.on)
+        return 0;
+    uint64_t now = NxPlatform_Micros();
+    /* The same section again in a frame: added to its time. */
+    for (unsigned i = 0; i < sTrace.count; i++)
+        if (strcmp(sTrace.sections[i].name, section) == 0)
+        {
+            sTrace.sections[i].us += (uint32_t)(now - start);
+            return now;
+        }
+    if (sTrace.count < sizeof(sTrace.sections) / sizeof(sTrace.sections[0]))
+        sTrace.sections[sTrace.count].name = section, sTrace.sections[sTrace.count++].us = (uint32_t)(now - start);
+    return now;
+}
+
+void NxPlatform_TraceWindow(unsigned frames)
+{
+    if (sTrace.on && frames > sTrace.window)
+        sTrace.window = frames;
+}
+
 /* Where a frame's time goes, logged every 300 frames: the game and its
  * bridges (from one present to the next), drawing (CPU side, GL calls
  * queued) and the swap (waiting for the GPU and vsync). */
@@ -1256,6 +1573,30 @@ static struct
     /* What the renderer asked of the driver (NxGfx_Stats), summed. */
     NxGfxStats gfx;
 } sFrameProfile;
+
+/* trace=1: this frame's line, if it is due (NxPlatform_Trace). */
+static void TraceFrame(uint64_t last, uint64_t t0, uint64_t t1, uint64_t now)
+{
+    char line[1024];
+    uint64_t interval = now - last;
+    int n;
+
+    if (interval > 18000 || sTrace.window > 0)
+    {
+        n = snprintf(line, sizeof(line), "trace %u: %.1f ms (game %.1f, draw %.1f, swap %.1f) audio %.1f", sFrameCount,
+                     interval / 1e3, (t0 - last) / 1e3, (t1 - t0) / 1e3, (now - t1) / 1e3,
+                     sTrace.audio < 1000 ? sTrace.audio : -1.0f);
+        for (unsigned i = 0; i < sTrace.count && n > 0 && n < (int)sizeof(line); i++)
+            if (sTrace.sections[i].us >= 100)
+                n += snprintf(line + n, sizeof(line) - n, "%s %s %.1f", i == 0 ? ";" : ",", sTrace.sections[i].name,
+                              sTrace.sections[i].us / 1e3);
+        NxLog_Write(NX_LOG_VIDEO, "%s", line);
+    }
+    if (sTrace.window > 0)
+        sTrace.window--;
+    sTrace.count = 0;
+    sTrace.audio = 1e9f;
+}
 
 #ifndef __SWITCH__
 /* How frames are paced (PaceFrame). */
@@ -1354,6 +1695,8 @@ static void SwitchMotion(void)
     size_t total = 0;
     float g[3];
 
+    if (gNxSettings.orientation == NX_ORIENT_LANDSCAPE && !sMotion.log)
+        return;
     if (!sMotion.started)
         SwitchMotionStart();
     if (appletGetOperationMode() == AppletOperationMode_Console)
@@ -1471,20 +1814,31 @@ static void Present(const uint16_t *frame, bool dump)
             FeModels_Draw(sOut, sWidth, sHeight);
         else
 #endif
-        if (sClassicFrame != NULL)
+        if (FeUnlock_Active())
+            FeUnlock_Draw(sOut, sWidth, sHeight);
+        else if (sClassicFrame != NULL)
         {
             FeBoardState board; /* (the pause alone) */
 
             NxClassic_Draw(sClassicFrame, sOut, sWidth, sHeight);
             FeBoard_Draw(sOut, sWidth, sHeight, NxFrontend_BoardState(&board) ? &board : NULL);
+            FeGuide_Draw(sOut, sWidth, sHeight);
         }
         else if (sBoardFrame != NULL && sTableState != NULL)
         {
             FeBoardState board;
 
+            float covered[4];
+
+            NxTable_Covered(FeOptions_Covers(sWidth, sHeight, covered) ? covered : NULL);
             NxTable_Draw(sBoardFrame, sTableState, sOut);
             FeBoard_Draw(sOut, sWidth, sHeight, NxFrontend_BoardState(&board) ? &board : NULL);
+            FeGuide_Draw(sOut, sWidth, sHeight);
         }
+        else if (FeUpdate_IsOpen())
+            FeUpdate_Draw(sOut, sWidth, sHeight);
+        else if (FeCollection_IsOpen())
+            FeCollection_Draw(sOut, sWidth, sHeight);
         else if (FeIntro_Active())
         {
             /* The menus' pictures, a little each frame, for their first
@@ -1493,7 +1847,14 @@ static void Present(const uint16_t *frame, bool dump)
             FeIntro_Draw(sOut, sWidth, sHeight);
         }
         else if (NxFrontend_MenuState(&menu))
+        {
             FeMenu_Draw(sOut, sWidth, sHeight, &menu);
+            /* A field chosen: its table is made over the frames that
+             * close the menu, a part each, rather than on the board's first
+             * frame (a new game is in classic mode as the setting has it). */
+            if (menu.screen == FE_MENU_FIELD_SELECT && menu.fieldState == FE_FIELD_CONFIRMED && !gNxSettings.classic)
+                NxTable_PrepareStep(menu.field, sWidth, sHeight);
+        }
         else
         {
             NxGfx_SetTarget(sOut, NULL);
@@ -1508,6 +1869,7 @@ static void Present(const uint16_t *frame, bool dump)
             NxGfx_SetTarget(sOut, NULL);
             NxTouch_Draw(sWidth, sHeight);
         }
+        NxGfx_Mark(NX_TABLE_MARK_MENUS);
         {
             /* The picture kept whole and in proportion on the screen. */
             int tw = sTurns ? sHeight : sWidth, th = sTurns ? sWidth : sHeight;
@@ -1558,6 +1920,8 @@ static void Present(const uint16_t *frame, bool dump)
                 NxLog_Write(NX_LOG_VIDEO, "hitch at frame %u: %.1f ms (game %.1f, draw %.1f, swap %.1f)", sFrameCount,
                             interval / 1e3, (t0 - sFrameProfile.last) / 1e3, (t1 - t0) / 1e3, (now - t1) / 1e3);
             }
+            if (sTrace.on)
+                TraceFrame(sFrameProfile.last, t0, t1, now);
         }
         sFrameProfile.last = now;
     }
@@ -1612,8 +1976,56 @@ static void Present(const uint16_t *frame, bool dump)
 
 /* ── Audio ────────────────────────────────────────────────────────────── */
 
+/* The device: SDL's, or on the Switch nx_audio_switch.c (whose header says
+ * why). sAudio is non-zero once one is open. */
+static uint32_t AudioQueued(void)
+{
+#ifdef __SWITCH__
+    return NxAudioSwitch_Queued();
+#else
+    return SDL_GetQueuedAudioSize(sAudio);
+#endif
+}
+
+static void AudioPut(const int16_t *samples, int frames)
+{
+#ifdef __SWITCH__
+    if (!NxAudioSwitch_Queue(samples, frames))
+        sAudioStats.dropped++;
+#else
+    SDL_QueueAudio(sAudio, samples, (Uint32)frames * 4);
+#endif
+}
+
+static void AudioPause(bool paused)
+{
+#ifdef __SWITCH__
+    NxAudioSwitch_Pause(paused);
+#else
+    SDL_PauseAudioDevice(sAudio, paused);
+#endif
+}
+
+static void AudioClear(void)
+{
+#ifdef __SWITCH__
+    NxAudioSwitch_Clear();
+#else
+    SDL_ClearQueuedAudio(sAudio);
+#endif
+}
+
 static void AudioInit(void)
 {
+#ifdef __SWITCH__
+    if (!NxAudioSwitch_Open())
+    {
+        NxLog_Write(NX_LOG_AUDIO, "no audio: audren failed at %s", NxAudioSwitch_Failed());
+        return;
+    }
+    sAudio = 1;
+    sAudioOutRate = NxAudioSwitch_Rate();
+#else
     SDL_AudioSpec want = {0}, have;
 
     want.freq = AUDIO_OUT_RATE;
@@ -1627,6 +2039,7 @@ static void AudioInit(void)
         return;
     }
     sAudioOutRate = have.freq;
+#endif
     /* Blackman-windowed sinc, cut off a little under the lower of the two
      * Nyquist rates; tap k of phase p weighs input sample k - TAPS/2 + 1
      * for an output p / PHASES past the last of those before it. */
@@ -1653,8 +2066,12 @@ static void AudioInit(void)
         }
     }
     /* Unpaused by NxAudio_Queue once AUDIO_TARGET_FRAMES are queued. */
-    NxLog_Write(NX_LOG_AUDIO, "audio: %d Hz stereo, the game's %d Hz converted", have.freq, AUDIO_RATE);
+    NxLog_Write(NX_LOG_AUDIO, "audio: %d Hz stereo, the game's %d Hz converted", sAudioOutRate, AUDIO_RATE);
 }
+
+/* Set while the game waits (its sound engine does not run): a remastered
+ * song waits with it. */
+static bool sAudioHeld;
 
 void NxAudio_Queue(const int32_t *samples, int frames)
 {
@@ -1670,12 +2087,26 @@ void NxAudio_Queue(const int32_t *samples, int frames)
         frames = 2048;
     int volume = gNxSettings.volume; /* percent */
 
-    for (int i = 0; i < frames * 2; i++)
+    if (volume == 100)
     {
-        int32_t v = (int32_t)((int64_t)samples[i] * volume / 100 >> 8);
+        for (int i = 0; i < frames * 2; i++)
+        {
+            int32_t v = samples[i] >> 8;
 
-        out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+            out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+        }
     }
+    else
+    {
+        for (int i = 0; i < frames * 2; i++)
+        {
+            int32_t v = (int32_t)((int64_t)samples[i] * volume / 100 >> 8);
+
+            out[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : (int16_t)v;
+        }
+    }
+    if (!sAudioHeld)
+        NxMusic_Mix(out, frames, AUDIO_RATE);
     NxSfx_Mix(out, frames, AUDIO_RATE);
     if (sWav != NULL)
     {
@@ -1685,11 +2116,13 @@ void NxAudio_Queue(const int32_t *samples, int frames)
     if (sAudio == 0)
         return;
     /* In output frames of 1/60 s. */
-    float frameBytes = sAudioOutRate / 60.0f * 4, fill = (float)SDL_GetQueuedAudioSize(sAudio) / frameBytes;
+    float frameBytes = sAudioOutRate / 60.0f * 4, fill = (float)AudioQueued() / frameBytes;
     if (sAudioRunning && (Uint32)fill < sAudioStats.least)
         sAudioStats.least = (Uint32)fill;
     if (sAudioRunning && fill < 1)
         sAudioStats.low++;
+    if (fill < sTrace.audio)
+        sTrace.audio = fill;
     /* Keep the latency bounded: drop a frame when too much is queued. */
     if (fill > AUDIO_MAX_QUEUED_FRAMES)
     {
@@ -1701,7 +2134,7 @@ void NxAudio_Queue(const int32_t *samples, int frames)
      * from the last AUDIO_TAPS samples of the frame before. */
     {
         enum { HISTORY = AUDIO_TAPS };
-        static float in[(HISTORY + 2048) * 2];
+        static float inL[HISTORY + 2048], inR[HISTORY + 2048];
         static int16_t converted[2600 * 2];
         static double pos = HISTORY / 2 - 1; /* input position of the next output sample */
         float error = (AUDIO_TARGET_FRAMES - fill) / AUDIO_TARGET_FRAMES;
@@ -1709,8 +2142,11 @@ void NxAudio_Queue(const int32_t *samples, int frames)
                       (1.0 - AUDIO_RATE_NUDGE * (error > 1 ? 1 : error < -1 ? -1 : error));
         int total = HISTORY + frames, count = 0;
 
-        for (int i = 0; i < frames * 2; i++)
-            in[HISTORY * 2 + i] = out[i];
+        for (int i = 0; i < frames; i++)
+        {
+            inL[HISTORY + i] = out[i * 2];
+            inR[HISTORY + i] = out[i * 2 + 1];
+        }
         while (count < 2600)
         {
             int base = (int)pos;
@@ -1718,15 +2154,16 @@ void NxAudio_Queue(const int32_t *samples, int frames)
             int phase = (int)frac;
             float t = frac - phase, l = 0, r = 0;
             const float *h0 = sSincTable[phase], *h1 = sSincTable[phase + 1];
-            const float *x = &in[(base - AUDIO_TAPS / 2 + 1) * 2];
+            const float *xL = &inL[base - AUDIO_TAPS / 2 + 1];
+            const float *xR = &inR[base - AUDIO_TAPS / 2 + 1];
 
             if (base + AUDIO_TAPS / 2 >= total)
                 break;
             for (int k = 0; k < AUDIO_TAPS; k++)
             {
                 float h = h0[k] + (h1[k] - h0[k]) * t;
-                l += x[k * 2] * h;
-                r += x[k * 2 + 1] * h;
+                l += xL[k] * h;
+                r += xR[k] * h;
             }
             converted[count * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
             converted[count * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
@@ -1734,14 +2171,15 @@ void NxAudio_Queue(const int32_t *samples, int frames)
             pos += step;
         }
         /* The last HISTORY samples become the next frame's history. */
-        memmove(in, &in[frames * 2], HISTORY * 2 * sizeof(float));
+        memmove(inL, &inL[frames], HISTORY * sizeof(float));
+        memmove(inR, &inR[frames], HISTORY * sizeof(float));
         pos -= frames;
-        SDL_QueueAudio(sAudio, converted, (Uint32)count * 4);
+        AudioPut(converted, count);
     }
-    if (!sAudioRunning && SDL_GetQueuedAudioSize(sAudio) >= (Uint32)(frameBytes * AUDIO_TARGET_FRAMES))
+    if (!sAudioRunning && AudioQueued() >= (Uint32)(frameBytes * AUDIO_TARGET_FRAMES))
     {
         sAudioRunning = true;
-        SDL_PauseAudioDevice(sAudio, 0);
+        AudioPause(false);
     }
 }
 
@@ -1749,7 +2187,11 @@ void NxAudio_Queue(const int32_t *samples, int frames)
 
 uint64_t NxPlatform_Micros(void)
 {
-    return SDL_GetPerformanceCounter() * 1000000 / SDL_GetPerformanceFrequency();
+    static uint64_t sFreq;
+
+    if (!sFreq)
+        sFreq = SDL_GetPerformanceFrequency();
+    return SDL_GetPerformanceCounter() * 1000000 / sFreq;
 }
 
 bool NxPlatform_AudioLog(void)
@@ -1761,6 +2203,13 @@ uint32_t NxPlatform_FrameCount(void)
 {
     return sFrameCount;
 }
+
+#ifndef __SWITCH__
+struct SDL_Window *NxPlatform_SdlWindow(void)
+{
+    return sWindow;
+}
+#endif
 
 bool NxPlatform_Headless(void)
 {
@@ -1907,14 +2356,19 @@ static bool PollEvents(void)
                 NxSettings_Save();
             NxTouch_Reset();
             sBackHeld = false;
+            NxRumble_Stop(sPads, (int)(sizeof(sPads) / sizeof(sPads[0])));
             if (sAudio != 0)
-                SDL_PauseAudioDevice(sAudio, 1);
+                AudioPause(true);
             break;
         case SDL_APP_DIDENTERFOREGROUND:
             if (sAudio != 0 && sAudioRunning)
             {
-                SDL_ClearQueuedAudio(sAudio);
-                SDL_PauseAudioDevice(sAudio, 0);
+                AudioClear();
+#ifdef __SWITCH__
+                sAudioRunning = false; /* started again once the queue is filled */
+#else
+                AudioPause(false);
+#endif
             }
             break;
         case SDL_KEYUP:
@@ -2047,6 +2501,8 @@ static bool ShowFrame(const uint16_t *frame)
 
     if (dump && frame != NULL && !FeOptions_Overlay())
         DumpFrame(frame, sFrameCount);
+    if (dump)
+        DumpRoom();
     Present(frame, dump);
 #ifndef __SWITCH__
     if (!sHeadless)
@@ -2072,6 +2528,13 @@ static bool ShowFrame(const uint16_t *frame)
         return false;
     StepSweep();
     StepInputScript();
+#ifdef ROM_IMPORT
+    NxUpdate_Frame(frame != NULL, !sHeadless && !sNoSave && !sPlayerScript);
+    if (sHeadless && FeUpdate_IsOpen()) /* what it waits for takes time, not frames */
+        SDL_Delay(15);
+    if (NxUpdate_Ending())
+        return false;
+#endif
     return true;
 }
 
@@ -2085,7 +2548,7 @@ static void RestartFrames(void)
     sBackHeld = false, sBackFrames = 0;
     sFrameCount = 0;
     sScriptSteps = sScriptNext = sScriptTouches = sScriptTouchNext = 0;
-    sScriptHeld = 0;
+    sScriptHeld = 0, sScriptLookHeld = 0;
     sKeysMasked = 0;
     LoadInputScript();
     StepInputScript();
@@ -2162,7 +2625,7 @@ static const char *FirstFolder(void)
 
     return stat("sdmc:/roms", &st) == 0 ? "sdmc:/roms" : "sdmc:/";
 #elif defined(_WIN32)
-    /* The player's Downloads (the system's own dialog and the drives are to come). */
+    /* The player's Downloads, where the system's dialog and the game's list begin. */
     static char folder[512];
     const char *home = getenv("USERPROFILE");
     struct stat st;
@@ -2274,42 +2737,6 @@ bool NxPlatform_PicturesLeft(void)
     return sPicturesLeft;
 }
 
-bool NxPlatform_PickFile(void)
-{
-#ifdef __ANDROID__
-    return NxAndroid_PickFile();
-#else
-    return false;
-#endif
-}
-
-int NxPlatform_Picked(char *path, size_t pathSize, char *name, size_t nameSize)
-{
-#ifdef __ANDROID__
-    return NxAndroid_Picked(path, pathSize, name, nameSize);
-#else
-    (void)path, (void)pathSize, (void)name, (void)nameSize;
-    return -1;
-#endif
-}
-
-void NxPlatform_PickDone(const char *path)
-{
-#ifdef __ANDROID__
-    if (NxAndroid_IsPicked(path))
-        remove(path);
-#else
-    (void)path;
-#endif
-}
-
-void NxPlatform_PickCancel(void)
-{
-#ifdef __ANDROID__
-    NxAndroid_PickCancel();
-#endif
-}
-
 bool NxPlatform_TakesDrops(void)
 {
 #if defined(__ANDROID__) || defined(__SWITCH__)
@@ -2348,6 +2775,9 @@ void NxPlatform_RecordStart(const char *script, uint32_t last, int width, int he
     AddScript(script);
     StepInputScript();
 }
+
+static uint8_t *sRecordRoom; /* the last recording's board, as room.pack */
+static size_t sRecordRoomSize;
 
 bool NxPlatform_RecordStop(void)
 {
@@ -2427,6 +2857,15 @@ bool NxPlatform_RecordProblem(void)
 
 /* ShowFrame for a recording: the board drawn (from its first frame, as what
  * moves on it goes by the frames drawn) but not shown, as fast as it goes. */
+uint8_t *NxPlatform_RecordedRoom(size_t *size)
+{
+    uint8_t *room = sRecordRoom;
+
+    *size = sRecordRoomSize;
+    sRecordRoom = NULL;
+    return room;
+}
+
 static bool RecordFrame(void)
 {
     if (sRecord.picture != NULL && sBoardFrame != NULL && sTableState != NULL)
@@ -2439,7 +2878,11 @@ static bool RecordFrame(void)
         NxTable_Draw(sBoardFrame, sTableState, sOutTex);
         FeBoard_Draw(sOutTex, sWidth, sHeight, NULL);
         if (sFrameCount == sRecord.last)
+        {
             NxGfx_ReadPixels(sOutTex, 0, 0, sWidth, sHeight, sRecord.picture);
+            free(sRecordRoom);
+            sRecordRoom = NxRoom_Pack(sBoardFrame, sTableState, &sRecordRoomSize);
+        }
         NxGfx_EndFrame(false, 0);
     }
 #ifdef __SWITCH__
@@ -2481,7 +2924,9 @@ bool NxPlatform_EndFrame(const uint16_t *frame)
 
             FeOptions_Update(keys & ~previous, keys);
             previous = keys;
+            sAudioHeld = true;
             NxAudio_Queue(silence, AUDIO_RATE / 60);
+            sAudioHeld = false;
             if (!ShowFrame(frame))
                 return false;
         }
@@ -2489,6 +2934,21 @@ bool NxPlatform_EndFrame(const uint16_t *frame)
         NxSettings_Save();
     }
     return true;
+}
+
+void NxPlatform_MaskHeldKeys(void)
+{
+    sKeysMasked = RawKeys();
+}
+
+bool NxPlatform_HoldFrame(const uint16_t *frame)
+{
+    static const int32_t silence[(AUDIO_RATE / 60 + 1) * 2];
+
+    sAudioHeld = true;
+    NxAudio_Queue(silence, AUDIO_RATE / 60);
+    sAudioHeld = false;
+    return NxPlatform_EndFrame(frame);
 }
 
 void NxPlatform_LogMemory(const char *when)
@@ -2608,6 +3068,8 @@ static void ApplyArgs(void)
             sExitFrame = (uint32_t)strtoul(eq + 1, NULL, 10);
         else if (strcmp(key, "save") == 0)
             sNoSave = atoi(eq + 1) == 0;
+        else if (strcmp(key, "guide") == 0) /* the first game's guide even with an input script */
+            sGuideScripted = atoi(eq + 1) != 0;
         else if (strcmp(key, "songs") == 0)
             setenv("PINBALL_SONGS", eq + 1, 1); /* nx_game_bridge.c PlayTestSongs */
         else if (strcmp(key, "debug") == 0)
@@ -2627,6 +3089,8 @@ static void ApplyArgs(void)
 #endif
         else if (strcmp(key, "gfxbench") == 0)
             sGfxBench = atoi(eq + 1) != 0;
+        else if (strcmp(key, "trace") == 0)
+            sTrace.on = atoi(eq + 1) != 0;
         else if (strcmp(key, "script") == 0)
             sScriptName = eq + 1;
 #ifdef ROM_IMPORT
@@ -2637,6 +3101,8 @@ static void ApplyArgs(void)
         }
         else if (strcmp(key, "models_url") == 0) /* tests: nx_models_get.h */
             sModelsUrl = eq + 1;
+        else if (strcmp(key, "update_url") == 0) /* tests: nx_update.h */
+            NxUpdate_SetUrl(eq + 1);
 #endif
         else if (strcmp(key, "sweep") == 0)
             sSweepFrame = (uint32_t)strtoul(eq + 1, NULL, 10);
@@ -2678,6 +3144,9 @@ bool NxPlatform_Init(void)
     const char *env;
 #endif
     Uint32 subsystems = SDL_INIT_EVENTS;
+#ifndef __ANDROID__
+    char oldDir[512] = "";
+#endif
 
 #ifdef __SWITCH__
     /* Started by nxlink -s: stdout to its terminal. */
@@ -2687,7 +3156,8 @@ bool NxPlatform_Init(void)
         if (sNxlinkSocket < 0)
             socketExit();
     }
-    snprintf(sDataDir, sizeof(sDataDir), "sdmc:/switch/pokepinball");
+    snprintf(sDataDir, sizeof(sDataDir), "sdmc:/switch/" NX_GAME_SLUG);
+    snprintf(oldDir, sizeof(oldDir), "sdmc:/switch/" NX_OLD_DATA_SLUG);
     sRomfs = R_SUCCEEDED(romfsInit()); /* the files the NRO carries */
 #elif defined(__ANDROID__)
     (void)env;
@@ -2695,33 +3165,48 @@ bool NxPlatform_Init(void)
 #else
     env = getenv("PINBALL_DATA_DIR");
 #ifdef _WIN32
-    /* The player's roaming data (the folder's public name is still to be decided). */
+    /* The player's roaming data. */
     if (env == NULL && getenv("APPDATA") != NULL)
     {
         char *c;
 
-        snprintf(sDataDir, sizeof(sDataDir), "%s/pokepinball", getenv("APPDATA"));
+        snprintf(sDataDir, sizeof(sDataDir), "%s/" NX_GAME_SLUG, getenv("APPDATA"));
+        snprintf(oldDir, sizeof(oldDir), "%s/" NX_OLD_DATA_SLUG, getenv("APPDATA"));
         for (c = sDataDir; *c != '\0'; c++)
+            if (*c == '\\')
+                *c = '/';
+        for (c = oldDir; *c != '\0'; c++)
             if (*c == '\\')
                 *c = '/';
     }
     else
 #elif defined(NX_XDG_DATA)
     /* The packaged game (the AppImage, linux.mk): the player's data folder,
-     * $XDG_DATA_HOME or ~/.local/share (H3 gives it its public name). The
-     * repository's own builds keep theirs, so as not to touch that one. */
+     * $XDG_DATA_HOME or ~/.local/share. The repository's own builds keep
+     * theirs, so as not to touch that one. */
     const char *xdg = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     const struct passwd *user = home != NULL && home[0] == '/' ? NULL : getpwuid(getuid());
 
     if (user != NULL) /* no HOME: started with an empty environment */
         home = user->pw_dir;
     if (env == NULL && xdg != NULL && xdg[0] == '/')
-        snprintf(sDataDir, sizeof(sDataDir), "%s/pokepinball", xdg);
+    {
+        snprintf(sDataDir, sizeof(sDataDir), "%s/" NX_GAME_SLUG, xdg);
+        snprintf(oldDir, sizeof(oldDir), "%s/" NX_OLD_DATA_SLUG, xdg);
+    }
     else if (env == NULL && home != NULL && home[0] == '/')
-        snprintf(sDataDir, sizeof(sDataDir), "%s/.local/share/pokepinball", home);
+    {
+        snprintf(sDataDir, sizeof(sDataDir), "%s/.local/share/" NX_GAME_SLUG, home);
+        snprintf(oldDir, sizeof(oldDir), "%s/.local/share/" NX_OLD_DATA_SLUG, home);
+    }
     else
 #endif
         snprintf(sDataDir, sizeof(sDataDir), "%s", env != NULL ? env : "switch_port/build/host_sd");
+    /* The old folder, when the one above is given (the Linux launcher,
+     * play_linux.sh, names both; tests copy from a folder of their own). */
+    env = getenv("PINBALL_OLD_DATA_DIR");
+    if (env != NULL)
+        snprintf(oldDir, sizeof(oldDir), "%s", env);
     env = getenv("PINBALL_HEADLESS");
     sHeadless = env != NULL && env[0] == '1';
     env = getenv("PINBALL_KEYBOARD");
@@ -2729,9 +3214,18 @@ bool NxPlatform_Init(void)
     env = getenv("PINBALL_EXIT_FRAME");
     sExitFrame = env != NULL ? (uint32_t)strtoul(env, NULL, 10) : 0;
 #endif
+#ifndef __ANDROID__
+    sCopyFailed = !CopyOldData(oldDir, sDataDir);
+    if (sCopyFailed)
+        snprintf(sDataDir, sizeof(sDataDir), "%s", oldDir);
+#endif
     MakeDirs(sDataDir);
     sLog = OpenData("log.txt", "w");
-    NxLog_Write(NX_LOG_INFO, "Pokemon Pinball R/S, data in %s", sDataDir);
+    NxLog_Write(NX_LOG_INFO, NX_GAME_NAME " " NX_GAME_VERSION_TEXT ", data in %s", sDataDir);
+#ifndef __ANDROID__
+    if (sCopyNote[0] != '\0')
+        NxLog_Write(sCopyFailed ? NX_LOG_ERROR : NX_LOG_INFO, "%s", sCopyNote);
+#endif
 #ifdef __SWITCH__
     {
         AppletType type = appletGetAppletType();
@@ -2744,6 +3238,9 @@ bool NxPlatform_Init(void)
 #endif
     NxPlatform_LogMemory("start");
     NxSettings_Load();
+#ifdef ROM_IMPORT
+    NxUpdate_Start(sArgc, sArgv); /* (as given: started again, it reads args.txt itself) */
+#endif
     ApplyArgs();
 #ifdef ROM_IMPORT
     if (sModelsUrl != NULL)
@@ -2812,6 +3309,9 @@ bool NxPlatform_Init(void)
     if (!sHeadless)
         AudioInit();
     NxSfx_Load(); /* the frontend's sounds, mixed in NxAudio_Queue */
+    NxMusic_Load(); /* the remastered songs, as well */
+    if (sWav != NULL && (sHeadless || sPlayerScript))
+        NxMusic_WaitForDecoder(); /* a recording to compare with another */
     return true;
 }
 
@@ -2839,6 +3339,10 @@ void NxPlatform_SystemLanguage(char *out, size_t size)
 
 void NxPlatform_Shutdown(void)
 {
+#ifdef ROM_IMPORT
+    NxUpdate_Stop();
+#endif
+    NxMusic_Shutdown();
     NxRumble_Shutdown(sPads, (int)(sizeof(sPads) / sizeof(sPads[0])));
     FlushSave();
     NxProfile_Flush(true);
@@ -2854,7 +3358,11 @@ void NxPlatform_Shutdown(void)
         sWav = NULL;
     }
     if (sAudio != 0)
+#ifdef __SWITCH__
+        NxAudioSwitch_Close();
+#else
         SDL_CloseAudioDevice(sAudio);
+#endif
     NxModels_Close();
     if (sGfxReady) /* (what has not started has nothing to free) */
     {
@@ -2875,11 +3383,17 @@ void NxPlatform_Shutdown(void)
         SDL_DestroyWindow(sWindow);
     SDL_Quit();
     NxLog_Write(NX_LOG_INFO, "exit after %lu frames", (unsigned long)sFrameCount);
-    if (sLog != NULL)
-        fclose(sLog);
 #ifdef __SWITCH__
     if (sRomfs)
         romfsExit();
+#endif
+#ifdef ROM_IMPORT
+    NxUpdate_Finish(); /* the program's own files are closed */
+#endif
+    if (sLog != NULL)
+        fclose(sLog);
+    sLog = NULL;
+#ifdef __SWITCH__
     if (sNxlinkSocket >= 0)
     {
         close(sNxlinkSocket);

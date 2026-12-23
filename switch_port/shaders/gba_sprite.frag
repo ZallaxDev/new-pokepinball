@@ -30,5 +30,4 @@ void main() {
     int index = Pixel(address, tx & 7, ty & 7, c256);
     if (index == 0) discard;
     fragColour = Colour(c256 ? index : ((a2 >> 12) & 15) * 16 + index, 1);
-    gl_FragDepth = uDepth != 0 ? (float((a2 >> 10) & 3) + 0.5) / 4.0 : 0.0;
 }

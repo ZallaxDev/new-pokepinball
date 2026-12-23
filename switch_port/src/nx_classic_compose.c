@@ -130,6 +130,53 @@ static bool Background(const NxClassicFrame *f, uint16_t control, bool board, in
     return any;
 }
 
+/* Dusclops's trees, for the whole table. Their picture is made for what the
+ * GBA shows: its map has nothing in its first columns, nor past the right
+ * trunk's edge, nor below that trunk's foot. The trunks go on there with
+ * their own pixels. */
+enum
+{
+    TREES_LEFT = 4,   /* the first column with art */
+    BUSHES_LEFT = 5,  /* and the bushes', on the ground */
+    TREES_FOOT = 184, /* the first row without the right trunk */
+    /* So many rows down for TREES_LEFT columns out: along the bark's grain
+     * and, from TREES_PLAIN down, where it has none, along the trunk's side. */
+    TREES_GRAIN = 9,
+    TREES_PLAIN = 84,
+    TREES_SIDE = 22,
+    TREES_RIGHT = 240, /* the right trunk is there in every row */
+};
+
+/* A row of their map, 256 pixels, with the trunks to its edges. */
+static void Trees(const NxClassicFrame *f, uint16_t control, int y, uint16_t out[256])
+{
+    int step = y < TREES_PLAIN ? TREES_GRAIN : TREES_SIDE, end = 255;
+
+    y = y < 0 ? 0 : y;
+    y = y >= TREES_FOOT ? 2 * TREES_FOOT - 1 - y : y;
+    memset(out, 0, 256 * sizeof(out[0]));
+    Background(f, control, false, 0, y, 256, out);
+    if (y >= step)
+        Background(f, control, false, TREES_LEFT, y - step, TREES_LEFT, out);
+    else
+        for (int x = 0; x < TREES_LEFT; x++)
+            out[x] = out[2 * TREES_LEFT - 1 - x];
+    while (end > TREES_RIGHT && out[end] == 0)
+        end--;
+    if (end > TREES_RIGHT)
+        for (int x = end + 1; x < 256; x++)
+            out[x] = out[2 * end + 1 - x];
+}
+
+/* A row of the ground's under them: the bushes go on to its left edge. */
+static void Bushes(const NxClassicFrame *f, uint16_t control, int y, uint16_t out[256])
+{
+    memset(out, 0, 256 * sizeof(out[0]));
+    Background(f, control, true, 0, y, 256, out);
+    for (int x = 0; x < BUSHES_LEFT; x++)
+        out[x] = out[2 * BUSHES_LEFT - 1 - x];
+}
+
 static void FindSprites(const NxClassicFrame *f, const NxClassicView *v, RowSprites *rows)
 {
     memset(rows->on, 0, (size_t)v->height * sizeof(rows->on[0]));
@@ -395,6 +442,22 @@ static void ComposeRow(const NxClassicFrame *f, const NxClassicView *v, int row,
         if (!(display & (0x100u << bg)) || (f->screenLayers & (1u << bg)) || first == last)
             continue;
         memset(l->bg[bg], 0, (size_t)width * sizeof(l->bg[bg][0]));
+        if (bg != 2 && f->trees && !v->window)
+        {
+            uint16_t whole[256];
+
+            /* Both with background 2, the gravestones, which goes with the
+             * ground: where the GBA has the three with its camera at the top. */
+            (bg == 1 ? Trees : Bushes)(f, control, y + f->layerY[2], whole);
+            for (int x = first; x < last; x++)
+            {
+                int column = v->x + x + f->layerX[2];
+
+                l->bg[bg][x] = whole[column < 0 ? 0 : column > 255 ? 255 : column];
+            }
+            shown |= 1u << bg;
+            continue;
+        }
         if ((control & 0x40) && r[R_MOSAIC])
         {
             /* Its squares are the GBA screen's. */

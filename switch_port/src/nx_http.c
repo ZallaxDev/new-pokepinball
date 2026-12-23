@@ -130,6 +130,10 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
     curl_easy_setopt(r.curl, CURLOPT_MAXREDIRS, 8L);
     curl_easy_setopt(r.curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(r.curl, CURLOPT_CONNECTTIMEOUT, 20L);
+#if LIBCURL_VERSION_NUM >= 0x075700
+    /* Stopped while a name is looked up: not waited for. */
+    curl_easy_setopt(r.curl, CURLOPT_QUICK_EXIT, 1L);
+#endif
     /* Nothing for half a minute: the connection is lost. */
     curl_easy_setopt(r.curl, CURLOPT_LOW_SPEED_LIMIT, 1L);
     curl_easy_setopt(r.curl, CURLOPT_LOW_SPEED_TIME, 30L);

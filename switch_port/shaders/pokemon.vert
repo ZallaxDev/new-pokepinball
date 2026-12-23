@@ -8,7 +8,8 @@ layout(location = 0) out vec2 vUv;
 layout(location = 1) out vec3 vNormal;
 layout(location = 2) out vec4 vColour;
 layout(location = 3) out vec3 vWorld;
-layout(location = 4) out vec4 vLight;
+layout(location = 4) out vec3 vLight;
+invariant gl_Position;
 void main() {
     vec3 n = normalize(aNormal);
     vec3 p = aPos;
@@ -18,5 +19,5 @@ void main() {
     vNormal = mat3(uModel) * n;
     vColour = aColour;
     vWorld = (uModel * vec4(p, 1.0)).xyz;
-    vLight = uLightMvp * vec4(p + n, 1.0);
+    vLight = (uLightMvp * vec4(p + n, 1.0)).xyz * 0.5 + vec3(0.5, 0.5, 0.5 - 0.0012);
 }

@@ -19,7 +19,7 @@ case "${1:-}" in
     catchcascoon) species=16 ;;
     catchid*) species=${1#catchid} ;;
 esac
-# BOARD=sapphire plays the catch scenes on Sapphire.
+# BOARD=sapphire plays the catch scenes and saver sign on Sapphire.
 board=${BOARD:-ruby}
 end=2241
 frames="1800 1817 1822 1827 1832 1837 1841 1844 1847 1852 1857 1861 1864 1867 1868 1875 1881 1900 1960 2009 2011 2016 2030 2067 2104 2110 2130 2160 2240"
@@ -74,6 +74,10 @@ elif [ "${1:-}" = balls ]; then
 elif [ "${1:-}" = prize ]; then
     actions=1800:balltop,1860:prizelife,1900:prizeoff
     frames="1824 1832 1840 1848 1864 1872 1880 1888 1912"
+elif [ "${1:-}" = volbeat ]; then
+    end=3201
+    actions=2235:ballhold,2250:travelmode,2350:travelleft,2450:center
+    frames="2649 2675 2695 2710 2712 2725 2727 2729 2731 2733 2735 2744 2759 2770 2776 2781 2788 2794 2802 2814 2821 2830 2840 2858 2861 2864 2867 2870 2873 2876 2882 2890 2900 3000 3090 3100 3110 3140 3200"
 elif [ "${1:-}" = aerodactyl ]; then
     actions=2235:balltop,2240:aerodactyl
     end=2551
@@ -100,6 +104,11 @@ elif [ "${1:-}" = kickback ]; then
     actions=2550:pikacharge,2600:kickleft,2730:checkkick,2840:pikacharge,2850:kickright,2980:checkkick
     end=3090
     frames="2599 2605 2619 2620 2621 2632 2645 2660 2695 2710 2715 2720 2725 2730 2740 2750 2760 2775 2790 2820 2849 2860 2880 2910 2960 2970 2980 3000 3025 3070"
+elif [ "${1:-}" = saversign ]; then
+    # Off, on, two warning flashes eight ticks apart, expiry and relight.
+    actions=2235:ballhold,2250:nosaver,2300:saver,2370:saverend,2710:saver
+    frames="2260 2320 2375 2383 2391 2399 2660 2680 2720"
+    end=2730
 elif [ "${1:-}" = savers ]; then
     actions=1710:pikaright,1740:pikapair,1775:pikacharge
     frames="1700 1730 1750 1770 1790 1818 1828 1838 1848 1858"
@@ -107,14 +116,21 @@ fi
 for mode in 0 1; do
     d="$dir/$mode"
     mkdir "$d"
-    printf 'pokemon_3d %s\n' "$mode" > "$d/settings.txt"
+    if [ "${1:-}" = saversign ]; then
+        printf 'pokemon_3d 1\nremastered %s\n' "$mode" > "$d/settings.txt"
+    else
+        printf 'pokemon_3d %s\n' "$mode" > "$d/settings.txt"
+    fi
+    printf 'pitch %s\n' "${PITCH:-42}" >> "$d/settings.txt"
     # Sapphire: right on the field select, then A once the cursor has moved.
     move= pick=
     if [ "$board" = sapphire ]; then move='1390 RIGHT\n1393 -\n' pick='1470 A\n1474 -\n'; fi
     printf "720 START\n724 -\n820 A\n824 -\n1250 A\n1254 -\n${move}1400 A\n1404 -\n${pick}1550 A\n1554 -\n" > "$d/input_script.txt"
     if [ "${1:-}" = nuzleaf ]; then
         printf '1800 ZR\n1870 -\n' >> "$d/input_script.txt"
-    elif [ "${1:-}" = launcher ] || [ "${1:-}" = kickback ]; then
+    elif [ "${1:-}" = volbeat ]; then
+        printf '2050 ZR\n2120 -\n2650 A\n2654 -\n' >> "$d/input_script.txt"
+    elif [ "${1:-}" = launcher ] || [ "${1:-}" = kickback ] || [ "${1:-}" = saversign ]; then
         printf '2050 ZR\n2120 -\n' >> "$d/input_script.txt"
     fi
     printf '%s\n' $frames > "$d/dump_frames.txt"

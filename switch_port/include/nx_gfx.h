@@ -34,6 +34,7 @@ typedef enum
     NXG_R8,       /* unorm */
     NXG_RG8,      /* unorm */
     NXG_RGBA16F,
+    NXG_RG11B10F, /* 32-bit unsigned float RGB (full-rate bloom on Maxwell/GLES) */
     NXG_R16F,
     NXG_R8UI,     /* integer, sampled with usampler2D and texelFetch */
     NXG_DEPTH24,  /* depth (with stencil where the hardware pairs them) */
@@ -70,6 +71,9 @@ void NxGfx_Upload(NxGfxTexture *texture, int level, int x, int y, int width, int
                   int rowBytes);
 /* Levels 1.. remade from level 0 (up to the texture's levels). */
 void NxGfx_GenerateMipmaps(NxGfxTexture *texture);
+/* The same where only a rectangle of level 0 (rows from the bottom) changed:
+ * its edges at multiples of the last level's pixels. (GL: all of it.) */
+void NxGfx_GenerateMipmapsPart(NxGfxTexture *texture, int x, int y, int width, int height);
 /* RGBA8 pixels back from a texture, bottom row first (slow: waits for the
  * GPU; debug checks and frame dumps only). NULL: the frame being drawn. */
 void NxGfx_ReadPixels(NxGfxTexture *texture, int x, int y, int width, int height, uint32_t *out);
@@ -102,6 +106,7 @@ typedef enum
     NXG_BLEND_ADD,      /* one, one */
     NXG_BLEND_PREMUL,   /* one, 1 - src alpha */
     NXG_BLEND_ADD_ALPHA, /* src alpha, one */
+    NXG_BLEND_UNDER,    /* 1 - dst alpha, one (Porter-Duff DST_OVER: draw behind existing pixels) */
 } NxGfxBlend;
 
 typedef enum
@@ -197,6 +202,10 @@ void NxGfx_ClearDepth(float depth);
  * back; after the last draw that needs the depth buffer, writing it out.
  * What is discarded is undefined afterwards. Queued with the draws. */
 void NxGfx_Discard(bool colour, bool depth);
+/* True when multisampled targets resolve implicitly into a sampleable texture
+ * (tiled mobile GPUs with EXT_multisampled_render_to_texture). */
+bool NxGfx_ImplicitMsaa(void);
+
 /* The screen as a target, when the picture can be drawn straight on it
  * (its size is the screen's: no copy at the end of the frame), or NULL.
  * Only a target: never bound as a texture, never a source. */
@@ -208,6 +217,9 @@ void NxGfx_Resolve(NxGfxTexture *source, NxGfxTexture *destination);
  * scaled and filtered, neither multisampled: at half the size, a 2x2 box
  * filter. The bound target stays as it was. */
 void NxGfx_Copy(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, int width, int height);
+/* A rectangle of a texture onto the same one of another of its size, pixel by
+ * pixel (coordinates as NxGfx_Scissor's), neither multisampled. */
+void NxGfx_CopyPart(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, int width, int height);
 /* A rectangle of a texture onto the screen target, filtered. */
 void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh);
 

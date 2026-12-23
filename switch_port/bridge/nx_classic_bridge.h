@@ -33,7 +33,10 @@ static unsigned sClassicNow;
 static u8 sClassicTiles[OBJ_TILE_BYTES], sClassicSeen[OBJ_TILE_BYTES];
 static u16 sClassicPalette[OBJ_PLTT_SIZE / 2];
 static s16 sClassicGroupY[NUM_SPRITE_GROUPS]; // of the groups the frame itself drew, on the table
+static bool8 sClassicReplayed[NUM_SPRITE_GROUPS]; // and that the replay draws too
+static bool8 sClassicClamped[NUM_SPRITE_GROUPS]; // held at the top of the GBA camera's view (CAMERA_CLAMP)
 static bool8 sClassicDrawn[NUM_SPRITE_GROUPS];
+static u64 sClassicInside[NUM_SPRITE_GROUPS]; // which of its sprites the frame has in the GBA window
 
 static void ReadMatrices(int16_t out[32][4])
 {
@@ -80,33 +83,52 @@ static void AddClassicSprite(int group, int index, const u16 *oam, int x, int y,
 
 static bool8 sClassicSlotTaken[256]; // by a group that is on, in this frame
 
+// Takes out what the frame has of a group, but in the GBA window.
 static void DropClassicGroup(int group)
 {
     ClassicSprites *list = &sClassicSprites[sClassicNow];
     unsigned kept = 0;
 
     for (unsigned i = 0; i < list->count; i++)
-        if (list->order[i] / 64 != group || list->sprites[i].screen)
+        if (list->order[i] / 64 != group || list->sprites[i].screen || (sClassicInside[group] >> list->order[i] % 64 & 1))
             list->sprites[kept] = list->sprites[i], list->order[kept++] = list->order[i];
     list->count = kept;
+}
+
+// A sprite's box, twice its size when it says so. FALSE: it is not shown.
+static bool8 SpriteSize(u16 attr0, u16 attr1, int *w, int *h)
+{
+    static const u8 sizes[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}}, {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
+    unsigned shape = attr0 >> 14;
+    bool8 affine = (attr0 & 0x100) != 0, twice = (attr0 & 0x200) != 0;
+
+    if (shape == 3 || (!affine && twice))
+        return FALSE;
+    *w = sizes[shape][attr1 >> 14][0] << (affine && twice), *h = sizes[shape][attr1 >> 14][1] << (affine && twice);
+    return TRUE;
 }
 
 // How far a sprite reaches into the GBA window from any of its edges, both
 // ways, with its corner there (x, y): at most 0 when it does not.
 static int InWindow(const u16 *oam, int x, int y)
 {
-    static const u8 sizes[3][4][2] = {{{8, 8}, {16, 16}, {32, 32}, {64, 64}}, {{16, 8}, {32, 8}, {32, 16}, {64, 32}}, {{8, 16}, {8, 32}, {16, 32}, {32, 64}}};
-    unsigned shape = oam[0] >> 14;
-    bool8 affine = (oam[0] & 0x100) != 0, twice = (oam[0] & 0x200) != 0;
     int w, h, inside;
 
-    if (shape == 3 || (!affine && twice))
+    if (!SpriteSize(oam[0], oam[1], &w, &h))
         return 0;
-    w = sizes[shape][oam[1] >> 14][0] << (affine && twice), h = sizes[shape][oam[1] >> 14][1] << (affine && twice);
     inside = x + w < y + h ? x + w : y + h;
     if (DISPLAY_WIDTH - x < inside)
         inside = DISPLAY_WIDTH - x;
     return DISPLAY_HEIGHT - y < inside ? DISPLAY_HEIGHT - y : inside;
+}
+
+// A sprite of a group held 30 rows above the GBA window, with its last two in
+// it: not there, though the GBA has it there.
+static bool8 HeldAbove(const struct SpriteGroup *group, const u16 *oam, int y)
+{
+    int w, h;
+
+    return gMain.selectedField < MAIN_FIELD_COUNT && group->baseY == -30 && SpriteSize(oam[0], oam[1], &w, &h) && y < 0 && y + h <= 2;
 }
 
 // The original's pause screen, while the frontend's is shown: its slots are
@@ -215,15 +237,144 @@ static bool8 BonusBallY(const struct SpriteGroup *group, int *baseY)
     return TRUE;
 }
 
-// The row of a ball trail's sprite on the table (a GBA row says it modulo 256).
-static int TrailRow(const struct SpriteGroup *group, int row)
+static bool8 TileShard(const struct SpriteGroup *group)
 {
-    if (gMain.selectedField < MAIN_FIELD_COUNT)
+    return gMain.selectedField < MAIN_FIELD_COUNT && group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_TILE_BREAK];
+}
+
+// Where a shard of the display's tiles is, but for the row of tiles it left.
+static int ShardRow(int index)
+{
+    return 300 + gCurrentPinballGame->tileParticlePos[index].y / 100;
+}
+
+// A sprite that the game took away by itself: at a row or a column out of the
+// GBA's sight. FALSE: it may just stand there.
+static bool8 SpriteAway(const struct SpriteGroup *group, int index, int sx, int sy, int dy, int camY)
+{
+    if (gMain.selectedField >= MAIN_FIELD_COUNT)
+        return ((sy == 160 || sy == 180 || sy == 190 || sy == 200 || sy == 244) && (dy > 4 || dy < -4))
+               || (sx >= DISPLAY_WIDTH && sx < 512 - 64);
+    if (TileShard(group)) // held at the foot of the GBA's view
+        return sy == 160 || ShardRow(index) - camY >= DISPLAY_HEIGHT;
+    for (int i = 0; i < 2; i++) // its trail; a hidden ball
+        if (sy == 200 && dy != 0 && (group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_BALL_TRAIL_BASE + i]
+                                     || group == gMain.fieldSpriteGroups[i ? FIELD_SG_BALL : FIELD_SG_MAIN_BOARD_BALL_OVERRIDE]))
+            return TRUE;
+    // CleanupCatchTileParticles, CleanupCatchMonBoardSprite; the capture's end.
+    return (sx == 200 && sy == 180) || (sy == 190 && group == gMain.fieldSpriteGroups[FIELD_SG_CAPTURE_MON_BALL_FX]);
+}
+
+// A group still where its template has it, on the GBA's screen: the game did
+// not draw it in this tick, as it does with what its camera is away from.
+static bool8 Unwritten(const struct SpriteGroup *group, const struct SpriteSet *set, bool8 isNew)
+{
+    if ((group->baseX & 0x1FF) == 0 && (group->baseY & 0xFF) == 0 && !(isNew && group->baseX == 0 && group->baseY == 0))
+        return FALSE;
+    for (int j = 0; j < set->count && j < MAX_SPRITES_IN_GROUP; j++)
+    {
+        const struct OamDataSimple *simple = &group->oam[j];
+        const u16 *oam = (const u16 *)((uintptr_t)gOamBuffer + simple->oamId * sizeof(struct OamData));
+
+        if (simple->oamId >= 256 || (oam[1] & 0x1FF) != simple->xOffset || (oam[0] & 0xFF) != simple->yOffset)
+            return FALSE;
+    }
+    return set->count > 0;
+}
+
+// The row of a sprite on the table, for those whose group does not say it: a
+// GBA row says it modulo 256, and the game holds some at the edges of its view.
+static int TableRow(const struct SpriteGroup *group, int index, int row)
+{
+    const struct PinballGame *g = gCurrentPinballGame;
+
+    if (gMain.selectedField >= FIELD_KYOGRE && gMain.selectedField <= FIELD_RAYQUAZA)
         for (int i = 0; i < 2; i++)
-            if (group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_BALL_TRAIL_BASE + i])
-                return gCurrentPinballGame->ballTrailPosition[(i + 1) * 2].y + (s8)(group->oam[0].yOffset)
-                       + (s16)gCurrentPinballGame->cameraYOffset - gCurrentPinballGame->cameraBaseY;
+            if (group == gMain.fieldSpriteGroups[FIELD_SG_BONUS_BOARD_BALL_TRAIL_BASE + i])
+                return g->ballTrailPosition[(i + 1) * 2].y + (s8)(group->oam[0].yOffset) + (s16)g->cameraYOffset - g->cameraBaseY
+                       - g->cameraYAdjust;
+    if (gMain.selectedField >= MAIN_FIELD_COUNT)
+        return row;
+    for (int i = 0; i < 2; i++)
+        if (group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_BALL_TRAIL_BASE + i])
+            return g->ballTrailPosition[(i + 1) * 2].y + (s8)(group->oam[0].yOffset) + (s16)g->cameraYOffset - g->cameraBaseY;
+    // The pond's three bumpers are one group, left where the last one is.
+    if (gMain.selectedField == FIELD_RUBY && group == &gMain.spriteGroups[SG_RUBY_BUMPERS])
+        return g->rubyBumperLogicPosition[index / 2].y / 10 - 4 + (s8)group->oam[index].yOffset;
+    // The display's broken tiles fly by themselves, a group without a place.
+    if (TileShard(group))
+    {
+        int near = ShardRow(index);
+
+        while (row < near - 128)
+            row += 256;
+        while (row >= near + 128)
+            row -= 256;
+    }
     return row;
+}
+
+// The groups that the replay does not draw again, some held by the frame at an
+// edge of the GBA camera's view: where each is, from there. FALSE: it may be parked.
+static bool8 HeldY(const struct SpriteGroup *group, int *baseY)
+{
+    const struct PinballGame *g = gCurrentPinballGame;
+    int y;
+
+    if (gMain.selectedField >= MAIN_FIELD_COUNT)
+        return FALSE;
+    if (group == gMain.fieldSpriteGroups[FIELD_SG_HATCH_MON_ENTITY])
+    {
+        if (group->baseY != -30 && group->baseY != 180)
+            return FALSE; // (HatchWalker)
+        y = g->walkMonYPos / 10;
+    }
+    else if (g->boardState == MAIN_BOARD_STATE_JIRACHI_CATCH_MODE)
+    {
+        int star = 0;
+
+        while (star < 4 && group != gMain.fieldSpriteGroups[FIELD_SG_JIRACHI_STAR_TRAIL_FX_BASE + star])
+            star++;
+        if (star == 4 && group != gMain.fieldSpriteGroups[FIELD_SG_CATCH_MON_ENTITY])
+            return FALSE;
+        if (star == 4 && g->boardSubState > JIRACHI_CATCH_SUBSTATE_CATCH_HIT_PHASE && g->stageTimer < 90)
+            return FALSE; // it got away
+        if (group->baseY != -60 && group->baseY != 200)
+            return TRUE;
+        y = star < 4 ? g->jirachiStarTagPos[star].y : g->jirachiDisplayY / 10 + 288;
+    }
+    else
+        return FALSE;
+    y -= (s16)g->cameraYOffset;
+    if (group->baseY < 0 ? y >= group->baseY : y < group->baseY)
+        return FALSE;
+    *baseY = y;
+    return TRUE;
+}
+
+// The replay turns groups on too, after it gave out the slots: what they write
+// goes to one that nobody draws, not over the others.
+static void SpareSlots(void)
+{
+    for (int i = 0; i < NUM_SPRITE_GROUPS; i++)
+        if (!gPortGroupLoaded[1][i])
+            for (int j = 0; j < MAX_SPRITES_IN_GROUP; j++)
+                gMain.spriteGroups[i].oam[j].oamId = 255;
+}
+
+// The slots that a group turned on in this tick wrote to, which were others'.
+static bool8 sClassicSlotStolen[256];
+
+static void FindStolenSlots(void)
+{
+    const struct SpriteSetTableEntry *sets = &gFieldSpriteSets[gMain.selectedField];
+
+    memset(sClassicSlotStolen, 0, sizeof(sClassicSlotStolen));
+    for (int i = 0; i < sets->numSpriteSets && i < NUM_SPRITE_GROUPS; i++)
+        if (gMain.spriteGroups[i].active && !gPortGroupLoaded[0][i])
+            for (int j = 0; j < sets->spriteSets[i]->count && j < MAX_SPRITES_IN_GROUP; j++)
+                if (gMain.spriteGroups[i].oam[j].oamId < ARRAY_COUNT(sClassicSlotStolen))
+                    sClassicSlotStolen[gMain.spriteGroups[i].oam[j].oamId] = TRUE;
 }
 
 // Rayquaza flying by, from end to end: the game takes away the parts far from
@@ -243,8 +394,13 @@ static bool8 ClassicHidden(int i, const struct SpriteGroup *group, int camX, int
 
     switch (gMain.selectedField)
     {
-    case FIELD_SAPPHIRE: // Zigzagoon, for the evolution's cutscene
+    case FIELD_SAPPHIRE: // Zigzagoon, for the evolution's cutscene; what it says, for when it does
+        if (i == SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE)
+            return !g->zigzagoonShockWallActive && group->baseY == 200;
         return i == SG_SAPPHIRE_ZIGZAGOON && g->sapphireBumperTimer != 0;
+    case FIELD_DUSCLOPS: // a Duskull that left: its big sprite is parked 16 before the others
+        return i >= SG_DUSKULL_ENTITY_BASE && i < SG_DUSKULL_ENTITY_BASE + 3 && group->baseX == 240 - 16
+               && group->baseY == 180 - 16;
     case FIELD_GROUDON:
         return i == SG_GROUDON_ENTITY && g->bossPositionY <= -1200;
     case FIELD_RAYQUAZA:
@@ -254,6 +410,8 @@ static bool8 ClassicHidden(int i, const struct SpriteGroup *group, int camX, int
             return g->bossPositionY <= -768;
         if (RayquazaFlying(i)) // waits under the screen, or over it
             return g->bossPositionY >= 2400 || g->bossPositionY <= -1200;
+        if (i == SG_RAYQUAZA_FLYING_SPARKLE) // waits by the board's side
+            return g->orbCollisionPosition.x == -200 && g->orbCollisionPosition.y == 800;
         return RayquazaCloud(i) && group->baseY == -60; // there they stay
     default:
         return FALSE;
@@ -266,7 +424,7 @@ static bool8 ClassicHidden(int i, const struct SpriteGroup *group, int camX, int
 // game hides elsewhere are FillActors'.
 static void CaptureTableSprites(unsigned bank)
 {
-    static s16 shownX[2][256], shownY[2][256];
+    static s16 shownX[2][NUM_SPRITE_GROUPS][MAX_SPRITES_IN_GROUP], shownY[2][NUM_SPRITE_GROUPS][MAX_SPRITES_IN_GROUP];
     const struct SpriteSetTableEntry *sets = &gFieldSpriteSets[gMain.selectedField];
     int camX = (s16)gCurrentPinballGame->cameraXOffset, camY = (s16)gCurrentPinballGame->cameraYOffset;
 
@@ -276,19 +434,40 @@ static void CaptureTableSprites(unsigned bank)
         const struct SpriteSet *set = gMain.selectedField == FIELD_KECLEON && gKecleonSpriteSets[i] ? gKecleonSpriteSets[i]
                                                                                                   : sets->spriteSets[i];
         int baseY = group->baseY;
-        bool8 ball = BonusBallY(group, &baseY), parked;
+        bool8 ball = BonusBallY(group, &baseY) || HeldY(group, &baseY) || (bank == 1 && group == gMain.fieldSpriteGroups[FIELD_SG_BALL]);
+        bool8 parked, adrift = FALSE;
+        bool8 unwritten = group->active && Unwritten(group, set, bank == 1 && !gPortGroupLoaded[0][i]);
 
-        if (!group->active || ScreenGroup(i))
+        if (!group->active || ScreenGroup(i) || (bank == 1 && !gPortGroupLoaded[1][i]))
             continue;
         parked = ClassicHidden(i, group, camX, camY)
                  || (!ball && !RayquazaFlying(i) && GroupParked(i, group, camX, camY) && i != SpoinkGroup()
                      && !HatchWalker(group));
         if (bank == 0)
+        {
+            adrift = unwritten;
+            for (int j = 0; j < set->count && j < MAX_SPRITES_IN_GROUP; j++)
+                adrift |= group->oam[j].oamId < ARRAY_COUNT(sClassicSlotStolen) && sClassicSlotStolen[group->oam[j].oamId];
+            // Of these, only what is in the window, as the GBA shows it.
+            parked |= adrift;
             sClassicDrawn[i] = parked ? 0 : 1, sClassicGroupY[i] = baseY + camY;
-        else if (parked || sClassicDrawn[i] == 2 || (sClassicDrawn[i] && abs(sClassicGroupY[i] - (baseY + camY)) <= 8))
-            continue;
-        else if (sClassicDrawn[i])
-            DropClassicGroup(i);
+            sClassicClamped[i] = group->baseY == -20 || group->baseY == -30 || group->baseY == -40 || group->baseY == -50
+                                 || group->baseY == -60;
+        }
+        else
+        {
+            if (parked || unwritten)
+                continue;
+            sClassicReplayed[i] = TRUE;
+            // One held at the top of the GBA's view is not there: all of it out
+            // of the window from the replay. Any other, if the frame has it
+            // elsewhere.
+            if (!(sClassicDrawn[i] && sClassicClamped[i] && baseY + camY < sClassicGroupY[i])
+                && (sClassicDrawn[i] == 2 || (sClassicDrawn[i] && abs(sClassicGroupY[i] - (baseY + camY)) <= 8)))
+                continue;
+            if (sClassicDrawn[i])
+                DropClassicGroup(i);
+        }
         for (int j = 0; j < set->count && j < MAX_SPRITES_IN_GROUP; j++)
         {
             const struct OamDataSimple *simple = &group->oam[j];
@@ -298,15 +477,15 @@ static void CaptureTableSprites(unsigned bank)
             int sx, sy, dx, dy, x, y;
 
             // Slots past 128 run into IntrMain_Buffer, unused here.
-            if (simple->oamId >= 256)
+            if (simple->oamId >= 256 || (bank == 1 && (sClassicInside[i] >> j & 1)))
                 continue;
             if (bank == 0)
                 sClassicSlotTaken[simple->oamId] = TRUE, OwnSlot(i, j, simple->oamId, FALSE);
             sx = oam[1] & 0x1FF, sy = oam[0] & 0xFF;
             x = sx >= 256 ? sx - 512 : sx, y = sy >= DISPLAY_HEIGHT ? sy - 256 : sy;
-            if (bank == 0 && simple->oamId < 128 && InWindow(oam, x, y) > 0)
+            if (bank == 0 && simple->oamId < 128 && InWindow(oam, x, y) > 0 && !HeldAbove(group, oam, y))
             {
-                sClassicDrawn[i] = 2;
+                sClassicDrawn[i] = adrift ? 0 : 2, sClassicInside[i] |= (u64)1 << j;
                 AddClassicSprite(i, j, oam, x + camX, y + camY, FALSE, 0);
                 continue;
             }
@@ -321,6 +500,9 @@ static void CaptureTableSprites(unsigned bank)
             dy = (s8)(sy - ((group->baseY + simple->yOffset) & 0xFF));
             dx = ((sx - ((group->baseX + simple->xOffset) & 0x1FF)) + 512 + 256) % 512 - 256;
             ox += dx, oy += dy;
+            // A part may be far from its place in the template.
+            if (gMain.selectedField < MAIN_FIELD_COUNT)
+                oy = (s8)(sy - group->baseY);
             if (gMain.selectedField == FIELD_GROUDON && oy < -128)
                 oy += 256, dy += 256;
             // Its target is kept a turn of the GBA's 256 rows up the board.
@@ -329,17 +511,11 @@ static void CaptureTableSprites(unsigned bank)
             x = group->baseX + camX + ox, y = baseY + camY + oy;
             if (dx != 0 || dy != 0)
             {
-                bool8 hiding = ((sy == 160 || sy == 180 || sy == 190 || sy == 200 || sy == 244) && (dy > 4 || dy < -4))
-                               || (sx >= DISPLAY_WIDTH && sx < 512 - 64);
-
-                if (hiding && gMain.selectedField < MAIN_FIELD_COUNT
-                    && group == gMain.fieldSpriteGroups[FIELD_SG_MAIN_TILE_BREAK])
-                    hiding = sy == 160;
-                if (hiding && !(shownX[bank][simple->oamId] == x && shownY[bank][simple->oamId] == y))
+                if (SpriteAway(group, j, sx, sy, dy, camY) && !(shownX[bank][i][j] == x && shownY[bank][i][j] == y))
                     continue;
-                shownX[bank][simple->oamId] = x, shownY[bank][simple->oamId] = y;
+                shownX[bank][i][j] = x, shownY[bank][i][j] = y;
             }
-            y = TrailRow(group, y);
+            y = TableRow(group, j, y);
             if (bank == 1 && InWindow(oam, x - camX, y - camY) > 8)
                 continue; // well in the window, and not there
             AddClassicSprite(i, j, oam, x, y, FALSE, bank);
@@ -363,6 +539,10 @@ static void ClassicSandbox(void)
     sSpoinkActor = -1; // its colours are ownPalette
     ReadMatrices(sClassicSprites[sClassicNow].affine[1]);
     CaptureTableSprites(1);
+    // Held at the top of the GBA's view, and gone in the replay: out of its place.
+    for (int i = 0; i < NUM_SPRITE_GROUPS; i++)
+        if (sClassicDrawn[i] == 1 && sClassicClamped[i] && !sClassicReplayed[i])
+            DropClassicGroup(i);
 }
 
 static void SortClassicSprites(ClassicSprites *list)
@@ -405,6 +585,38 @@ static int Signed9(int value)
     return ((value + 256) & 511) - 256;
 }
 
+// PINBALL_CLASSIC_LOG=FILE: every frame's sprites, for check_classic_sprites.py.
+// "F frame field cameraX cameraY state substate", then a line for each one:
+// group sprite bank screen x y width height tile.
+static void LogClassicSprites(const ClassicSprites *list)
+{
+    static FILE *file;
+    static bool8 asked;
+
+    if (!asked)
+    {
+        const char *path = getenv("PINBALL_CLASSIC_LOG");
+
+        asked = TRUE;
+        if (path != NULL)
+            file = fopen(path, "w");
+    }
+    if (file == NULL)
+        return;
+    fprintf(file, "F %u %d %d %d %d %d\n", (unsigned)NxPlatform_FrameCount(), gMain.selectedField, list->cameraX, list->cameraY,
+            gCurrentPinballGame->boardState, gCurrentPinballGame->boardSubState);
+    for (unsigned i = 0; i < list->count; i++)
+    {
+        const NxClassicSprite *s = &list->sprites[i];
+        int w, h;
+
+        if (SpriteSize(s->attr0, s->attr1, &w, &h))
+            fprintf(file, "%d %d %d %d %d %d %d %d %d\n", list->order[i] / 64, list->order[i] % 64, s->bank, s->screen, s->x, s->y, w,
+                    h, s->attr2 & 1023);
+    }
+    fflush(file);
+}
+
 static void FillClassicFrame(void)
 {
     const struct PinballGame *g = gCurrentPinballGame;
@@ -426,6 +638,9 @@ static void FillClassicFrame(void)
         memset(sClassicSlots, 0, sizeof(sClassicSlots));
     CaptureScreenSprites();
     memset(sClassicDrawn, 0, sizeof(sClassicDrawn));
+    memset(sClassicReplayed, 0, sizeof(sClassicReplayed));
+    memset(sClassicInside, 0, sizeof(sClassicInside));
+    FindStolenSlots();
     CaptureTableSprites(0);
     CaptureLeftSprites();
     if (mainBoard)
@@ -446,6 +661,7 @@ static void FillClassicFrame(void)
         ClassicColours();
     }
     SortClassicSprites(shown);
+    LogClassicSprites(shown);
     if (!sBoardFrame.entered)
         shown = &sClassicSprites[sClassicNow ^ 1];
 
@@ -475,6 +691,7 @@ static void FillClassicFrame(void)
         f->top = f->cameraY, f->bottom += f->cameraY;
     // Spheal's results, and the layer that does not move in Kecleon's grove.
     f->screenLayers = gMain.selectedField == FIELD_SPHEAL || gMain.selectedField == FIELD_KECLEON ? 1 << 1 : 0;
+    f->trees = gMain.selectedField == FIELD_DUSCLOPS;
     f->panel = mainBoard && gMain.shopPanelActive;
     f->mainBoard = mainBoard;
     f->spriteCount = shown->count;

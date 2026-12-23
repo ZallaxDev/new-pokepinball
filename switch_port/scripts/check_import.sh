@@ -7,16 +7,28 @@
 # stopping half way, trying again.
 #   make -C switch_port PLATFORM=host ROM_DATA=import -j16
 #   switch_port/scripts/check_import.sh
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="$(realpath "${ROM:-$PORT/../pokepinballrs.gba}")"
 GAME="$PORT/build/host-import/pinballnx"
 WORK="$(mktemp -d)"
-make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all models >/dev/null || { echo "the build fails"; exit 1; }
+make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all $([ -n "${MODELS_PACK:-}" ] || echo models) >/dev/null || { echo "the build fails"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
 # The models beside the program, as if downloaded (check_models.sh is for that).
+# The game takes only the models.pack models.lock names: with another one it
+# stops at the models' screen and none of what follows is tried.
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
+if [ "$(stat -c %s "$MODELS" 2>/dev/null)" != "$(awk '$1 == "size" {print $2}' "$PORT/models.lock")" ] \
+    || [ "$(sha256sum <"$MODELS" | cut -d' ' -f1)" != "$(awk '$1 == "sha256" {print $2}' "$PORT/models.lock")" ]; then
+    echo "$MODELS is not the models.pack models.lock names: give that one (MODELS_PACK=FILE, its url in"
+    echo "models.lock), or, if the models changed, prepare a new one (models_release.py) first"
+    exit 1
+fi
 mkdir "$WORK/build"
-cp "$GAME" "$PORT"/build/host-import/*.pack "$PORT/build/models/models.pack" "$WORK/build/"
+cp "$GAME" "$PORT"/build/host-import/*.pack "$WORK/build/"
+cp "$MODELS" "$WORK/build/models.pack"
 GAME="$WORK/build/pinballnx"
 DATA="$WORK/data"
 FAILED=0
@@ -60,6 +72,21 @@ works() {
 new() { rm -rf "$DATA"; mkdir -p "$DATA"; }
 # OFFSET BYTES(printf) FILE
 poke() { printf "$2" | dd of="$3" bs=1 seek="$1" conv=notrunc status=none; }
+# NAME FILE: the middle of that entry of a game.pack (nx_rom.c's Header), from its header.
+middle() {
+    python3 - "$1" "$2" <<'PY'
+import struct, sys
+d = open(sys.argv[2], "rb").read(32 + 32 * 48)
+count = struct.unpack_from("<I", d, 16)[0]
+for i in range(count):
+    name, at, size = struct.unpack_from("<24sQQ", d, 32 + 48 * i)
+    if name.rstrip(b"\0").decode() == sys.argv[1]:
+        print(at + size // 2)
+        break
+else:
+    print(-1)
+PY
+}
 
 new
 asks "no ROM"; [ -e "$DATA/game.pack" ] && say WRONG "a pack from nothing"
@@ -135,16 +162,20 @@ head -c $((size / 2)) "$WORK/good.pack" >"$DATA/game.pack"; damaged "half a game
 poke 40 '\377\376' "$DATA/game.pack"; damaged "its header changed"
 poke 3000000 '\377\376\375' "$DATA/game.pack"; damaged "its data changed"
 # What is made from the ROM can be made again from the pack's own copy of it.
-poke 8000000 '\377\376\375' "$DATA/game.pack"
+at=$(middle tables "$DATA/game.pack")
+[ "$at" -gt 0 ] || { say WRONG "no tables in game.pack"; at=8000000; }
+poke "$at" '\377\376\375' "$DATA/game.pack"
 play; [ $? = 1 ] && grep -q "fatal: .*damaged" "$WORK/err" && say ok "a table in it changed: $(grep -F fatal "$WORK/err" | sed 's/.*fatal: //')" \
     || say WRONG "a table in it changed"
 works "   and mended without the ROM"
 grep -q "art is made again" "$WORK/err" || say WRONG "the changed table was not seen"
-# (The last bytes are the boards' pictures, before them the intro's.)
-for from_end in 4000000 20000000; do
-    poke $((size - from_end)) '\377\376\375' "$DATA/game.pack"
-    works "a picture in it changed: mended at once"
-    grep -q "made again" "$WORK/err" || say WRONG "the changed picture was not seen"
+# The pictures, last in the pack: the boards' and the intro's.
+for picture in boards.pack intro.pack; do
+    at=$(middle "$picture" "$DATA/game.pack")
+    [ "$at" -gt 0 ] || { say WRONG "no $picture in game.pack"; continue; }
+    poke "$at" '\377\376\375' "$DATA/game.pack"
+    works "$picture in it changed: mended at once"
+    grep -q "made again" "$WORK/err" || say WRONG "the changed $picture was not seen"
     cmp -s "$DATA/game.pack" "$WORK/good.pack" || [ "$(stat -c %s "$DATA/game.pack")" = "$size" ] || say WRONG "another size"
     play; grep -q "made again" "$WORK/err" && say WRONG "made again every time"
 done

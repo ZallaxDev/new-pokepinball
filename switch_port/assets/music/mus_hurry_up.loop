@@ -1,0 +1,11 @@
+# mus_hurry_up.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 154 bpm: the recording plays the original's 16 beats twice and goes into an
+# ending of its own at 14.35 s. The intro and both rounds play, and then the
+# second one loops, from the beat at 8.13 s: the first round's own first beat is
+# under the intro's last chord, still ringing, and coming back to it would leave
+# the beat out. A plain jump just before the beat, no fade.
+loop_start = 388961     # 8.103 s
+loop_end = 687802       # 14.329 s: from here on from loop_start
+gain_db = -3.0        # its level beside the game's sounds (its own: -20.0 dBFS RMS)
+method = hand

@@ -24,12 +24,6 @@ typedef struct
 
 #define FE_TINT_NONE ((FeTint){{1, 1, 1}, 0, 1, {0, 0, 0, 0}})
 
-/* The part of design space on screen. */
-typedef struct
-{
-    float x0, y0, x1, y1;
-} FeView;
-
 bool FeDraw_Init(void);
 void FeDraw_Shutdown(void);
 /* A frame of frontend drawing into a width x height picture, design space
@@ -40,7 +34,6 @@ void FeDraw_Begin(int width, int height, float designW, float designH);
 void FeDraw_BeginOn(NxGfxTexture *out, int width, int height, float designW, float designH);
 /* As FeDraw_BeginOn, over what out already shows (not cleared): overlays. */
 void FeDraw_BeginOver(NxGfxTexture *out, int width, int height, float designW, float designH);
-FeView FeDraw_View(void);
 /* Art drawn with transform m (a, b, c, d, e, f as SVG's matrix(): art units
  * to design units). */
 void FeDraw_Art(int art, const float m[6], FeTint tint);
@@ -57,20 +50,19 @@ void FeDraw_ImageWrapped(NxGfxTexture *texture, float x, float y, float w, float
 void FeDraw_Indexed(NxGfxTexture *index, NxGfxTexture *palette, float x, float y, float w, float h, FeTint tint);
 void FeDraw_IndexedRepeated(NxGfxTexture *index, NxGfxTexture *palette, float x, float y, float w, float h,
                             float periodW, float periodH, FeTint tint);
-/* As FeDraw_ImageWrapped, the picture (w x h at x, y) repeating every
- * periodW x periodH: a part of a larger repeating map. */
-void FeDraw_ImageRepeated(NxGfxTexture *texture, float x, float y, float w, float h, float periodW, float periodH,
-                          FeTint tint);
 /* The whole view in one colour (alpha blended). */
 void FeDraw_Fill(float r, float g, float b, float a);
 /* Drawing between these is made whole first, then laid over the picture at
  * alpha: a semi-transparent sprite fades as one picture (as on the GBA),
  * its parts don't show through each other. Groups don't nest. */
 void FeDraw_BeginGroup(void);
+/* The same, for a group that stays within a rectangle of the design: only
+ * that part costs anything (a whole screen's group, about 1 ms on the Switch). */
+void FeDraw_BeginGroupIn(float x0, float y0, float x1, float y1);
 /* The whole design area (designW x designH from FeDraw_Begin) drawn between
  * these is shown whole and centred, as large as it fits; the rest of the
  * screen, whatever its shape, gets the scene stretched over it, blurred
- * and darkened by brightness. Drawing after EndScene covers both. Only in
+ * and darkened by brightness (0: plain black). Drawing after EndScene covers both. Only in
  * a frame begun with FeDraw_BeginOn (the scene is copied into out). */
 void FeDraw_BeginScene(void);
 void FeDraw_EndScene(float brightness);
@@ -94,6 +86,12 @@ typedef struct
     float x, y;
     unsigned char rgba[4];
 } FeVertex;
+
+/* Drawing from here kept inside the design rectangle x0, y0 to x1, y1 of
+ * the target drawn into (on: false, the whole of it again). A new target
+ * (a group, a scene) starts unclipped, and so does the one a group returns
+ * to: no group inside a clipped stretch. */
+void FeDraw_Clip(bool on, float x0, float y0, float x1, float y1);
 
 /* count / 3 triangles, transformed by m, at alpha. */
 void FeDraw_Tris(const FeVertex *v, int count, const float m[6], float alpha);

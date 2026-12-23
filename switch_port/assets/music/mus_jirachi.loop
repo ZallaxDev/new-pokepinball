@@ -1,0 +1,9 @@
+# mus_jirachi.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 114 bpm: 32 bars, two of the original's rounds, which the recording plays
+# differently each. Cut at the hit most alike both times, at 16.483 s and
+# 83.862 s, before the recording ends. A plain jump just before it, no fade.
+loop_start = 789569     # 16.449 s
+loop_end = 4023741      # 83.828 s: from here on from loop_start
+gain_db = -5.4        # its level beside the game's sounds (its own: -17.6 dBFS RMS)
+method = hand

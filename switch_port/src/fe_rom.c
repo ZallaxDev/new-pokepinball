@@ -30,6 +30,7 @@ typedef struct
     char *name;
     bool folder;
     uint64_t size;
+    char *path; /* found by the Switch's search: the whole of it, else NULL */
 } Row;
 
 enum
@@ -55,8 +56,11 @@ static struct
     SDL_atomic_t ended;
     bool good;
     float pictures;
-    /* The list: of a folder, folders first. */
+    /* The list: of a folder, folders first; or of the files the Switch found
+     * (found), and a last row for the folders; or of Windows' drives (folder
+     * ""). */
     char folder[1024];
+    bool found;
     Row *rows;
     int count, selected, top;
     int visible, dragTop; /* how many are seen; top when the finger began */
@@ -69,7 +73,7 @@ static struct
 static void FreeRows(void)
 {
     for (int i = 0; i < S.count; i++)
-        free(S.rows[i].name);
+        free(S.rows[i].name), free(S.rows[i].path);
     free(S.rows);
     S.rows = NULL;
     S.count = S.selected = S.top = 0;
@@ -89,15 +93,79 @@ static void Join(char *out, size_t size, const char *folder, const char *name)
     snprintf(out, size, "%s%s%s", folder, n > 0 && folder[n - 1] == '/' ? "" : "/", name);
 }
 
+/* Windows' drives, as folders: "C:". */
+static bool ReadDrives(const char *select)
+{
+    unsigned drives = NxPlatform_Drives();
+    char name[4];
+
+    if (drives == 0)
+        return false;
+    FreeRows();
+    S.found = false;
+    S.folder[0] = 0;
+    S.rows = calloc(26, sizeof(Row));
+    for (int i = 0; S.rows != NULL && i < 26; i++)
+        if ((drives & (1u << i)) != 0)
+        {
+            snprintf(name, sizeof(name), "%c:", 'A' + i);
+            S.rows[S.count].folder = true;
+            S.rows[S.count].name = strdup(name);
+            if (select != NULL && strncasecmp(select, name, 2) == 0)
+                S.selected = S.count;
+            S.count += S.rows[S.count].name != NULL;
+        }
+    return true;
+}
+
+/* The files the Switch's search found, and the folders after them; false:
+ * none. */
+static bool ReadFound(void)
+{
+    uint64_t size;
+    const char *path;
+    int count = 0;
+
+    while (NxPlatform_PickFound(count, &size) != NULL)
+        count++;
+    if (count == 0)
+        return false;
+    FreeRows();
+    S.found = true;
+    S.rows = calloc((size_t)count + 1, sizeof(Row));
+    for (int i = 0; S.rows != NULL && (path = NxPlatform_PickFound(i, &size)) != NULL && i < count; i++)
+    {
+        Row *row = &S.rows[S.count];
+        const char *name = strrchr(path, '/');
+
+        row->name = strdup(name != NULL ? name + 1 : path);
+        row->path = strdup(path);
+        row->size = size;
+        if (row->name == NULL || row->path == NULL)
+        {
+            free(row->name), free(row->path);
+            row->name = row->path = NULL;
+            continue;
+        }
+        S.count++;
+    }
+    if (S.rows != NULL && (S.rows[S.count].name = strdup(FeText(TX_PICK_BROWSE))) != NULL)
+        S.rows[S.count++].folder = true;
+    return S.count > 0;
+}
+
 /* The rows of a folder; false: it cannot be read (the one before stays). */
 static bool ReadFolder(const char *folder, const char *select)
 {
     char path[1300];
-    DIR *dir = opendir(folder);
+    DIR *dir;
     struct dirent *entry;
 
-    if (dir == NULL)
+    if (folder[0] == 0) /* (Windows' drives) */
+        return ReadDrives(select);
+    if ((dir = opendir(folder)) == NULL)
         return false;
+    S.found = false;
     if (folder != S.folder)
         snprintf(S.folder, sizeof(S.folder), "%s", folder);
     for (char *twice; (twice = strstr(S.folder, "//")) != NULL;)
@@ -138,8 +206,12 @@ static bool Up(void)
     char left[256], above[1024];
     char *slash;
 
+    if (S.found)
+        return false;
     snprintf(above, sizeof(above), "%s", S.folder);
     slash = strrchr(above, '/');
+    if (slash != NULL && slash[1] == 0 && slash > above && slash[-1] == ':' && strchr(above, '/') == slash)
+        return ReadDrives(above); /* from "C:/", Windows' drives (none elsewhere) */
     if (slash == NULL || slash[1] == 0) /* "/", or the SD card's "sdmc:/" */
         return false;
     snprintf(left, sizeof(left), "%.255s", slash + 1);
@@ -195,6 +267,8 @@ static FeStepResult Leave(FeStepResult how)
         SDL_WaitThread(S.thread, NULL);
         S.thread = NULL;
     }
+    if (S.screen == PICKING)
+        NxPlatform_PickCancel();
     NxPlatform_PickDone(S.path);
     FreeRows();
     S.active = false;
@@ -244,6 +318,8 @@ void FeRom_Take(const char *path, const char *name)
             S.screen = ASK;
         return;
     }
+    if (S.screen == PICKING && NxPlatform_PickShown() == NX_PICK_WINDOW)
+        NxPlatform_PickCancel(); /* (dropped on the window while a dialog was open) */
     if (name == NULL)
         name = strrchr(path, '/') != NULL ? strrchr(path, '/') + 1 : path;
     snprintf(S.path, sizeof(S.path), "%s", path);
@@ -251,22 +327,44 @@ void FeRom_Take(const char *path, const char *name)
     StartWork();
 }
 
+/* The game's own list of folders. */
+static void Browse(void)
+{
+    if (ReadFolder(S.folder, S.name) || ReadFolder(NxPlatform_DataDir(), NULL))
+        S.screen = LIST;
+    else
+        S.screen = ASK;
+}
+
 static void Choose(void)
 {
-    if (NxPlatform_PickFile())
+    if (NxPlatform_PickFile(S.folder))
         S.screen = PICKING, S.waited = 0;
-    else if (ReadFolder(S.folder, S.name) || ReadFolder(NxPlatform_DataDir(), NULL))
-        S.screen = LIST;
+    else
+        Browse();
 }
 
 static void OpenRow(void)
 {
     char path[1300];
+    const Row *row;
 
     if (S.selected >= S.count)
         return;
-    Join(path, sizeof(path), S.folder, S.rows[S.selected].name);
-    if (!S.rows[S.selected].folder)
+    row = &S.rows[S.selected];
+    if (S.found)
+    {
+        if (row->path != NULL)
+            FeRom_Take(row->path, NULL);
+        else
+            Browse();
+        return;
+    }
+    if (S.folder[0] == 0)
+        snprintf(path, sizeof(path), "%s/", row->name); /* a drive's root, "C:/" */
+    else
+        Join(path, sizeof(path), S.folder, row->name);
+    if (!row->folder)
         FeRom_Take(path, NULL);
     else if (strlen(path) < sizeof(S.folder))
         ReadFolder(path, NULL);
@@ -301,6 +399,15 @@ static bool TakePicked(void)
     char path[1024], name[256];
     int picked = NxPlatform_Picked(path, sizeof(path), name, sizeof(name));
 
+    if (picked == -2)
+    {
+        /* No dialog after all, or the search has ended: the game's list. */
+        if (S.screen == PICKING && !ReadFound())
+            Browse();
+        else if (S.screen == PICKING)
+            S.screen = LIST;
+        return false;
+    }
     if (picked != 0)
         FeRom_Take(picked > 0 ? path : NULL, name);
     return picked > 0;
@@ -333,7 +440,7 @@ FeStepResult FeRom_Update(uint16_t pressed)
             TakePicked();
         break;
     case LIST:
-        if (b && !Up())
+        if (b && !Up() && (S.found || !ReadFound())) /* (from the folders, back to what was found) */
             S.screen = ASK;
         else if (a)
             OpenRow();
@@ -421,7 +528,7 @@ static void DrawAsk(void)
     FeUi_Lines(FeText(again ? TX_ROM_AGAIN_TEXT : TX_ROM_WHY), c.cx, y + (gFeUi.land ? 64 : 76), c.cw - 160, 34,
                FE_STEP_GREY, gFeUi.land ? 3 : 5, 1);
     FeStep_Button(FeText(TX_ROM_CHOOSE), c.cx, c.bottom - (gFeUi.land ? 184 : 230), c.cw - 80);
-    FeUi_Lines(FeText(TX_ROM_ONCE), c.cx, c.bottom - (gFeUi.land ? drop ? 70 : 32 : drop ? 112 : 84), c.cw - 100, 26,
+    FeUi_Lines(FeText(S.screen == PICKING && NxPlatform_PickShown() == NX_PICK_WINDOW ? TX_PICK_WINDOW : TX_ROM_ONCE), c.cx, c.bottom - (gFeUi.land ? drop ? 70 : 32 : drop ? 112 : 84), c.cw - 100, 26,
                FE_STEP_PALE, gFeUi.land ? 1 : 2, 1);
     if (drop)
         FeStep_Line(FeText(TX_ROM_DROP), c.cx, c.bottom - 32, 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 80);
@@ -481,7 +588,7 @@ static void DrawList(void)
     FeUi_Box(FeUi_T(c.cx, y), w, 58, 18, FE_HEX(0xe9f0fb, 1), FE_HEX(0xe9f0fb, 1), FE_WHITE, 0, 1);
     {
         /* Its end, which is what tells it from the others. */
-        const char *folder = S.folder;
+        const char *folder = S.found ? FeText(TX_PICK_FOUND) : S.folder[0] == 0 ? FeText(TX_PICK_DRIVES) : S.folder;
 
         while (strchr(folder + 1, '/') != NULL && FeUi_TextWidth(folder, 28, FE_FONT_BLACK) > w - 56)
             folder = strchr(folder + 1, '/');
@@ -507,6 +614,23 @@ static void DrawList(void)
             FeUi_Box(FeUi_T(cx, y), rw, h, h / 2, FE_WHITE, FE_WHITE, FE_HEX(0xd5dff0, 1), 3, 1);
         if (row->folder)
             FolderIcon(x + 22, y, 44);
+        else if (row->path != NULL)
+        {
+            /* Found by the search: where, under its name. */
+            char where[1024];
+            const char *at = strchr(row->path, '/') != NULL ? strchr(row->path, '/') : row->path;
+
+            FileIcon(x + 22, y, 44, on ? FE_WHITE : FE_STEP_PALE);
+            Megabytes(size, row->size);
+            FeUi_Text(size, FE_ID, right, y, 26, FE_FONT_BOLD, on ? FE_HEX(0xdbe8ff, 1) : FE_STEP_PALE, 1, 1);
+            right -= FeUi_TextWidth(size, 26, FE_FONT_BOLD) + 24;
+            snprintf(where, sizeof(where), "%.*s", (int)(strrchr(row->path, '/') - at), at);
+            Name(row->name, x + 64, y - h * .17f, 29, FE_FONT_BLACK, on ? FE_WHITE : FE_NAVY, right - x - 64);
+            Name(where[0] != 0 ? where : "/", x + 64, y + h * .24f, 21, FE_FONT_BOLD,
+                 on ? FE_HEX(0xdbe8ff, 1) : FE_STEP_PALE, right - x - 64);
+            FeUi_Hit(FE_HIT_ROW, i, cx, y, rw, step);
+            continue;
+        }
         else
         {
             FileIcon(x + 22, y, 44, on ? FE_WHITE : FE_STEP_PALE);
@@ -527,7 +651,8 @@ static void DrawList(void)
     }
     {
         const int buttons[] = {FE_BTN_UPDOWN, FE_BTN_B, FE_BTN_A};
-        const char *words[] = {FeText(TX_HINT_CHOOSE), FeText(TX_ROM_ABOVE), FeText(TX_HINT_OPEN)};
+        const char *words[] = {FeText(TX_HINT_CHOOSE),
+                               FeText(S.found || S.folder[0] == 0 ? TX_HINT_BACK : TX_ROM_ABOVE), FeText(TX_HINT_OPEN)};
 
         if (S.count > 0)
             FeUi_Prompts(buttons, words, 3, 1);
@@ -546,8 +671,9 @@ static void DrawWork(void)
     if (!gNxSettings.reduceMotion)
         S.turn += gFeUi.dt * 2.4f;
     y = FeStep_Head(&c, ready ? FE_HEAD_DONE : FE_HEAD_BALL, ready ? 0 : S.shown, S.turn);
-    FeStep_Line(FeText(ready      ? TX_ROM_READY
-                       : pictures ? TX_ROM_LAST
+    FeStep_Line(FeText(ready                                                                 ? TX_ROM_READY
+                       : pictures                                                            ? TX_ROM_LAST
+                       : S.screen == PICKING && NxPlatform_PickShown() == NX_PICK_SEARCH ? TX_PICK_SEARCHING
                        : S.shown < NX_ROM_CHECKED && S.start != FE_ROM_REMAKE
                            ? TX_ROM_CHECKING
                            : TX_ROM_PREPARING),
@@ -650,8 +776,10 @@ static void Draw(void)
         DrawAsk();
         break;
     case PICKING:
-        /* (It may come from the network.) */
-        if (S.waited < PICK_FRAMES)
+        /* (It may come from the network. A dialog of the PC's is over this.) */
+        if (NxPlatform_PickShown() == NX_PICK_WINDOW)
+            S.waited = 0;
+        if (S.waited < PICK_FRAMES && NxPlatform_PickShown() != NX_PICK_SEARCH)
             DrawAsk();
         else
             DrawWork();

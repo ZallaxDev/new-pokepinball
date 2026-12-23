@@ -5,6 +5,7 @@
  */
 #include <string.h>
 
+#include "fe_draw.h"
 #include "nx_classic.h"
 #include "nx_gfx.h"
 #include "nx_platform.h"
@@ -18,9 +19,22 @@
 
 #define PLAIN_ROWS 128 /* of a main board's left side */
 #define BLUR 24
-#define TEXTURE_COLUMNS (NX_CLASSIC_COLUMNS + 8) /* the last ones, for the colour around */
+/* The picture's texture has two more strips of columns, both a colour per row:
+ * what is around the picture, and the frame's. */
+#define STRIP 8
+#define FILL_AT NX_CLASSIC_COLUMNS
+#define FRAME_AT (FILL_AT + STRIP)
+#define TEXTURE_COLUMNS (FRAME_AT + STRIP)
+
+/* The frame round the picture, its sizes in the game's pixels. */
+#define FRAME_WIDTH 3
+#define FRAME_SHADE 0.58f /* of the colour around it */
+#define SHADOW_BLUR 10.0f
+#define SHADOW_DROP 2.5f
+#define SHADOW_ALPHA 0.5f
 
 static uint32_t sFill[NX_CLASSIC_ROWS];
+static uint32_t sAround[NX_CLASSIC_ROWS]; /* sFill, see-through */
 static NxGfxTexture *sPicture;
 static uint32_t sPixels[NX_CLASSIC_ROWS * NX_CLASSIC_COLUMNS];
 
@@ -37,10 +51,23 @@ uint16_t NxClassic_Buttons(void)
 }
 
 static int sBelow;
+static int sScale = 1, sLeft, sTop; /* as last drawn: the scale, where the view's corner went */
+static int sViewX, sViewY;          /* the table's pixel in that corner */
 
 int NxClassic_Below(void)
 {
     return sBelow;
+}
+
+void NxClassic_TableToScreen(float x, float y, float *screenX, float *screenY)
+{
+    *screenX = sLeft + (x - sViewX) * sScale;
+    *screenY = sTop + (y - sViewY) * sScale;
+}
+
+int NxClassic_PixelSize(void)
+{
+    return sScale;
 }
 
 bool NxClassic_Init(void)
@@ -56,7 +83,7 @@ void NxClassic_Shutdown(void)
 
 void NxClassic_Window(const NxClassicFrame *f, uint32_t out[240 * 160])
 {
-    NxClassicView v = {.x = f->cameraX, .y = f->cameraY, .width = 240, .height = 160};
+    NxClassicView v = {.x = f->cameraX, .y = f->cameraY, .width = 240, .height = 160, .window = true};
 
     for (int i = 0; i < 160; i++)
         v.line[i] = (int16_t)i;
@@ -129,7 +156,8 @@ static void Place(const NxClassicFrame *f, NxClassicView *v)
     v->x += f->shakeX, v->y += f->shakeY;
 }
 
-/* The colour around each row of the picture, in its texture's last column.
+/* The colour around each row of the picture, and the frame's from it, into
+ * their strips of the texture.
  * A main board's own background, plain but for the band at its head: its
  * left side down to where its letters start, then that of its foot. A bonus
  * board's scenery, its left side blurred. */
@@ -137,10 +165,11 @@ static void FillColours(const NxClassicFrame *f, const NxClassicView *v)
 {
     static NxClassicFrame bare;
     static NxClassicView side;
-    static uint32_t colours[NX_CLASSIC_ROWS], columns[NX_CLASSIC_ROWS][8];
+    static uint32_t colours[NX_CLASSIC_ROWS], columns[NX_CLASSIC_ROWS][2 * STRIP];
     const int rows = f->bottom - f->top;
 
-    bare = *f, bare.spriteCount = 0, bare.screenLayers |= 1;
+    /* (the ground's colour, not that of the trees in front of it) */
+    bare = *f, bare.spriteCount = 0, bare.screenLayers |= 1, bare.trees = false;
     side.x = f->left, side.y = f->top, side.width = 1, side.height = rows;
     memset(side.line, -1, sizeof(side.line));
     NxClassic_Compose(&bare, &side, colours);
@@ -160,27 +189,70 @@ static void FillColours(const NxClassicFrame *f, const NxClassicView *v)
         sFill[i] = sum[0] / count | sum[1] / count << 8 | sum[2] / count << 16 | 0xFF000000u;
     }
     for (int i = 0; i < v->height; i++)
-        for (int k = 0; k < 8; k++)
-            columns[i][k] = sFill[i];
-    NxGfx_Upload(sPicture, 0, NX_CLASSIC_COLUMNS, 0, 8, v->height, columns, 0);
+    {
+        uint32_t dark = 0xFF000000u;
+
+        for (int c = 0; c < 3; c++)
+            dark |= (uint32_t)((float)(sFill[i] >> (8 * c) & 255) * FRAME_SHADE) << (8 * c);
+        for (int k = 0; k < STRIP; k++)
+            columns[i][k] = sFill[i], columns[i][STRIP + k] = dark;
+        sAround[i] = sFill[i] & 0x00FFFFFFu;
+    }
+    NxGfx_Upload(sPicture, 0, FILL_AT, 0, 2 * STRIP, v->height, columns, 0);
 }
 
-static void DrawPicture(const NxClassicView *v, int scale, int width, int height)
+/* A strip of the texture, its rows from top to bottom (0 to 1: all of the
+ * view's) stretched over the rectangle. */
+static void DrawStrip(int at, const NxClassicView *v, float top, float bottom, float x, float y, float w, float h,
+                      int width, int height)
 {
-    const float px = 1.0f / TEXTURE_COLUMNS, py = 1.0f / NX_CLASSIC_ROWS, fill = (NX_CLASSIC_COLUMNS + 4) * px;
+    const float u = (at + STRIP / 2) * (1.0f / TEXTURE_COLUMNS), rows = (float)v->height / NX_CLASSIC_ROWS;
+
+    if (w > 0 && h > 0)
+        NxTable_DrawImagePart(sPicture, (float[4]){u, top * rows, u, bottom * rows}, x, y, w, h, width, height);
+}
+
+/* A soft shadow and a band of the colour around, darker, outside the
+ * rectangle: what the screen has no room for is left out. */
+static void DrawFrame(const NxClassicView *v, int scale, float x, float y, float w, float h, NxGfxTexture *target,
+                      int width, int height)
+{
+    const float band = (float)(FRAME_WIDTH * scale), half = .5f / (float)v->height;
+    const float centre[6] = {1, 0, 0, 1, x + w / 2, y + h / 2 + SHADOW_DROP * scale};
+    const float shade[4] = {0, 0, 0, SHADOW_ALPHA};
+
+    FeDraw_BeginOver(target, width, height, (float)width, (float)height);
+    FeDraw_BoxShadow(centre, w + 2 * band, h + 2 * band, band, SHADOW_BLUR * scale, shade);
+    FeDraw_End(target);
+    NxGfx_SetTarget(target, NULL);
+    /* (within the rectangle nothing of the shadow: a nudge shows there) */
+    DrawStrip(FILL_AT, v, 0, 1, x, y, w, h, width, height);
+    DrawStrip(FRAME_AT, v, 0, 1, x - band, y, band, h, width, height);
+    DrawStrip(FRAME_AT, v, 0, 1, x + w, y, band, h, width, height);
+    DrawStrip(FRAME_AT, v, half, half, x - band, y - band, w + 2 * band, band, width, height);
+    DrawStrip(FRAME_AT, v, 1 - half, 1 - half, x - band, y + h, w + 2 * band, band, width, height);
+}
+
+/* The colour around, the frame, and the picture over them: what is past the
+ * table in it is see-through but for the sprites that cross its sides, which
+ * so go over the frame. The frame keeps to the table when the picture gets
+ * wider for them. */
+static void DrawPicture(const NxClassicView *v, int table, int scale, NxGfxTexture *target, int width, int height)
+{
+    const float px = 1.0f / TEXTURE_COLUMNS, py = 1.0f / NX_CLASSIC_ROWS;
     const float w = (float)(v->width * scale), h = (float)(v->height * scale);
     const float x = (float)((width - v->width * scale) / 2), y = (float)((height - v->height * scale) / 2);
-    const float top = .5f * py, bottom = ((float)v->height - .5f) * py;
+    const int framed = v->width < table ? v->width : table;
+    const float fw = (float)(framed * scale), fx = (float)((width - framed * scale) / 2);
+    const float half = .5f / (float)v->height;
 
     /* (one pixel left over goes all to the foot, or to the right) */
-    if (y > 0)
-        NxTable_DrawImagePart(sPicture, (float[4]){fill, top, fill, top}, 0, 0, (float)width, y, width, height);
-    if (y + h < (float)height)
-        NxTable_DrawImagePart(sPicture, (float[4]){fill, bottom, fill, bottom}, 0, y + h, (float)width,
-                              (float)height - y - h, width, height);
-    if (w < (float)width)
-        NxTable_DrawImagePart(sPicture, (float[4]){fill, 0, fill, (float)v->height * py}, 0, y, (float)width, h, width, height);
-    NxTable_DrawImagePart(sPicture, (float[4]){0, 0, (float)v->width * px, (float)v->height * py}, x, y, w, h, width, height);
+    DrawStrip(FILL_AT, v, half, half, 0, 0, (float)width, y, width, height);
+    DrawStrip(FILL_AT, v, 1 - half, 1 - half, 0, y + h, (float)width, (float)height - y - h, width, height);
+    DrawStrip(FILL_AT, v, 0, 1, 0, y, (float)width, h, width, height);
+    if (fx > 0 || y > 0)
+        DrawFrame(v, scale, fx, y, fw, h, target, width, height);
+    NxTable_DrawImageOver(sPicture, (float[4]){0, 0, (float)v->width * px, (float)v->height * py}, x, y, w, h, width, height);
 }
 
 /* Whether a sprite crosses the table's sides, or the GBA screen's. */
@@ -210,10 +282,12 @@ void NxClassic_Draw(const NxClassicFrame *f, NxGfxTexture *target, int width, in
     v.height = Clamp(height / scale, 1, f->bottom - f->top);
     sBelow = (height - v.height * scale) / 2;
     Place(f, &v);
+    sScale = scale, sViewX = v.x, sViewY = v.y;
+    sLeft = (width - v.width * scale) / 2, sTop = (height - v.height * scale) / 2;
     FillColours(f, &v);
-    v.around = sFill;
+    v.around = sAround;
     NxClassic_Compose(f, &v, sPixels);
     NxGfx_Upload(sPicture, 0, 0, 0, v.width, v.height, sPixels, 0);
     NxGfx_SetTarget(target, NULL);
-    DrawPicture(&v, scale, width, height);
+    DrawPicture(&v, table, scale, target, width, height);
 }

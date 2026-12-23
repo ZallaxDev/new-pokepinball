@@ -1,0 +1,11 @@
+# mus_egg_mode.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 132.5 bpm: the intro plays once, then 24 bars loop (the original's 4, six
+# times round, each its own way), up to 48.056 s, where the recording goes into
+# an ending of its own. Its first bars run some 40 ms late and catch up in the
+# next four, so the loop is 34 ms shorter than 24 bars: the first beat after the
+# jump falls on time. A plain jump just before the beat, no fade.
+loop_start = 220776     # 4.599 s
+loop_end = 2305317      # 48.027 s: from here on from loop_start
+gain_db = -4.1        # its level beside the game's sounds (its own: -18.9 dBFS RMS)
+method = hand

@@ -37,23 +37,42 @@ static int sBloomWidth[BLOOM_LEVELS], sBloomHeight[BLOOM_LEVELS];
 static NxGfxTexture *sFinish;
 static int sFinishVignette = -1;
 
-static void MakeFinishMap(int width, int height, bool vignette)
+/* The finishing map, made in bands of rows (one a call ahead of its first
+ * frame, NxPost_PrepareFinish): its pixels so far. */
+static struct
 {
     uint8_t *pixels;
+    int width, height, rows, vignette;
+} sFinishMaking;
+
+/* Makes up to `rows` more rows of the finishing map: true once it is made. */
+static bool MakeFinishMapPart(int width, int height, bool vignette, int rows)
+{
     float aspect = (float)width / height;
+    int end;
 
     if (sFinish != NULL && NxGfx_TextureWidth(sFinish) == width && NxGfx_TextureHeight(sFinish) == height
         && sFinishVignette == vignette)
-        return;
-    pixels = malloc((size_t)width * height * 2);
-    if (pixels == NULL)
-        NxPlatform_Fatal("post: no memory for the finishing map");
-    NxGfx_DestroyTexture(&sFinish);
-    sFinish = NxGfx_CreateTexture(width, height, NXG_RG8, 1, 0, NXG_SAMPLE_NEAREST, 0);
-    for (int y = 0; y < height; y++)
+    {
+        free(sFinishMaking.pixels); /* one begun for another size */
+        sFinishMaking.pixels = NULL;
+        return true;
+    }
+    if (sFinishMaking.pixels == NULL || sFinishMaking.width != width || sFinishMaking.height != height
+        || sFinishMaking.vignette != vignette)
+    {
+        free(sFinishMaking.pixels);
+        sFinishMaking.pixels = malloc((size_t)width * height * 2);
+        if (sFinishMaking.pixels == NULL)
+            NxPlatform_Fatal("post: no memory for the finishing map");
+        sFinishMaking.width = width, sFinishMaking.height = height, sFinishMaking.rows = 0;
+        sFinishMaking.vignette = vignette;
+    }
+    end = sFinishMaking.rows + rows < height ? sFinishMaking.rows + rows : height;
+    for (int y = sFinishMaking.rows; y < end; y++)
         for (int x = 0; x < width; x++)
         {
-            uint8_t *p = pixels + ((size_t)y * width + x) * 2;
+            uint8_t *p = sFinishMaking.pixels + ((size_t)y * width + x) * 2;
             float k = 1;
             uint32_t h = ((uint32_t)x * 1664525u) ^ ((uint32_t)y * 22695477u);
 
@@ -70,9 +89,21 @@ static void MakeFinishMap(int width, int height, bool vignette)
             p[0] = (uint8_t)(k * 255 + 0.5f);
             p[1] = (uint8_t)(h >> 24);
         }
-    NxGfx_Upload(sFinish, 0, 0, 0, width, height, pixels, 0);
-    free(pixels);
+    sFinishMaking.rows = end;
+    if (end < height)
+        return false;
+    NxGfx_DestroyTexture(&sFinish);
+    sFinish = NxGfx_CreateTexture(width, height, NXG_RG8, 1, 0, NXG_SAMPLE_NEAREST, 0);
+    NxGfx_Upload(sFinish, 0, 0, 0, width, height, sFinishMaking.pixels, 0);
+    free(sFinishMaking.pixels);
+    sFinishMaking.pixels = NULL;
     sFinishVignette = vignette;
+    return true;
+}
+
+static void MakeFinishMap(int width, int height, bool vignette)
+{
+    MakeFinishMapPart(width, height, vignette, height);
 }
 
 static void FreeTargets(void)
@@ -86,22 +117,34 @@ static void FreeTargets(void)
 
 static bool MakeTargets(int width, int height, int samples)
 {
+    bool implicit = samples > 0 && NxGfx_ImplicitMsaa();
+
     if (sResolved != NULL && width == sSceneWidth && height == sSceneHeight && samples == sSceneSamples)
         return true;
     FreeTargets();
-    sResolved = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, 0, NXG_SAMPLE_LINEAR,
-                                    NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+    if (implicit)
+    {
+        /* Implicit MSAA resolves inside tile memory straight into a sampleable
+         * 2D texture: no separate resolve copy or second full-res target needed. */
+        sResolved = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, samples, NXG_SAMPLE_LINEAR,
+                                        NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+    }
+    else
+    {
+        sResolved = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, 0, NXG_SAMPLE_LINEAR,
+                                        NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+        if (samples > 0)
+            sSceneColour = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, samples, NXG_SAMPLE_NEAREST,
+                                               NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
+    }
     sSceneDepth = NxGfx_CreateTexture(width, height, NXG_DEPTH24, 1, samples, NXG_SAMPLE_NEAREST,
                                       NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
-    if (samples > 0)
-        sSceneColour = NxGfx_CreateTexture(width, height, NXG_RGBA8, 1, samples, NXG_SAMPLE_NEAREST,
-                                           NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
     for (int i = 0; i < BLOOM_LEVELS; i++)
     {
         sBloomWidth[i] = (width >> (i + 2)) > 1 ? width >> (i + 2) : 1;
         sBloomHeight[i] = (height >> (i + 2)) > 1 ? height >> (i + 2) : 1;
-        sBloom[i] = NxGfx_CreateTexture(sBloomWidth[i], sBloomHeight[i], NXG_RGBA16F, 1, 0, NXG_SAMPLE_LINEAR,
-                                        NXG_TEX_RENDER);
+        sBloom[i] = NxGfx_CreateTexture(sBloomWidth[i], sBloomHeight[i], NXG_RG11B10F, 1, 0, NXG_SAMPLE_LINEAR,
+                                        NXG_TEX_RENDER | NXG_TEX_COMPRESSED);
     }
     /* Composed with the bloom off too (times 0): no NaN left in it. */
     if (sBloom[0] != NULL)
@@ -110,7 +153,7 @@ static bool MakeTargets(int width, int height, int samples)
         NxGfx_ClearColour(0, 0, 0, 1);
     }
     sSceneWidth = width, sSceneHeight = height, sSceneSamples = samples;
-    if (sResolved == NULL || sSceneDepth == NULL || (samples > 0 && sSceneColour == NULL))
+    if (sResolved == NULL || sSceneDepth == NULL || (!implicit && samples > 0 && sSceneColour == NULL))
     {
         NxLog_Write(NX_LOG_ERROR, "post: scene target %dx%d x%d not made", width, height, samples);
         return false;
@@ -156,11 +199,28 @@ void NxPost_SceneSize(int outWidth, int outHeight, int *width, int *height, int 
     *height = h;
 }
 
+/* Reuse the scene depth before the board clears it, when sample counts match. */
+NxGfxTexture *NxPost_CacheDepth(int width, int height)
+{
+    return sSceneSamples == 0 && width == sSceneWidth && height == sSceneHeight ? sSceneDepth : NULL;
+}
+
 void NxPost_BeginScene(int width, int height, int samples)
 {
     if (!MakeTargets(width, height, samples))
         MakeTargets(width, height, 0);
     NxGfx_SetTarget(sSceneColour ? sSceneColour : sResolved, sSceneDepth);
+}
+
+void NxPost_PrepareScene(int width, int height, int samples)
+{
+    if (!MakeTargets(width, height, samples))
+        MakeTargets(width, height, 0);
+}
+
+bool NxPost_PrepareFinish(int outWidth, int outHeight)
+{
+    return MakeFinishMapPart(outWidth, outHeight, gNxSettings.vignette != 0, (outHeight + 7) / 8);
 }
 
 void NxPost_EndScene(NxGfxTexture *target)
@@ -227,19 +287,10 @@ void NxPost_EndScene(NxGfxTexture *target)
     NxGfx_DrawQuad();
 }
 
-/* The resolved scene (for effects that read it back), valid after EndScene. */
-NxGfxTexture *NxPost_SceneTexture(void)
-{
-    return sResolved;
-}
-
-bool NxPost_Init(void)
-{
-    return true;
-}
-
 void NxPost_Shutdown(void)
 {
     FreeTargets();
     NxGfx_DestroyTexture(&sFinish);
+    free(sFinishMaking.pixels);
+    sFinishMaking.pixels = NULL;
 }

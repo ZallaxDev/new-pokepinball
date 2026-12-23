@@ -202,8 +202,9 @@ enum
 /* A button's glyph centred on (x, y), s its height; returns its width. */
 /* Glyphs drawn on a dark panel (the D-pad's arms white) until reset. */
 void FeUi_GlyphLight(bool light);
-/* (Nothing while the finger plays: FeUi_ByTouch. With FE_GLYPHS_KEYBOARD, A, B
- * and up and down are keys: Enter, Esc and the arrows.) */
+/* (Nothing while the finger plays: FeUi_ByTouch. With FE_GLYPHS_KEYBOARD, the
+ * buttons are the keys that do their work, as the keyboard's layout names
+ * them, and up and down its arrows.) */
 float FeUi_Glyph(int button, float x, float y, float s, float alpha);
 float FeUi_GlyphWidth(int button, float s);
 /* An empty key of a keyboard, w x h. */
@@ -230,10 +231,5 @@ void FeUi_Steps(int now, const char *name, float y);
 
 void FeUi_Hit(int kind, int index, float cx, float cy, float w, float h);
 FeMenuHit FeUi_HitTest(float x, float y);
-
-/* ---------- the pokeball wipe (also fe_menu.c's) ---------- */
-
-/* closing: 0 .. 1 covers the screen; else 0 .. 1 opens it on the next. */
-void FeUi_Wipe(float k, bool closing);
 
 #endif

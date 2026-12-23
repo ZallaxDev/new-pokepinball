@@ -159,6 +159,9 @@ static void LoadPortrait(int species, int flag)
     free(pixels);
 }
 
+/* (texts.py writes the Pokédex's texts for its DEX_COUNT species) */
+_Static_assert(FE_DEX_TEXTS == FE_DEX_COUNT, "scripts/texts.py's DEX_COUNT is not FE_DEX_COUNT");
+
 int FeDex_Number(int species)
 {
     return species >= 0 && species < FE_DEX_COUNT ? atoi(kFeDex[species].number) : 0;
@@ -166,7 +169,7 @@ int FeDex_Number(int species)
 
 const char *FeDex_Name(int species)
 {
-    return species >= 0 && species < FE_DEX_COUNT ? kFeDex[species].name : "";
+    return species >= 0 && species < FE_DEX_COUNT ? FeText_Dex(species, FE_DEX_NAME, kFeDex[species].name) : "";
 }
 
 void FeDex_Reset(void)
@@ -196,7 +199,7 @@ static const char *Number(int species, char buf[8])
 
 static const char *Name(int species, int flag)
 {
-    return flag == DEX_UNSEEN ? "?????" : kFeDex[species].name;
+    return flag == DEX_UNSEEN ? "?????" : FeDex_Name(species);
 }
 
 /* Text wrapped into lines of at most width (FeUi_BreakLine); the lines drawn
@@ -319,6 +322,9 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
     float cx = x + w / 2 - (1 - k) * 200, pad = 40, top = y + pad;
     float stageTop = top + 80, factsH = 110, textH = 70;
     float stageH = h - pad * 2 - 80 - factsH - textH - 20, stageCy = stageTop + stageH / 2;
+    /* A short stage, a 3:4 picture: the entry's panel goes down over the facts
+     * too, or its letters would have to be tiny. */
+    bool low = !gFeUi.land && stageH < 360;
     const FeDexEntry *e = &kFeDex[sp];
     char num[8], buf[160];
     FeMat card = FeUi_T(cx, y + h / 2);
@@ -378,7 +384,8 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
         float fy = stageTop + stageH + 10 + factsH / 2, fw = (w - pad * 2 - 28) / 3;
         bool known = flag >= DEX_SHARED;
         const char *labels[3] = {FeText(TX_DEX_HEIGHT), FeText(TX_DEX_WEIGHT), FeText(TX_DEX_CATEGORY)};
-        char values[3][40];
+        char values[3][64];
+        float fa = a * (low && flag >= DEX_SHARED ? 1 - FeUi_Clamp01(S.detailK) : 1);
 
         if (!known)
             for (int i = 0; i < 3; i++)
@@ -402,15 +409,15 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
             FeTextf(TX_FORMAT_POUNDS, values[1], sizeof(values[1]), number);
         }
         if (known)
-            snprintf(values[2], sizeof(values[2]), "%s", e->category);
+            snprintf(values[2], sizeof(values[2]), "%s", FeText_Dex(sp, FE_DEX_CATEGORY, e->category));
         for (int i = 0; i < 3; i++)
         {
             float fx = x + pad + fw / 2 + i * (fw + 14);
 
-            FeUi_Box(FeUi_T(fx, fy), fw, factsH - 10, 22, FE_HEX(0xeef3fb, 1), FE_HEX(0xeef3fb, 1), FE_WHITE, 0, a);
-            FeUi_TextFit(labels[i], FE_ID, fx - fw / 2 + 20, fy - 22, 22, FE_FONT_BOLD, FE_HEX(0x6a7593, 1), 0, a, fw - 36);
+            FeUi_Box(FeUi_T(fx, fy), fw, factsH - 10, 22, FE_HEX(0xeef3fb, 1), FE_HEX(0xeef3fb, 1), FE_WHITE, 0, fa);
+            FeUi_TextFit(labels[i], FE_ID, fx - fw / 2 + 20, fy - 22, 22, FE_FONT_BOLD, FE_HEX(0x6a7593, 1), 0, fa, fw - 36);
             FeUi_TextFit(values[i], FE_ID, fx - fw / 2 + 20, fy + 16, i == 2 ? 28 : 32, FE_FONT_BLACK, FE_NAVY, 0,
-                         a * fade, fw - 36);
+                         fa * fade, fw - 36);
         }
     }
 
@@ -449,16 +456,18 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
     /* The entry: a panel rising over the stage while the game shows it. */
     if (S.detailK > 0 && flag >= DEX_SHARED)
     {
-        float dk = FeUi_OutCubic(S.detailK), ph = stageH * .62f, py = stageTop + stageH - ph / 2 - 10 + (1 - dk) * 80;
+        float dk = FeUi_OutCubic(S.detailK), ph = stageH * .62f + (low ? factsH + 10 : 0);
+        float py = stageTop + stageH + (low ? factsH + 10 : -10) - ph / 2 + (1 - dk) * 80;
         FeMat m = FeUi_T(cx, py);
 
         float size = gFeUi.land ? 30 : 32, lineH = gFeUi.land ? 42 : 46;
+        const char *text = FeText_Dex(sp, FE_DEX_TEXT, e->text);
 
         /* (Smaller letters if a language's text needs more lines than the panel has.) */
-        while (size > 20 && (FeUi_CountLines(e->text, w - pad * 2 - 68, size, FE_FONT_BOLD) - 1) * lineH > ph - 100)
+        while (size > 20 && (FeUi_CountLines(text, w - pad * 2 - 68, size, FE_FONT_BOLD) - 1) * lineH > ph - 100)
             lineH *= (size - 1) / size, size -= 1;
         FeUi_Panel(m, w - pad * 2, ph, a * dk);
-        Wrapped(e->text, x + pad + 34, py - ph / 2 + 50, w - pad * 2 - 68, size, FE_FONT_BOLD, FE_WHITE, lineH, a * dk);
+        Wrapped(text, x + pad + 34, py - ph / 2 + 50, w - pad * 2 - 68, size, FE_FONT_BOLD, FE_WHITE, lineH, a * dk);
         FeUi_Hit(FE_HIT_BUTTON, FE_BTN_B, cx, py, w - pad * 2, ph);
     }
 }
@@ -624,7 +633,9 @@ void FeDex_Draw(const FeMenuState *st)
     }
     else
     {
-        float top = 200, vh = h * .5f;
+        /* Half the height, and less where the list under it would be left
+         * with no rows (a 3:4 picture). */
+        float top = 200, vh = fminf(h * .5f, h - 820);
 
         Viewer(st, 40, top, w - 80, vh, 1);
         List(st, 40, top + vh + 26, w - 80, h - 170 - top - vh - 26, 1);

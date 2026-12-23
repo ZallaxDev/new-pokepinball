@@ -17,9 +17,21 @@ typedef struct
 /* Those members from the settings. */
 NxEnvUniforms NxEnv_Uniforms(float floorZ, const float footprint[4], float time);
 void NxEnv_Shutdown(void);
+void NxEnv_Prepare(void);
 bool NxEnv_Static(void);
-/* The background over the whole current target (depth not written). */
+/* True when the sky reflection Env(r) on the glass does not depend on uTime. */
+bool NxEnv_GlassStatic(void);
+void NxEnv_ReleaseVillage(void);
+/* The landscape stays loaded while other rooms are drawn (the collection
+ * shows them side by side); false lets it go again. */
+void NxEnv_KeepVillage(bool keep);
+int NxEnv_FlowerFrame(float time);
+/* The background over the whole current target. The rooms (NxEnv_Static) need
+ * a depth, cleared, and write it; what is nearer in it already is left out. */
 void NxEnv_Draw(const float viewProj[16], const float invViewProj[16], const float eye[3], float floorZ,
                 const float footprint[4], float time);
+/* Procedural background drawn on the far plane behind existing opaque pixels (Early-Z + DST_OVER). */
+void NxEnv_DrawUnder(const float invViewProj[16], const float eye[3], float floorZ, const float footprint[4],
+                     float time);
 
 #endif

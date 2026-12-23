@@ -23,6 +23,10 @@ extern bool gNxClassic;
 void NxClassic_SetButtons(uint16_t keys);
 uint16_t NxClassic_Buttons(void);
 int NxClassic_Below(void); /* screen pixels below the table, as last drawn */
+/* Where the table's pixel (x, y) was last drawn on the screen (its top left
+ * corner), and how many screen pixels one of the game's is there. */
+void NxClassic_TableToScreen(float x, float y, float *screenX, float *screenY);
+int NxClassic_PixelSize(void);
 
 #define NX_CLASSIC_MAX_SPRITES 512
 #define NX_CLASSIC_WIDTH 256 /* a table's */
@@ -66,6 +70,9 @@ typedef struct
     int16_t affine[2][32][4];
     bool mainBoard;
     uint8_t screenLayers; /* bit n: background n is the GBA screen's, not the table's */
+    /* Dusclops's trees, background 1, which the GBA scrolls at half its
+     * camera's speed: they stand on the table, but in its own window. */
+    bool trees;
     bool panel;           /* the shop's panel is up, from the foot of the screen */
 } NxClassicFrame;
 
@@ -81,6 +88,7 @@ typedef struct
      * edge. NULL: nothing. */
     const uint32_t *around;
     int screenX, screenY; /* where the GBA screen's sprites go: its corner */
+    bool window;          /* the GBA's own picture: its layers where its camera has them */
 } NxClassicView;
 
 /* RGBA rows of view->width pixels; nothing (0) past the table's art. */

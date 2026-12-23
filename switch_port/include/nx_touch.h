@@ -49,8 +49,6 @@ void NxTouch_OtherInput(void);
 void NxTouch_PadArrived(void);
 /* No controller is left connected. */
 void NxTouch_PadsGone(void);
-/* The screen's density (for sizes a finger can hit). */
-float NxTouch_PixelsPerInch(void);
 /* The picture's size in pixels and the screen's density, each frame. */
 void NxTouch_SetScreen(int width, int height, float pixelsPerInch);
 /* A finger (id: any number, unique while it is down) in picture pixels. */

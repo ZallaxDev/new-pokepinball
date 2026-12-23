@@ -1,6 +1,6 @@
 # The languages of the game, one a line: CODE UNITS NAME.
 #   CODE   its table is CODE.txt, and it is the system's code for it: es, or
-#          pt-BR. Any other country's Spanish or Portuguese takes it too.
+#          pt-BR. Another country's form of the language takes it too.
 #   UNITS  metric or imperial, for the Pokédex's height and weight
 #   NAME   as the options show it, in its own language
 #
@@ -13,3 +13,8 @@
 
 en imperial English
 es metric Español
+fr metric Français
+de metric Deutsch
+it metric Italiano
+pt-BR metric Português (Brasil)
+ja metric 日本語

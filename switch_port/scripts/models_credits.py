@@ -4,14 +4,16 @@ with its author, a link and its licence, as the model's own file says.
 
     models_credits.py                    writes MODELS.md
     models_credits.py --check            fails if MODELS.md is not what it would write
-    models_credits.py --library DIR      also checks every model, byte for byte,
-                                         against DIR/NUMBER.glb (a copy of the
-                                         models' repository's models/opt/regular)
+    models_credits.py --library DIR      also checks every model against DIR/NUMBER.glb
+                                         (a copy of the models' repository's
+                                         models/opt/regular): byte for byte, or
+                                         but for the textures models_textures.py
+                                         swapped
 
 Nothing is typed by hand. The species and their National Pokédex numbers come
 from the tracker (switch_port/POKEMON_3D.md: its GLB column names the file kept
 in git); author, licence, title and source from the `asset.extras` of that
-.glb, which the models' repository keeps from Sketchfab; the release the game
+.glb, which the models' repository keeps from Sketchfab; the commit the game
 downloads from switch_port/models.lock. A model whose file names no author or
 licence is listed as missing: nothing is guessed.
 
@@ -29,7 +31,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from models_release import ORIGINAL, REPOSITORY, asset, link  # noqa: E402
+from models_release import BRANCH, ORIGINAL, REPOSITORY, SOURCE, SOURCE_COMMIT, asset, link  # noqa: E402
 
 PORT = Path(__file__).resolve().parent.parent
 ROOT = PORT.parent
@@ -50,10 +52,13 @@ and non-commercial, that the characters belong to The Pokémon Company, Nintendo
 and that whoever uses them answers for that use.
 
 The game changes the models: it poses, turns and cuts them, mends or repaints some textures,
-simplifies some meshes and converts all of them to its own format. They are not in this
+simplifies some meshes and converts all of them to its own format. Their textures are the same
+pictures without the loss of that folder's WebP, from the files they were optimised from, which
+the same author's earlier [{source}](https://github.com/{source}/tree/{source_commit}/models/glb/regular)
+keeps. They are not in this
 repository or in its releases: on the first run the game downloads them, already converted, as
-one `models.pack` from a release of [{fork}](https://github.com/{fork}), a fork that keeps the
-original files ({release}). That release carries its own `CREDITS.md` with the same rows.
+one `models.pack` from the `{branch}` branch of [{fork}](https://github.com/{fork}), a fork that
+keeps the original files ({release}). That branch carries its own `CREDITS.md` with the same rows.
 
 Author, licence and source below are what each model's file says (its glTF `asset.extras`,
 kept from Sketchfab). Where a file names nobody, the row says {missing}: the author is not
@@ -102,12 +107,11 @@ def tracker():
 
 def release():
     for line in (PORT / "models.lock").read_text().splitlines():
-        if line.startswith("url "):
-            url = line.split()[1]
-            tag = url.rsplit("/", 2)[-2]
-            return "release [`%s`](https://github.com/%s/releases/tag/%s), pinned by `switch_port/models.lock`" % (
-                tag, REPOSITORY, tag)
-    return "the release pinned by `switch_port/models.lock`"
+        found = re.fullmatch(r"url \S*/([0-9a-f]{40})/models\.pack", line)
+        if found:
+            return "commit [`%s`](https://github.com/%s/tree/%s), pinned by `switch_port/models.lock`" % (
+                found[1][:12], REPOSITORY, found[1])
+    return "the commit pinned by `switch_port/models.lock`"
 
 
 def build(library):
@@ -135,9 +139,17 @@ def build(library):
             errors.append("%s differs from %s, the file POKEMON_3D.md names for #%d"
                           % (f.relative_to(ROOT), claimed[national].relative_to(ROOT), national))
     if library:
+        from models_textures import blob, origin, same_model
         for national, glb in claimed.items():
             theirs = Path(library) / ("%d.glb" % national)
-            if not theirs.exists() or hashlib.sha256(theirs.read_bytes()).hexdigest() != digest[glb]:
+            ours = glb.read_bytes()
+            made = origin(ours)
+            if not theirs.exists():
+                errors.append("%s: no %s/%d.glb" % (glb.relative_to(ROOT), library, national))
+            elif made:  # its textures swapped for its original's: the rest must be the library's
+                if made["model"]["blob"] != blob(theirs.read_bytes()) or not same_model(ours, theirs.read_bytes()):
+                    errors.append("%s is not %s/%d.glb with other textures" % (glb.relative_to(ROOT), library, national))
+            elif hashlib.sha256(theirs.read_bytes()).hexdigest() != digest[glb]:
                 errors.append("%s is not %s/%d.glb byte for byte" % (glb.relative_to(ROOT), library, national))
     if errors:
         sys.exit("models_credits.py: cannot write MODELS.md:\n  " + "\n  ".join(errors))
@@ -161,7 +173,7 @@ def build(library):
         rows.append("| %d | %s | [%d.glb](https://github.com/%s/blob/main/models/opt/regular/%d.glb) | %s | %s | %s |" % (
             national, name, national, ORIGINAL, national,
             link(author) if author else MISSING, link(licence) if licence else MISSING, source))
-    text = HEAD.format(original=ORIGINAL, fork=REPOSITORY, release=release(), missing=MISSING,
+    text = HEAD.format(original=ORIGINAL, source=SOURCE, source_commit=SOURCE_COMMIT, fork=REPOSITORY, branch=BRANCH, release=release(), missing=MISSING,
                        species=len(rows), named=named, licensed=licensed, missing_count=len(missing),
                        licences=", ".join("%s (%d)" % kv for kv in sorted(licences.items(), key=lambda kv: -kv[1])))
     return text + "\n".join(rows) + "\n", missing

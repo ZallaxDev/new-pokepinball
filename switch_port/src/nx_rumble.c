@@ -7,17 +7,25 @@
  * the game gone) the motor stops.
  *
  * The original's motor is on or off, nothing between, in steps of two frames
- * (100 ms for a bumper's pattern 7). Each machine gives it one fixed
- * strength, chosen so that a two-frame pulse is felt and a long one is not
- * harsh:
+ * (100 ms for a bumper's pattern 7). The setting chooses how strong it is
+ * (off, low, medium, high; low by default); each machine has its own
+ * strengths for the three, medium being the one chosen first so that a
+ * two-frame pulse is felt and a long one is not harsh (kLevels):
  *   PC, and controllers on Android (SDL_GameControllerRumble): the heavy
- *     motor at 62 %, the light one at 37 %.
+ *     motor and the light one.
  *   Switch (hid, both Joy-Cons, handheld included, and the Pro Controller):
- *     0.5 at 160 Hz and 0.3 at 320 Hz, the usual frequencies of the two
- *     bands. SDL's own Switch rumble is not used: it gives amplitudes past
- *     their range and only one Joy-Con of a pair.
+ *     the low band at 160 Hz and the high one at 320 Hz, the usual
+ *     frequencies of the two. SDL's own Switch rumble is not used: it gives
+ *     amplitudes past their range and only one Joy-Con of a pair.
  *   Android with the finger (no controller): the phone's vibrator, through
- *     SDL's haptic device, at 60 %.
+ *     Java (Rumble.java), as a game's vibration: a knock when the motor
+ *     starts and every 100 ms while it runs. The vibrator's own "thud" (or
+ *     "click") at the level's strength where it has one; otherwise a
+ *     one-shot at that strength, or on and off pulses where the strength
+ *     cannot be set. (SDL's haptic device played a long vibration for
+ *     touch feedback, cancelled when the motor stopped; some phones,
+ *     realme's among them, play a one-shot at one strength of their own
+ *     whatever it asks.)
  *
  * rumblelog=1: every change in the log, and a count at the end.
  */
@@ -25,19 +33,38 @@
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #ifdef __SWITCH__
 #include <switch.h>
 #endif
 
+#ifdef __ANDROID__
+#include "nx_android.h"
+#endif
 #include "nx_platform.h"
 #include "nx_rumble.h"
 #include "nx_settings.h"
 
-#define SDL_LOW 0xA000
-#define SDL_HIGH 0x6000
+/* The strengths of each level, 0 being off. */
+#define LEVELS 4
+static const struct
+{
+    const char *name;
+    uint16_t sdlLow, sdlHigh; /* SDL: the heavy motor, the light one (of 0xFFFF) */
+    float switchLow, switchHigh; /* hid: the low band, the high one (of 1) */
+    int phone; /* the phone's vibrator, of 255 */
+} kLevels[LEVELS] = {
+    {"off", 0, 0, 0, 0, 0},
+    {"low", 0x6666, 0x3D71, 0.30f, 0.18f, 100},     /* 40 % and 24 % */
+    {"medium", 0xA000, 0x6000, 0.50f, 0.30f, 170},  /* 62 % and 37 % */
+    {"high", 0xFFFF, 0x999A, 0.80f, 0.48f, 255},    /* 100 % and 60 % */
+};
+
 #define SDL_MS 100 /* renewed every frame it is on: a stalled game stops it */
-#define PHONE_STRENGTH 0.6f
-#define PHONE_MS 1500 /* played again before it ends, while on */
+/* The phone: a knock (a one-shot lasts PHONE_MS), again every PHONE_RENEW
+ * frames while the motor runs on: a thud is about 100 ms long. */
+#define PHONE_MS 110
+#define PHONE_RENEW 6 /* frames */
 /* The options' test when it is turned on: as long as the original's
  * (pattern 11, twenty steps of two frames). */
 #define TEST_FRAMES 40
@@ -48,17 +75,43 @@ static struct
     bool log;
     bool told, wanted; /* the game, since the last presented frame */
     bool on;           /* what the controllers were last given */
+    int level;         /* and how strong */
+    int loggedLevel;   /* the strengths last named in the log, +1 */
     int test;          /* frames of the options' test left */
     uint32_t onFrame;
     unsigned gamePulses, gameFrames; /* the game's motor */
     unsigned pulses, frames;         /* what went out */
     bool gameOn;
 #ifdef __ANDROID__
-    SDL_Haptic *phone;
-    bool phoneTried;
+    int phoneKind; /* NxAndroid_RumbleKind */
     uint32_t phonePlayed;
 #endif
 } R;
+
+/* What a level sends here, for the log. */
+static const char *Strengths(int level)
+{
+    static char text[96];
+
+#if defined(__SWITCH__)
+    snprintf(text, sizeof(text), "%s: hid %.2f at 160 Hz, %.2f at 320 Hz", kLevels[level].name,
+             (double)kLevels[level].switchLow, (double)kLevels[level].switchHigh);
+#elif defined(__ANDROID__)
+    snprintf(text, sizeof(text), "%s: controllers 0x%04X and 0x%04X, the phone %d of 255", kLevels[level].name,
+             kLevels[level].sdlLow, kLevels[level].sdlHigh, kLevels[level].phone);
+#else
+    snprintf(text, sizeof(text), "%s: controllers 0x%04X and 0x%04X", kLevels[level].name, kLevels[level].sdlLow,
+             kLevels[level].sdlHigh);
+#endif
+    return text;
+}
+
+static int Level(void)
+{
+    int level = gNxSettings.rumble;
+
+    return level < 0 ? 0 : level >= LEVELS ? LEVELS - 1 : level;
+}
 
 void NxPlatform_Rumble(bool on)
 {
@@ -71,19 +124,26 @@ void NxPlatform_RumbleTest(void)
     R.test = TEST_FRAMES;
 }
 
-#ifdef __ANDROID__
-static SDL_Haptic *Phone(void);
-#endif
-
 void NxRumble_Init(bool log, bool quiet)
 {
+    static const char *const kKinds[] = {"none", "on and off only", "with its strength", "its own knocks, with their strength"};
+
     R.log = log;
     R.quiet = quiet;
 #ifdef __ANDROID__
     /* The vibrator found now, not at the first knock (it asks Java). */
     if (!quiet)
-        Phone();
+    {
+        R.phoneKind = NxAndroid_RumbleKind();
+        if (R.phoneKind < 0 || R.phoneKind > 3)
+            R.phoneKind = 0;
+        NxLog_Write(NX_LOG_INFO, "rumble: the phone's vibrator: %s", kKinds[R.phoneKind]);
+    }
+#else
+    (void)kKinds;
 #endif
+    if (log)
+        NxLog_Write(NX_LOG_INFO, "rumble: level %s", Strengths(Level()));
 }
 
 /* ── Switch: hid ─────────────────────────────────────────────────────── */
@@ -123,15 +183,15 @@ static u32 NpadStyle(HidNpadIdType id, int *count)
     return 0;
 }
 
-static void SendNpad(int i, bool on)
+static void SendNpad(int i, bool on, int level)
 {
     HidVibrationValue v[2];
 
     for (int k = 0; k < 2; k++)
     {
-        v[k].amp_low = on ? 0.5f : 0;
+        v[k].amp_low = on ? kLevels[level].switchLow : 0;
         v[k].freq_low = 160;
-        v[k].amp_high = on ? 0.3f : 0;
+        v[k].amp_high = on ? kLevels[level].switchHigh : 0;
         v[k].freq_high = 320;
     }
     hidSendVibrationValues(sNpad[i].handles, v, sNpad[i].count);
@@ -141,7 +201,7 @@ static void SendNpad(int i, bool on)
  * one may have been lost (back from the HOME menu). */
 #define SWITCH_RESEND 15
 
-static void SwitchRumble(bool on, bool changed, uint32_t frame)
+static void SwitchRumble(bool on, bool changed, uint32_t frame, int level)
 {
     if (on && frame % SWITCH_RESEND == 0)
         changed = true;
@@ -158,11 +218,11 @@ static void SwitchRumble(bool on, bool changed, uint32_t frame)
             {
                 sNpad[i].style = style, sNpad[i].count = count;
                 if (on)
-                    SendNpad(i, true);
+                    SendNpad(i, true, level);
             }
         }
         else if (changed && style != 0)
-            SendNpad(i, on);
+            SendNpad(i, on, level);
     }
 }
 #endif
@@ -170,14 +230,14 @@ static void SwitchRumble(bool on, bool changed, uint32_t frame)
 /* ── SDL: controllers, and the phone's vibrator ──────────────────────── */
 
 #ifndef __SWITCH__
-static void PadsRumble(SDL_GameController *const *pads, int count, bool on, bool changed)
+static void PadsRumble(SDL_GameController *const *pads, int count, bool on, bool changed, int level)
 {
     for (int i = 0; i < count; i++)
     {
         if (pads[i] == NULL)
             continue;
-        if (on)
-            SDL_GameControllerRumble(pads[i], SDL_LOW, SDL_HIGH, SDL_MS); /* (the same values: renewed) */
+        if (on) /* (the same values: renewed) */
+            SDL_GameControllerRumble(pads[i], kLevels[level].sdlLow, kLevels[level].sdlHigh, SDL_MS);
         else if (changed)
             SDL_GameControllerRumble(pads[i], 0, 0, 0);
     }
@@ -185,49 +245,23 @@ static void PadsRumble(SDL_GameController *const *pads, int count, bool on, bool
 #endif
 
 #ifdef __ANDROID__
-/* SDL lists the phone's own vibrator among its haptic devices. */
-static SDL_Haptic *Phone(void)
+/* hard: at once (pause, quitting, the setting off, a controller taking
+ * over); otherwise the game's motor stopped, and a knock of the vibrator's
+ * own plays out. */
+static void PhoneRumble(bool on, bool changed, uint32_t frame, int level, bool hard)
 {
-    if (R.phoneTried)
-        return R.phone;
-    R.phoneTried = true;
-    if (SDL_InitSubSystem(SDL_INIT_HAPTIC) != 0)
-    {
-        NxLog_Write(NX_LOG_ERROR, "rumble: no haptic devices (%s)", SDL_GetError());
-        return NULL;
-    }
-    for (int i = 0; i < SDL_NumHaptics() && R.phone == NULL; i++)
-    {
-        const char *name = SDL_HapticName(i);
-
-        if (name != NULL && SDL_strcmp(name, "VIBRATOR_SERVICE") == 0)
-        {
-            R.phone = SDL_HapticOpen(i);
-            if (R.phone != NULL && SDL_HapticRumbleInit(R.phone) != 0)
-            {
-                SDL_HapticClose(R.phone);
-                R.phone = NULL;
-            }
-        }
-    }
-    NxLog_Write(NX_LOG_INFO, "rumble: the phone's vibrator %s", R.phone != NULL ? "found" : "not found");
-    return R.phone;
-}
-
-static void PhoneRumble(bool on, bool changed, uint32_t frame)
-{
-    SDL_Haptic *phone;
-
-    if (!on && !changed)
-        return;
-    phone = Phone();
-    if (phone == NULL)
+    if (R.phoneKind == 0)
         return;
     if (!on)
-        SDL_HapticRumbleStop(phone);
-    else if (changed || frame - R.phonePlayed >= PHONE_MS * 60 / 1000 - 15)
     {
-        SDL_HapticRumblePlay(phone, PHONE_STRENGTH, PHONE_MS);
+        if (changed && hard)
+            NxAndroid_RumbleStop();
+        else if (changed)
+            NxAndroid_RumbleEnd();
+    }
+    else if (changed || frame - R.phonePlayed >= PHONE_RENEW)
+    {
+        NxAndroid_RumbleStart(PHONE_MS, kLevels[level].phone, level);
         R.phonePlayed = frame;
     }
 }
@@ -235,13 +269,14 @@ static void PhoneRumble(bool on, bool changed, uint32_t frame)
 
 /* ── Each frame ──────────────────────────────────────────────────────── */
 
-static void Send(SDL_GameController *const *pads, int count, bool finger, bool on, bool changed, uint32_t frame)
+static void Send(SDL_GameController *const *pads, int count, bool finger, bool on, bool changed, uint32_t frame,
+                 int level, bool hard)
 {
     if (R.quiet)
         return;
 #if defined(__SWITCH__)
-    (void)pads, (void)count, (void)finger;
-    SwitchRumble(on, changed, frame);
+    (void)pads, (void)count, (void)finger, (void)hard;
+    SwitchRumble(on, changed, frame, level);
 #elif defined(__ANDROID__)
     /* Playing with the finger: the phone; with a controller: the
      * controller. Changing over, the one left stops. */
@@ -250,27 +285,29 @@ static void Send(SDL_GameController *const *pads, int count, bool finger, bool o
     if (finger != fingerWas && R.on)
     {
         if (fingerWas)
-            PhoneRumble(false, true, frame);
+            PhoneRumble(false, true, frame, level, true);
         else
-            PadsRumble(pads, count, false, true);
+            PadsRumble(pads, count, false, true, level);
         changed = true;
     }
     fingerWas = finger;
     if (finger)
-        PhoneRumble(on, changed, frame);
+        PhoneRumble(on, changed, frame, level, level == 0 || hard);
     else
-        PadsRumble(pads, count, on, changed);
+        PadsRumble(pads, count, on, changed, level);
 #else
-    (void)finger, (void)frame;
-    PadsRumble(pads, count, on, changed);
+    (void)finger, (void)frame, (void)hard;
+    PadsRumble(pads, count, on, changed, level);
 #endif
 }
 
 void NxRumble_Frame(SDL_GameController *const *pads, int count, bool finger, uint32_t frame)
 {
     bool game = R.told && R.wanted;
-    bool on = gNxSettings.rumble && (game || R.test > 0);
-    bool changed = on != R.on;
+    int level = Level();
+    bool on = level > 0 && (game || R.test > 0);
+    /* (Another level while it runs: sent again at the new one.) */
+    bool changed = on != R.on || (on && level != R.level);
 
     R.told = false;
     if (R.test > 0)
@@ -284,19 +321,37 @@ void NxRumble_Frame(SDL_GameController *const *pads, int count, bool finger, uin
     if (changed && R.log)
     {
         if (on)
-            NxLog_Write(NX_LOG_INFO, "rumble on at frame %lu%s", (unsigned long)frame, game ? "" : " (test)");
+        {
+            NxLog_Write(NX_LOG_INFO, "rumble on at frame %lu, %s%s", (unsigned long)frame,
+                        level + 1 != R.loggedLevel ? Strengths(level) : kLevels[level].name, game ? "" : " (test)");
+            R.loggedLevel = level + 1;
+        }
         else
             NxLog_Write(NX_LOG_INFO, "rumble off at frame %lu, after %lu", (unsigned long)frame,
                         (unsigned long)(frame - R.onFrame));
     }
-    if (changed && on)
+    if (changed && on && !R.on)
     {
         R.onFrame = frame;
         R.pulses++;
     }
     R.frames += on;
-    Send(pads, count, finger, on, changed, frame);
+    Send(pads, count, finger, on, changed, frame, level, false);
     R.on = on;
+    R.level = level;
+}
+
+void NxRumble_Stop(SDL_GameController *const *pads, int count)
+{
+    if (!R.on)
+        return;
+    if (R.log)
+        NxLog_Write(NX_LOG_INFO, "rumble stopped: the app is going to the background");
+    Send(pads, count, false, false, true, 0, R.level, true);
+#ifdef __ANDROID__
+    PhoneRumble(false, true, 0, R.level, true);
+#endif
+    R.on = false;
 }
 
 void NxRumble_Shutdown(SDL_GameController *const *pads, int count)
@@ -305,17 +360,12 @@ void NxRumble_Shutdown(SDL_GameController *const *pads, int count)
     {
         R.test = 0;
         R.told = false;
-        Send(pads, count, false, false, true, 0);
+        Send(pads, count, false, false, true, 0, R.level, true);
 #ifdef __ANDROID__
-        PhoneRumble(false, true, 0);
+        PhoneRumble(false, true, 0, R.level, true);
 #endif
         R.on = false;
     }
-#ifdef __ANDROID__
-    if (R.phone != NULL)
-        SDL_HapticClose(R.phone);
-    R.phone = NULL;
-#endif
     if (R.log)
         NxLog_Write(NX_LOG_INFO, "rumble: the game's motor ran %u times (%u frames); sent %u times (%u frames)",
                     R.gamePulses, R.gameFrames, R.pulses, R.frames);

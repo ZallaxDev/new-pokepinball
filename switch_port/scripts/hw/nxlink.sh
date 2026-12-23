@@ -19,5 +19,5 @@ fi
 # -t: a terminal, so nxlink writes the log line by line (not buffered).
 docker run --rm -t -u "$(id -u):$(id -g)" -e HOME=/tmp --network=host \
     -v "$REPO":/work -w /work "$IMAGE" \
-    /opt/devkitpro/tools/bin/nxlink "${ADDRESS[@]}" -s switch_port/pinballnx.nro "$@" \
+    /opt/devkitpro/tools/bin/nxlink "${ADDRESS[@]}" -s switch_port/new-pokepinball.nro "$@" \
     | tee "$REPO/switch_port/build/nxlink.log"

@@ -45,6 +45,19 @@ forms have sibling directories under `models/opt/`. Check the actual filename
 and form before importing. Existing models build from the tracked copies
 without the clone.
 
+That folder's textures are lossy WebP, often a few kilobytes and visibly
+blocky. The tracked copies keep every other byte of the library's file but
+take their pictures, losslessly, from the files those were optimised from:
+`models/glb/regular/<number>.glb` in the same author's earlier repository
+([`models_textures.py`](scripts/models_textures.py) names it and its commit).
+After copying a new model and adding its row to the tracker, run it with
+both folders; it checks that each picture is the same as the library's and
+keeps the library's where none matches:
+
+```sh
+python3 switch_port/scripts/models_textures.py LIBRARY/models/opt/regular ORIGINALS/models/glb/regular
+```
+
 | Source in regular | Tracked copy in assets | Implementation reference |
 | --- | --- | --- |
 | 25.glb | pikachu.glb | Saver poses, facial details |
@@ -66,12 +79,13 @@ without the clone.
 | 320.glb | wailmer.glb | Weighted flippers and jaw with a wrapped face texture |
 | 325.glb | spoink.glb | Spring compression tied to launcher travel |
 
-For example, verify the existing Chinchou copy and inspect the source
-without modifying it. Substitute the next species' number to inspect it.
+For example, verify the tracked copies (each is the library's file but for
+its textures) and inspect a source without modifying it. Substitute the next
+species' number to inspect it.
 
 ```sh
 library=path/to/the/clone/models/opt/regular
-cmp "$library/170.glb" switch_port/assets/chinchou.glb
+python3 switch_port/scripts/models_credits.py --check --library "$library"
 python3 - "$library/170.glb" <<'PY'
 import json, struct, sys
 from pathlib import Path
@@ -90,7 +104,7 @@ PY
 ## Wild encounters
 
 Wild encounters without a hand-made actor use the generic catch path on
-both boards. Copy the GLB unchanged to `assets/catch/<name>.glb`, where the
+both boards. Copy the GLB unchanged (but for its textures, as above) to `assets/catch/<name>.glb`, where the
 name is the species constant in lowercase (`duskull` for `SPECIES_DUSKULL`),
 and add `assets/catch/<name>.json`, empty (`{}`) or with overrides.
 [catch_models.py](scripts/catch_models.py) bakes the idle and hit poses
@@ -110,7 +124,7 @@ hand-made actors. Species without a model keep their sprite.
 | `skip`, `cut`, `paint` | primitives to leave out (index in scene order), UV rectangles to drop (`[part, u0, v0, u1, v1]`), flat colours for untextured parts (`{"part": [r, g, b]}`) |
 | `tint` | material colour towards the sprite's palette |
 | `dim_tint` | colour scale of the shaded palette the game puts on as the ball starts taking the Pokémon in (`gCatchSpritePalettes[2]`); measured from the sprite by default |
-| `texture` | longest side of the body texture (256 by default) |
+| `texture` | longest side of the body texture (512 by default; the other parts get half) |
 | `fit` | scores of the last pose fit (rest, hit); informative only |
 | `hold` | bends the pose fit keeps fixed and adds to both poses (arms lowered, whiskers hanging), for limbs the silhouette alone leaves wrong |
 | `facing`, `tilt` (top level) | for the pose fit: the yaw that turns the model's front to the camera when it is not +Z, and a `[min, max]` tilt range |
@@ -178,7 +192,8 @@ and add `BOARD=sapphire` for the Sapphire board.
    bounds, frame durations and which effects use separate tiles. A sprite
    may be mirrored, reused across several actors or parked offscreen.
 2. **Bring in one source.** Copy the selected GLB unchanged to
-   `switch_port/assets/<lowercase-name>.glb`. Inspect its mesh groups,
+   `switch_port/assets/<lowercase-name>.glb`, and give it its lossless
+   textures ([above](#finding-the-source-assets)). Inspect its mesh groups,
    orientation, units and transparency. Blender is useful for inspecting a
    copy when its importer supports the file. The build reads the original
    GLB directly. A Blender re-export can change the compression, material
@@ -277,7 +292,7 @@ the tools call it `egg_NAME`. Without its JSON the sprite stays.
 
 Each of the 205 stands as its model comes and turns on itself, once every 9 seconds (still with `reduce_motion`). There are no poses or gestures. [`dex_models.py`](scripts/dex_models.py) packs them all into one entry of `models.pack`, and [`fe_dex_model.c`](src/fe_dex_model.c) reads one species at a time on a thread, so that changing the selection does not stop the picture. The model is lit and inked by `fe_model`, with the light of the wild encounters, in a multisampled picture of its own that the page lays on the stage.
 
-The source is the GLB the boards already use, or `assets/dex/NAME.glb` for the species that are on no board. The mends of the board's JSON (`skip`, `paint`, `tints`...) are taken over, and `assets/dex/NAME.json` holds what only the Pokédex needs: arms lowered, a model that did not look ahead (`yaw`), a long body laid along a curve (`path`). The header of the script lists the keys. To mend one, change its JSON and build: only that species is packed again.
+The source is the GLB the boards already use, or `assets/dex/NAME.glb` for the species that are on no board. The mends of the board's JSON (`skip`, `paint`, `tints`...) are taken over, and `assets/dex/NAME.json` holds what only the Pokédex needs: arms lowered, a model that did not look ahead (`yaw`), a long body laid along a curve (`path`). The header of the script lists the keys. To mend one, change its JSON and build: only that species is packed again. A `box` that lowers arms must end below the head and leave out loose pieces beside them (`part`, `island`); check the head from behind too. Where the "arms" are not arms (Staryu's points), set `"arms": 0`.
 
 Eyes that look like cut paper, or an iris over its lid, are an iris the source lays on the eye as a see-through piece, which is drawn solid here. `iris` in the JSON paints it on the eye's own picture instead; `assets/dex` and `assets/catch` both take it, the catch models with the rest and the hit apart. An eye or a mouth that is a hole seen through to the neck is a piece with a clear picture (Seviper), dropped like any clear triangle: `back` keeps it, over a colour with shapes drawn on it or over an earlier part's picture.
 
@@ -312,10 +327,12 @@ Keep the live digits and their physical sign on the same transform.
   `toon.glsl` for actors, and `shaders/table.frag`, `ruby_finish.glsl`,
   `ruby_light.glsl` and `ruby_pond.glsl` for surfaces. Keep C uniform
   layouts aligned with `shaders/table_block.glsl`.
-- Test the two switches separately. `pokemon_3d` selects actor models
-  and currently gates some Ruby finishes via `uEye.w`. `remastered`
-  selects the detailed floor, including the pond in table mode 10.
-  Confirm the actual gate when adding an effect.
+- Test the two switches separately. `pokemon_3d` selects the actors'
+  models, their effects and their finish. `remastered` selects everything
+  painted on the board: the detailed floor (the pond in table mode 10
+  included), the inserts and the board's finish. `uEye.w` carries the
+  finish of what is being drawn: call `Finish(true)` for the board and the
+  machine's parts, `Finish(false)` for loose objects.
 
 The two Zigzagoon use the original Linoone groups and collision maps.
 Their group anchors carry the extension travel. The displayed tiles select
@@ -364,9 +381,22 @@ Keep broad jade and sand regions low in contrast. Use navy for outlines,
 a narrow warm highlight on enamel and indigo in the shadows. Leave the
 centre button and the live destination panel visible. The shop uses
 radial normals around the door track, with an upward tilt on the dome.
-Check the sign UVs when changing the shop mesh.
+The shop's colours are on one sheet: `assets/shop/shop.png` when it is there
+(its README says how to paint it), or the model's own, laid out by
+`3ds_port/tools/board/blender/shop_sheet.py`. When the shop's mesh changes,
+check the sheet's places too (`shop_art.py start` into a temporary folder).
+Its sign is built in `nx_table.c` (`BuildShopSign`, with `build_model.py`'s
+`SIGN`) because it turns: over its long axis, the top forwards both ways, 36
+frames, SHOP to EVO and back (`evoready` and `evoover` debug actions). In the
+original, evolution mode changes the sign and the floor's arrow, not the
+building. Sapphire's sign is the television, drawn from the live sprite.
+The shop's own meshes take
+no light (`shop_palette`), so the open doorway is darkened in its colours
+towards the back (`shade_shop_doorway`, on export of the saved scene). The
+`martopen` debug action opens the doors.
 
-`scripts/ruby_inserts.py` draws a premultiplied 512×384 atlas. Each
+`scripts/ruby_inserts.py` draws a premultiplied 512×448 atlas for each board.
+The bottom 64 rows carry the cabinet lettering on both tables. Each
 arrow takes two adjacent 128-square cells for idle and lit. Use the original
 shop plaque from the cabinet texture. Keep lit lettering legible with bloom on.
 `uDisplay.y` carries the four live arrow flags in bits 0–3 and the
@@ -440,4 +470,4 @@ checks, use a separate `PINBALL_DATA_DIR` with its own `settings.txt`.
    `switch_port/build/host/pinballnx` from that checkout.
    `switch_port/scripts/play_linux.sh` can launch the previous binary
    if compilation fails. Check `build.log` in the launcher's data directory
-   (normally `~/.local/share/pokepinball/`) if an old render persists.
+   (normally `~/.local/share/new-pokepinball/`) if an old render persists.

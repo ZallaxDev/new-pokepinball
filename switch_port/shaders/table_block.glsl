@@ -15,7 +15,7 @@ layout(std140, binding = 0) uniform Block {
     vec4 uLightsUv;    // their playfield's texture coordinates: u, v = x * x + z, y * y + w
     vec4 uEye;         // xyz, w: 0 classic, 1 toon, 2 Ruby artwork, 3 Sapphire artwork
     vec4 uAoBox;
-    vec4 uDisplay;     // x score display width share, y main table insert bits, zw target tag and cooldown
+    vec4 uDisplay;     // x score display width share, y main table insert bits (the score display's: 1 lit), zw target tag and cooldown
     vec2 uShadowTexel;
     vec2 uBoard;
     vec2 uShake;
@@ -34,7 +34,7 @@ layout(std140, binding = 0) uniform Block {
     float uEmission;
 #ifdef NX_DESKTOP
     vec4 uRubyLight; // enabled, left and right slingshots, reflections
-    vec4 uContact;   // ball centre in world space, radius (zero when hidden)
+    vec4 uContact;   // ball centre in world space, 1.0 / radius (zero when hidden)
     vec4 uPond[3]; // board position, ripple strength, dive or impact
 #endif
 };

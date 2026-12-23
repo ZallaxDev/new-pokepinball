@@ -13,6 +13,9 @@ file says), and each such file has its prompt beside it:
 - The bonus boards' textures in `3ds_port/tools/board/blender/` (the `.md` beside each): remasters
   made with the game's own background layers as input image (`PROVENANCE.md`).
 
+The remastered songs in `switch_port/assets/music/` were made by the maintainer with Suno, an AI
+music generator (`PROVENANCE.md`).
+
 The Pokédex descriptions in languages other than English are to be translated with Claude.
 
 Changes made with AI are reviewed and tested by the maintainer before they are merged: the

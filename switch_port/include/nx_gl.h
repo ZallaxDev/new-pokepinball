@@ -125,7 +125,13 @@
     X(PFNGLDELETESYNCPROC, glDeleteSync)                                                   \
     X(PFNGLINVALIDATEFRAMEBUFFERPROC, glInvalidateFramebuffer)                             \
     X(PFNGLGETSTRINGIPROC, glGetStringi)                                                   \
-    X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv)
+    X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv)                                     \
+    X(PFNGLVERTEXATTRIBFORMATPROC, glVertexAttribFormat)                                   \
+    X(PFNGLVERTEXATTRIBIFORMATPROC, glVertexAttribIFormat)                                 \
+    X(PFNGLVERTEXATTRIBBINDINGPROC, glVertexAttribBinding)                                 \
+    X(PFNGLBINDVERTEXBUFFERPROC, glBindVertexBuffer)                                       \
+    X(PFNGLVERTEXBINDINGDIVISORPROC, glVertexBindingDivisor)                               \
+    X(PFNGLCOPYBUFFERSUBDATAPROC, glCopyBufferSubData)
 
 /* NX_GL_OPTIONAL_FUNCTIONS: extensions' entry points, NULL where the driver
  * has none (nx_gfx_gl.c checks the extension's name before using them). */

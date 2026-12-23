@@ -8,8 +8,6 @@ void FeStep_Frame(NxGfxTexture *out, int width, int height, unsigned frame, void
 
     FeDraw_Begin(width, height, width / unit, height / unit);
     FeUi_BeginFrame(width / unit, height / unit, unit, frame / 60.0f, 0);
-    if (NxPlatform_KeyboardLeads())
-        gFeUi.glyphs = FE_GLYPHS_KEYBOARD;
     draw();
     FeDraw_End(out);
 }
@@ -27,7 +25,8 @@ FeStepCard FeStep_Card(const char *badge, int step, const char *name, float land
     c.top = c.cy - c.ch / 2, c.bottom = c.cy + c.ch / 2;
     FeUi_MenuBackground(0);
     FeUi_Badge(badge, c.cx, gFeUi.land ? 96 : c.top - 110, 1);
-    FeUi_Steps(step, name, gFeUi.land ? gFeUi.h - 64 : c.top - 250);
+    if (step > 0)
+        FeUi_Steps(step, name, gFeUi.land ? gFeUi.h - 64 : c.top - 250);
     FeUi_Shadow(FeUi_T(c.cx, c.cy + 16), c.cw, c.ch, 44, 36, FE_HEX(0x0a1a44, .22f));
     FeUi_Box(FeUi_T(c.cx, c.cy), c.cw, c.ch, 44, FE_WHITE, FE_HEX(0xf4f7fc, 1), FE_HEX(0x2c63b9, .18f), 3, 1);
     return c;

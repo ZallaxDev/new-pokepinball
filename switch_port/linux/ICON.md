@@ -1,3 +1,6 @@
-`pokepinball.png`: a placeholder drawn with Pillow (a ball on red and
-blue), ours. It is replaced when the game gets its public name and icon,
-along with the name in `pokepinball.desktop` and `README.txt`.
+`new-pokepinball.png`: the game's icon (the logo's Poké Ball with its black trail on the menu's
+rays), 256×256, made by
+`switch_port/scripts/make_icons.py` from the logo's layers
+(`switch_port/art/menu/logo/`, drawn by hand by the maintainer), like the
+Switch's and Windows' in `switch_port/icon/`. Run that script again after
+changing the logo.

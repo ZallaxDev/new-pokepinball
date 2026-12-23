@@ -50,7 +50,7 @@ final class FilePick {
 
     private static void remove(File file) {
         if (file.exists() && !file.delete()) {
-            Log.w("pokepinball", "the copy of the chosen file stays");
+            Log.w("new-pokepinball", "the copy of the chosen file stays");
         }
     }
 
@@ -86,7 +86,7 @@ final class FilePick {
             try {
                 activity.startActivityForResult(intent, REQUEST);
             } catch (ActivityNotFoundException e) {
-                Log.w("pokepinball", "no list of files: " + e);
+                Log.w("new-pokepinball", "no list of files: " + e);
                 end(of, CHOSEN, new File(activity.getCacheDir(), PREFIX + of), ""); // "cannot be opened"
             }
         });
@@ -109,7 +109,7 @@ final class FilePick {
                 copy(uri, file);
             } catch (IOException | RuntimeException e) {
                 // Without the copy, the game says that it cannot be opened.
-                Log.w("pokepinball", "the chosen file: " + e);
+                Log.w("new-pokepinball", "the chosen file: " + e);
                 remove(file);
             }
             end(of, CHOSEN, file, nameOf(uri));
@@ -139,7 +139,7 @@ final class FilePick {
                 return cursor.getString(0);
             }
         } catch (RuntimeException e) {
-            Log.w("pokepinball", "the chosen file's name: " + e);
+            Log.w("new-pokepinball", "the chosen file's name: " + e);
         }
         return "";
     }

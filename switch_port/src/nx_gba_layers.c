@@ -183,6 +183,48 @@ static void DrawSprite(const uint8_t *vram, const uint16_t *objPalette, bool map
     }
 }
 
+void NxGba_DecodeLens(const NxBoardFrame *frame, unsigned top, unsigned rows, uint32_t *out)
+{
+    uint16_t control = frame->bgControl[1];
+    unsigned size = control >> 14, map = ((control >> 8) & 31) * 0x800, chars = ((control >> 2) & 3) * 0x4000;
+    unsigned mapW = size & 1 ? 512 : 256, mapH = size & 2 ? 512 : 256;
+    bool color256 = (control & 128) != 0;
+    uint32_t alpha = (uint32_t)((frame->lensAlpha * 255 + 8) / 16) << 24;
+    uint32_t *picture = out + top * 240;
+
+    if (rows < 160 || top > rows - 160)
+        return;
+    memset(picture, 0, 240 * 160 * sizeof(uint32_t));
+    for (unsigned y = 0; y < 160; y++)
+        for (unsigned x = 0; x < 240; x++)
+        {
+            unsigned mx = (x + frame->lensScroll[0]) & (mapW - 1), my = (y + frame->lensScroll[1]) & (mapH - 1);
+            unsigned entry = Read16(frame->vram, map + TextMapOffset(mx / 8, my / 8, size));
+            unsigned tile = entry & 1023, px = mx & 7, py = my & 7;
+            unsigned address = chars + tile * (color256 ? 64 : 32);
+            if (address >= OBJ_TILES)
+                continue;
+            if (entry & 0x400)
+                px = 7 - px;
+            if (entry & 0x800)
+                py = 7 - py;
+            unsigned index = TilePixel(frame->vram + address, px, py, color256);
+            if (index != 0)
+                picture[y * 240 + x] = (Rgba(frame->palette[(color256 ? 0 : (entry >> 12) * 16) + index]) & 0xFFFFFF) | alpha;
+        }
+    /* Only the scan lines run on (two lines in three): the colour of the
+     * first column of the first or last three lines, in step with them. */
+    for (unsigned r = 0; r < rows; r++)
+    {
+        if (r >= top && r < top + 160)
+            continue;
+        unsigned from = r < top ? (3 - (top - r) % 3) % 3 : 157 + (r - top - 157) % 3;
+        uint32_t line = picture[from * 240];
+        for (unsigned x = 0; x < 240; x++)
+            out[r * 240 + x] = line;
+    }
+}
+
 void NxGba_DrawSprites(const uint8_t *vram, const uint16_t *objPalette, bool mapping1d, const NxTableSprite *sprites,
                        unsigned count, const int16_t (*affine)[4], int originX, int originY, uint32_t *out,
                        int width, int height, int stride)

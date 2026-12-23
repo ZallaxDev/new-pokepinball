@@ -26,7 +26,7 @@ def prepare(data):
 
 
 def backglass(atlas, cabinet, background):
-    machine.bonus_backglass(atlas, cabinet, background, 'rayquaza')
+    machine.bonus_backglass(atlas, background is not None, 'rayquaza')
     legendary.pack_texture(cabinet, 'rayquaza_tower.png')
     if background is None:  # (only what is ours)
         return

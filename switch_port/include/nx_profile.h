@@ -45,10 +45,11 @@ enum
     NX_COLL_BG_VOLCANO,
     NX_COLL_BG_SKY_PILLAR,
     NX_COLL_BG_HALL_OF_FAME,
+    NX_COLL_BG_LITTLEROOT, /* always last (absent from a build without its data: NxProfile_Items) */
     NX_COLL_BG_COUNT
 };
 
-/* Hands: today's, then one per generation. */
+/* Hands: the usual one, then one per generation up to the seventh. */
 enum
 {
     NX_HAND_TODAY,
@@ -59,8 +60,6 @@ enum
     NX_HAND_GEN5,
     NX_HAND_GEN6,
     NX_HAND_GEN7,
-    NX_HAND_GEN8,
-    NX_HAND_GEN9,
     NX_HAND_COUNT
 };
 
@@ -73,13 +72,14 @@ enum
     NX_OBJ_SPECIES, /* different species caught */
     NX_OBJ_SCORE,   /* points in one game, either table */
     NX_OBJ_BONUS,   /* a bonus board cleared (which: NxObjective.bonus) */
+    NX_OBJ_OTHERS,  /* every other item of its kind unlocked */
 };
 
 typedef struct
 {
     int type;          /* NX_OBJ_* */
     int bonus;         /* NX_BONUS_*, for NX_OBJ_BONUS */
-    uint64_t target;   /* species, points, or 1 */
+    uint64_t target;   /* species, points, other items, or 1 */
     uint64_t progress; /* how far the player is, up to target */
 } NxObjective;
 
@@ -89,11 +89,10 @@ int NxProfile_Species(void);              /* different species caught */
 bool NxProfile_Caught(int species);       /* the game's species number */
 uint64_t NxProfile_BestScore(int field);  /* 0 Ruby, 1 Sapphire, -1 either */
 bool NxProfile_BonusCleared(int bonus);
-unsigned NxProfile_BonusClears(int bonus); /* times (Spheal: results reached) */
-unsigned NxProfile_Games(bool classic);    /* games counted, in that mode */
 
-int NxProfile_Items(int kind); /* NX_COLL_BG_COUNT or NX_HAND_COUNT */
-const char *NxProfile_ItemKey(int kind, int item); /* "neon", "gen4" */
+/* NX_HAND_COUNT; NX_COLL_BG_COUNT (one fewer only in a build made without
+ * Littleroot's data, which then lists no Littleroot at all). */
+int NxProfile_Items(int kind);
 bool NxProfile_Unlocked(int kind, int item);
 NxObjective NxProfile_Objective(int kind, int item);
 /* Unlocked since last asked (for an animation after Game Over): one at a
@@ -105,7 +104,6 @@ bool NxProfile_TakeUnlock(int *kind, int *item);
 
 /* Read profile.dat (once). False: none yet, NxProfile_Import makes it. */
 bool NxProfile_Load(void);
-bool NxProfile_Loaded(void);
 /* This run reads it and never writes it (debug actions, a script). */
 void NxProfile_ReadOnly(void);
 typedef struct

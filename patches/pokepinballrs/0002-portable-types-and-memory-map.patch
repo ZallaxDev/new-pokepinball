@@ -257,10 +257,10 @@ index 2436cb327e4346e292959ed4e22a79e2c59ff743..b4bdc252739b1877fa9203547616df22
  
  struct BgCnt
 diff --git a/include/global.h b/include/global.h
-index 95f4a8cc4d6272885fc677ec93138af42f1adb2f..f9452d1a0e8a6f865d34f4726ddfaf456e766bae 100644
+index 95f4a8cc4d6272885fc677ec93138af42f1adb2f..8d49d1dd15df5634c0b7fcccd6254083475e1e84 100644
 --- a/include/global.h
 +++ b/include/global.h
-@@ -14,6 +14,27 @@
+@@ -14,6 +14,30 @@
  #include "constants/palette_mappings.h"
  #include "constants/mem_layout/shared.h"
  
@@ -275,6 +275,9 @@ index 95f4a8cc4d6272885fc677ec93138af42f1adb2f..f9452d1a0e8a6f865d34f4726ddfaf45
 +// Entities clamp their position into the GBA camera's view when far from
 +// it: not while the whole board is drawn.
 +#define CAMERA_CLAMP(cond) (!gPortWholeBoard && (cond))
++// The sprite groups that were on as the tick (0) or its replay (1) gave out
++// the OAM's slots (LoadSpriteSets): one turned on later has other groups'.
++extern bool8 gPortGroupLoaded[2][NUM_SPRITE_GROUPS];
 +#else
 +#define CAMERA_BAND(cond) (cond)
 +#define CAMERA_CLAMP(cond) (cond)
@@ -288,7 +291,7 @@ index 95f4a8cc4d6272885fc677ec93138af42f1adb2f..f9452d1a0e8a6f865d34f4726ddfaf45
  // Prevent cross-jump optimization.
  #define BLOCK_CROSS_JUMP asm("");
  
-@@ -925,7 +946,7 @@ struct ReplayInputFrame
+@@ -925,7 +949,7 @@ struct ReplayInputFrame
      /*0x0*/ u8 newButtonBits;
      /*0x1*/ u8 releasedButtonBits;
      /*0x2*/ u8 heldButtonBits;

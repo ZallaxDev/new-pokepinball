@@ -1,43 +1,33 @@
 """Main boards' outer cabinet. All measurements use the playfield's board space."""
 import math
-import os
 from pathlib import Path
 
 import art
+import led
 import numpy as np
 
 
-def print_art(atlas, sapphire=False, short=False, palette=None, lettering=True):
+# The backglass's logo (led.logo), kept for the public build's sheet: scene.py
+# exports it as kNAMEModelBackglassLogo.
+LOGO = []
+
+
+def backglass_logo(*box):
+    LOGO[:] = [led.logo(*box)]
+    return LOGO[0]
+
+
+def print_art(atlas, sapphire=False, short=False, palette=None):
     """Use the unused bottom of the 512 x 1024 cabinet sheet, below row 448.
-    Without lettering: only what is ours, the light behind the game's logo whole."""
-    root = os.path.join(os.path.dirname(__file__), '../../../../graphics/titlescreen')
-    src = os.path.join(root, 'titlescreen_bg')
-    tiles = np.fromfile(src + '.8bpp', np.uint8).reshape(-1, 8, 8)
-    layout = np.fromfile(src + '_tilemap.bin', '<u2').reshape(32, 32)
-    title_palette = np.fromfile(src + '.gbapal', '<u2').astype(np.int32)
-    rgb = np.array([(title_palette >> n) & 31 for n in (0, 5, 10)]).T * 255 // 31
-    title = tiles[layout & 1023].transpose(0, 2, 1, 3).reshape(256, 256)[np.linspace(0, 125, 120).round().astype(int), 20:220]
-    # Remove just the connected striped title-screen background, preserving
-    # white highlights within the lettering.
-    bg = np.isin(title, (129, 116, 239))
-    sky = np.zeros_like(bg)
-    sky[0] = bg[0]
-    sky[:, -1] = bg[:, -1]
-    sky[:, 0] = bg[:, 0]
-    for _ in range(160):
-        sky[1:] |= sky[:-1] & bg[1:]
-        sky[:-1] |= sky[1:] & bg[:-1]
-        sky[:, 1:] |= sky[:, :-1] & bg[:, 1:]
-        sky[:, :-1] |= sky[:, 1:] & bg[:, :-1]
-    if not lettering:
-        sky[:] = True
-    y, x = np.mgrid[:120, :200]
+    The backglass: the port's logo over rays of light, on a dot-matrix LED
+    panel (led.py); nothing of the game is in it."""
+    x, y = led.centres()
     a = np.arctan2(y-66, x-100)
     rays = (.5 + .5*np.cos(a*26))**4
     glow = np.clip(1 - np.hypot((x-100)*.70, y-66)/92, 0, 1)
-    sky_rgb = np.stack((22 + 60*glow + 18*rays, 29 + 138*glow + 37*rays,
-                        96 + 135*glow + 44*rays), axis=-1).clip(0, 255)
-    atlas[900:1020, :200] = np.where(sky[..., None], sky_rgb, rgb[title])
+    picture = np.stack((22 + 60*glow + 18*rays, 29 + 138*glow + 37*rays,
+                        96 + 135*glow + 44*rays), axis=-1)
+    led.store(atlas, led.compose(picture, backglass_logo(2, 3, 102, 58)))
 
     # The concentric rubber surround and perforated steel grille fit
     # between the title and the side-panel print.
@@ -77,7 +67,7 @@ def print_art(atlas, sapphire=False, short=False, palette=None, lettering=True):
     side[wave < -2] = (14, 19, 47)
     side[(abs(wave-51) < 1.5) | (abs(wave+10) < 1.5)] = (254, 184, 70)
     atlas[900:1020, 302:510] = side
-    return sky
+
 
 
 INK = (14, 18, 38)
@@ -278,24 +268,21 @@ def build(model, Builder, sapphire=False, short=False, palette=None, length=216)
     return pieces
 
 
-def bonus_backglass(atlas, cabinet, background, species):
-    # Keep the game's logo and its 48x32 portrait (six 16x16 metatiles).
-    # Without its background: only the light, which is ours.
-    panel = atlas[900:1020, :200]
-    y, x = np.mgrid[:120, :200]
+# A bonus board's backglass: the board's Pokémon on the right in a glow of the
+# panel's light, the logo over its left side (led.py).
+
+
+def bonus_backglass(atlas, game_art, species):
+    x, y = led.centres()
     glow = np.maximum(0, 1 - np.hypot(x - 149, y - 58) / 86)
-    panel[:] = np.stack((9 + 86 * glow, 18 + 147 * glow, 70 + 178 * glow), axis=-1)
-    if background is None:
-        return
-    rows = np.linspace(0, 119, 70).round().astype(int)[:, None]
-    cols = np.linspace(0, 199, 116).round().astype(int)
-    mask = ~background[rows, cols]
-    panel[25:95, :116][mask] = cabinet[900 + rows, cols][mask]
-    path = Path(__file__).resolve().parents[4] / f'graphics/mon_portraits/{species}_portrait'
-    raw = np.fromfile(path.with_suffix('.4bpp'), np.uint8)
-    tiles = np.stack((raw % 16, raw // 16), axis=1).reshape(2, 3, 2, 2, 8, 8)
-    sprite = tiles.transpose(0, 2, 4, 1, 3, 5).reshape(32, 48)
-    sprite = sprite.repeat(2, axis=0).repeat(2, axis=1)
-    rgb = np.array([art.rgb(c) for c in art.palette(path.with_suffix('.gbapal'))])
-    mask = sprite != sprite[0, 0]
-    panel[28:92, 104:200][mask] = rgb[sprite[mask]]
+    picture = np.stack((9 + 86 * glow, 18 + 147 * glow, 70 + 178 * glow), axis=-1)
+    under = None
+    if game_art:
+        # The portrait: 48 x 32 in six 16 x 16 metatiles, two dots a pixel.
+        path = Path(__file__).resolve().parents[4] / f'graphics/mon_portraits/{species}_portrait'
+        raw = np.fromfile(path.with_suffix('.4bpp'), np.uint8)
+        tiles = np.stack((raw % 16, raw // 16), axis=1).reshape(2, 3, 2, 2, 8, 8)
+        pixels = tiles.transpose(0, 2, 4, 1, 3, 5).reshape(32, 48)
+        rgb = np.array([art.rgb(c) for c in art.palette(path.with_suffix('.gbapal'))])
+        under = led.sprite(rgb[pixels], pixels != pixels[0, 0], 2)
+    led.store(atlas, led.compose(picture, backglass_logo(1, 12, 58, 40), under))

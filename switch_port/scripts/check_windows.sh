@@ -14,6 +14,8 @@
 # build/check_windows (some 1.5 GB: /tmp may be too small), and keeps there
 # Wine's prefix and the last run's frames and logs. Wine has its own WinHTTP and
 # OpenGL: a Windows PC is still the last word.
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT="$REPO/switch_port"
@@ -22,7 +24,7 @@ case "${1:-}" in import | embed) FLAVOUR=$1; shift ;; esac
 ONLY=" $* "
 EXPECTED="$PORT/scripts/check_frames.sha256"
 ROM="$(realpath "${ROM:-$REPO/pokepinballrs.gba}")"
-MODELS="$PORT/build/models/models.pack"
+MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
 FRAMES=1000,1700,2400,2900,4200,5000,6000,7000
 LAST=7000
 
@@ -44,11 +46,11 @@ fail() { FAILED+=("$1"); echo "FAILED: $1"; }
 wanted() { [ "$ONLY" = "  " ] || [[ "$ONLY" == *" $1 "* ]]; }
 
 echo "== Windows build ($FLAVOUR), in Docker"
-ZIP="$PORT/build/win$([ $FLAVOUR = import ] && echo -import)/pokepinball-windows$([ $FLAVOUR = embed ] && echo -private).zip"
+ZIP="$PORT/build/win$([ $FLAVOUR = import ] && echo -import)/new-pokepinball-windows$([ $FLAVOUR = embed ] && echo -private).zip"
 "$PORT/docker/dk.sh" "make -C switch_port PLATFORM=win ROM_DATA=$FLAVOUR -j$(nproc) zip" >"$WORK/build.log" 2>&1 \
     || { grep -nE 'error|Error' "$WORK/build.log" | cut -c1-300 | tail -n 20; echo "FAILED: the Windows build"; exit 1; }
 rm -rf "$WORK/zip" && python3 -I -m zipfile -e "$ZIP" "$WORK/zip"
-GAME="$(echo "$WORK"/zip/*/pinballnx.exe)"
+GAME="$(echo "$WORK"/zip/*/new-pokepinball.exe)"
 echo "$(basename "$ZIP"): $(du -h "$ZIP" | cut -f1), $(ls "$(dirname "$GAME")" | tr '\n' ' ')"
 "$WINE" wineboot -i >/dev/null 2>&1
 echo "Wine: $("$WINE" --version)"

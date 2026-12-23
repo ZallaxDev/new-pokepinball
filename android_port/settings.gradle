@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "pokepinball"
+rootProject.name = "new-pokepinball"
 include ':app'

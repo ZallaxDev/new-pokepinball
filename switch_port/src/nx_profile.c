@@ -9,44 +9,53 @@
 #include "nx_platform.h"
 #include "nx_profile.h"
 #include "nx_settings.h"
+#include "village_option.h"
+
+/* Littleroot is one of the backgrounds; a build made without its landscape
+ * (nx_env.c) leaves it out rather than list one it cannot show. */
+#if NX_HAS_VILLAGE
+#define BACKGROUNDS NX_COLL_BG_COUNT
+#else
+#define BACKGROUNDS NX_COLL_BG_LITTLEROOT
+#endif
 
 /* ── The objectives: these figures are still to be tuned ──────────────── */
 
 typedef struct
 {
-    const char *key;
     int type;        /* NX_OBJ_* */
     uint64_t target; /* species, points; NX_BONUS_* for NX_OBJ_BONUS */
 } Rule;
 
 static const Rule kBackgrounds[NX_COLL_BG_COUNT] = {
-    [NX_COLL_BG_BLACK] = {"black", NX_OBJ_START, 0},
-    [NX_COLL_BG_ARCADE] = {"arcade", NX_OBJ_START, 0},
-    [NX_COLL_BG_BEACH] = {"beach", NX_OBJ_START, 0},
-    [NX_COLL_BG_NIGHT] = {"night", NX_OBJ_SPECIES, 10},
-    [NX_COLL_BG_NEON] = {"neon", NX_OBJ_SCORE, 50000000},
-    [NX_COLL_BG_TRAINER] = {"trainer", NX_OBJ_SPECIES, 50},
-    [NX_COLL_BG_MANOR] = {"manor", NX_OBJ_BONUS, NX_BONUS_DUSCLOPS},
-    [NX_COLL_BG_SAFARI] = {"safari", NX_OBJ_BONUS, NX_BONUS_KECLEON},
-    [NX_COLL_BG_ICE] = {"ice", NX_OBJ_BONUS, NX_BONUS_SPHEAL},
-    [NX_COLL_BG_TRENCH] = {"trench", NX_OBJ_BONUS, NX_BONUS_KYOGRE},
-    [NX_COLL_BG_VOLCANO] = {"volcano", NX_OBJ_BONUS, NX_BONUS_GROUDON},
-    [NX_COLL_BG_SKY_PILLAR] = {"skypillar", NX_OBJ_BONUS, NX_BONUS_RAYQUAZA},
-    [NX_COLL_BG_HALL_OF_FAME] = {"halloffame", NX_OBJ_SPECIES, 150},
+    [NX_COLL_BG_BLACK] = {NX_OBJ_START, 0},
+    [NX_COLL_BG_ARCADE] = {NX_OBJ_START, 0},
+    [NX_COLL_BG_BEACH] = {NX_OBJ_START, 0},
+    [NX_COLL_BG_NIGHT] = {NX_OBJ_SPECIES, 10},
+    [NX_COLL_BG_NEON] = {NX_OBJ_SCORE, 50000000},
+    [NX_COLL_BG_TRAINER] = {NX_OBJ_SPECIES, 50},
+    [NX_COLL_BG_MANOR] = {NX_OBJ_BONUS, NX_BONUS_DUSCLOPS},
+    [NX_COLL_BG_SAFARI] = {NX_OBJ_BONUS, NX_BONUS_KECLEON},
+    [NX_COLL_BG_ICE] = {NX_OBJ_BONUS, NX_BONUS_SPHEAL},
+    [NX_COLL_BG_TRENCH] = {NX_OBJ_BONUS, NX_BONUS_KYOGRE},
+    [NX_COLL_BG_VOLCANO] = {NX_OBJ_BONUS, NX_BONUS_GROUDON},
+    [NX_COLL_BG_SKY_PILLAR] = {NX_OBJ_BONUS, NX_BONUS_RAYQUAZA},
+    [NX_COLL_BG_HALL_OF_FAME] = {NX_OBJ_SPECIES, 150},
+    /* The last of all: the others' goals together (the hands' too, whose
+     * highest bar is the Hall of Fame's). */
+    [NX_COLL_BG_LITTLEROOT] = {NX_OBJ_OTHERS, 0},
 };
 
 /* One bar for all of them: different species caught. */
 static const Rule kHands[NX_HAND_COUNT] = {
-    [NX_HAND_TODAY] = {"today", NX_OBJ_START, 0},
-    [NX_HAND_GEN3] = {"gen3", NX_OBJ_START, 0},
-    [NX_HAND_GEN1] = {"gen1", NX_OBJ_SPECIES, 10},
-    [NX_HAND_GEN2] = {"gen2", NX_OBJ_SPECIES, 25},
-    [NX_HAND_GEN4] = {"gen4", NX_OBJ_SPECIES, 40},
-    [NX_HAND_GEN5] = {"gen5", NX_OBJ_SPECIES, 60},
-    [NX_HAND_GEN6] = {"gen6", NX_OBJ_SPECIES, 80},
-    [NX_HAND_GEN7] = {"gen7", NX_OBJ_SPECIES, 100},
-    [NX_HAND_GEN8] = {"gen8", NX_OBJ_SPECIES, 125},
-    [NX_HAND_GEN9] = {"gen9", NX_OBJ_SPECIES, 150},
+    [NX_HAND_TODAY] = {NX_OBJ_START, 0},
+    [NX_HAND_GEN3] = {NX_OBJ_START, 0},
+    [NX_HAND_GEN1] = {NX_OBJ_SPECIES, 10},
+    [NX_HAND_GEN2] = {NX_OBJ_SPECIES, 25},
+    [NX_HAND_GEN4] = {NX_OBJ_SPECIES, 50},
+    [NX_HAND_GEN5] = {NX_OBJ_SPECIES, 80},
+    [NX_HAND_GEN6] = {NX_OBJ_SPECIES, 115},
+    [NX_HAND_GEN7] = {NX_OBJ_SPECIES, 150},
 };
 
 /* Spheal's board has no way to lose (its time always runs out into the
@@ -66,6 +75,13 @@ _Static_assert((int)NX_COLL_BG_TRAINER == (int)NX_BG_TRAINER && (int)NX_COLL_BG_
 #define PROFILE_HEADER 16
 #define PROFILE_PAYLOAD 100
 #define FLAG_IMPORTED 1u
+/* Unlocks are shown as games win them (fe_unlock.h). A profile from before
+ * that had none shown: what it had already won is taken as announced, so
+ * that the first game after it does not show all of it as just won. */
+#define FLAG_SHOWS_UNLOCKS 2u
+/* The same for Littleroot, a later item: a profile that had won it before
+ * a build showed it takes it as announced. */
+#define FLAG_KNOWS_LITTLEROOT 4u
 
 typedef struct
 {
@@ -86,6 +102,8 @@ static bool sDirty;    /* written at the next Flush */
 static bool sScore;    /* a new best score: at the next forced Flush */
 static bool sPlaying;  /* a ball in play: written at the next forced Flush */
 
+_Static_assert((int)NX_COLL_BG_LITTLEROOT == (int)NX_BG_LITTLEROOT && (int)NX_COLL_BG_COUNT == (int)NX_BG_COUNT,
+               "a collection entry per background, in the options' order");
 _Static_assert(NX_COLL_BG_COUNT <= 32 && NX_HAND_COUNT <= 32, "announced: a bit per item");
 
 static uint32_t Crc32(const uint8_t *p, size_t n)
@@ -236,6 +254,20 @@ static void Write(void)
     sDirty = sScore = false;
 }
 
+static const Rule *RuleOf(int kind, int item);
+static bool Unlocked(const Rule *rule);
+
+/* The other items of that kind unlocked (none of them asks for the same). */
+static int OthersUnlocked(int kind, int item)
+{
+    int count = 0;
+
+    for (int i = 0; i < NxProfile_Items(kind); i++)
+        if (i != item && RuleOf(kind, i)->type != NX_OBJ_OTHERS)
+            count += Unlocked(RuleOf(kind, i));
+    return count;
+}
+
 static bool Unlocked(const Rule *rule)
 {
     switch (rule->type)
@@ -248,6 +280,13 @@ static bool Unlocked(const Rule *rule)
         return NxProfile_BestScore(-1) >= rule->target;
     case NX_OBJ_BONUS:
         return NxProfile_BonusCleared((int)rule->target);
+    case NX_OBJ_OTHERS:
+    {
+        int kind = rule >= kHands && rule < kHands + NX_HAND_COUNT ? NX_COLL_HAND : NX_COLL_BACKGROUND;
+        int item = (int)(rule - (kind == NX_COLL_HAND ? kHands : kBackgrounds));
+
+        return OthersUnlocked(kind, item) == NxProfile_Items(kind) - 1;
+    }
     }
     return false;
 }
@@ -307,14 +346,22 @@ bool NxProfile_Load(void)
     if (read == 1)
     {
         sLoaded = true;
+        if (!(sProfile.flags & FLAG_SHOWS_UNLOCKS))
+        {
+            AnnounceAll();
+            sProfile.flags |= FLAG_SHOWS_UNLOCKS | (BACKGROUNDS > NX_COLL_BG_LITTLEROOT ? FLAG_KNOWS_LITTLEROOT : 0);
+            sDirty = true;
+        }
+        if (BACKGROUNDS > NX_COLL_BG_LITTLEROOT && !(sProfile.flags & FLAG_KNOWS_LITTLEROOT))
+        {
+            if (Unlocked(&kBackgrounds[NX_COLL_BG_LITTLEROOT]))
+                sProfile.announced[NX_COLL_BACKGROUND] |= 1u << NX_COLL_BG_LITTLEROOT;
+            sProfile.flags |= FLAG_KNOWS_LITTLEROOT;
+            sDirty = true;
+        }
         NxLog_Write(NX_LOG_INFO, "profile: %d species, best %llu", NxProfile_Species(),
                     (unsigned long long)NxProfile_BestScore(-1));
     }
-    return sLoaded;
-}
-
-bool NxProfile_Loaded(void)
-{
     return sLoaded;
 }
 
@@ -336,7 +383,7 @@ void NxProfile_Import(const NxProfileImport *save)
     memcpy(sProfile.caught, save->caught, sizeof(sProfile.caught));
     sProfile.best[0] = save->best[0];
     sProfile.best[1] = save->best[1];
-    sProfile.flags = FLAG_IMPORTED;
+    sProfile.flags = FLAG_IMPORTED | FLAG_SHOWS_UNLOCKS | (BACKGROUNDS > NX_COLL_BG_LITTLEROOT ? FLAG_KNOWS_LITTLEROOT : 0);
     AnnounceAll();
     sLoaded = true;
     NxLog_Write(NX_LOG_INFO, "profile made from the save: %d species, best %llu / %llu", NxProfile_Species(),
@@ -433,26 +480,9 @@ bool NxProfile_BonusCleared(int bonus)
     return bonus >= 0 && bonus < NX_BONUS_COUNT && sProfile.clears[bonus] > 0;
 }
 
-unsigned NxProfile_BonusClears(int bonus)
-{
-    return bonus >= 0 && bonus < NX_BONUS_COUNT ? sProfile.clears[bonus] : 0;
-}
-
-unsigned NxProfile_Games(bool classic)
-{
-    return sProfile.games[classic];
-}
-
 int NxProfile_Items(int kind)
 {
-    return kind == NX_COLL_BACKGROUND ? NX_COLL_BG_COUNT : kind == NX_COLL_HAND ? NX_HAND_COUNT : 0;
-}
-
-const char *NxProfile_ItemKey(int kind, int item)
-{
-    const Rule *rule = RuleOf(kind, item);
-
-    return rule != NULL ? rule->key : "";
+    return kind == NX_COLL_BACKGROUND ? BACKGROUNDS : kind == NX_COLL_HAND ? NX_HAND_COUNT : 0;
 }
 
 bool NxProfile_Unlocked(int kind, int item)
@@ -484,6 +514,10 @@ NxObjective NxProfile_Objective(int kind, int item)
         objective.bonus = (int)rule->target;
         objective.target = 1;
         objective.progress = NxProfile_BonusCleared(objective.bonus);
+        break;
+    case NX_OBJ_OTHERS:
+        objective.target = (uint64_t)(NxProfile_Items(kind) - 1);
+        objective.progress = (uint64_t)OthersUnlocked(kind, item);
         break;
     }
     if (objective.progress > objective.target)

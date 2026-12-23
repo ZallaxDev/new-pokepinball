@@ -5,8 +5,9 @@ layout(std140, binding = 0) uniform Block {
     vec4 uEye;
 };
 layout(location = 0) in vec2 aPos;
-layout(location = 0) out vec2 vNdc;
+layout(location = 0) out vec4 vFar;
 void main() {
-    vNdc = aPos * 2.0 - 1.0;
-    gl_Position = vec4(vNdc, 1.0, 1.0);
+    vec2 ndc = aPos * 2.0 - 1.0;
+    vFar = uInvViewProj * vec4(ndc, 1.0, 1.0);
+    gl_Position = vec4(ndc, 1.0, 1.0);
 }

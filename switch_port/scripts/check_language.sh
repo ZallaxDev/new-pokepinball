@@ -3,14 +3,16 @@
 # not, what is chosen and kept, with keys and with the finger.
 #   switch_port/scripts/check_language.sh
 # KEEP: a folder to leave the screens in (NAME_language_*.bmp).
+# MODELS_PACK: the models.pack models.lock names, downloaded (default: build/models's,
+# which `make models` builds from the models' sources, not in the public repository).
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="$(realpath "${ROM:-$PORT/../pokepinballrs.gba}")"
-make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all models >/dev/null || { echo "the build fails"; exit 1; }
+make -s -C "$PORT" PLATFORM=host ROM_DATA=import -j"$(nproc)" all $([ -n "${MODELS_PACK:-}" ] || echo models) >/dev/null || { echo "the build fails"; exit 1; }
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 mkdir "$WORK/game"
-cp "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack "$PORT/build/models/models.pack" "$WORK/game/"
+cp "$PORT/build/host-import/pinballnx" "$PORT"/build/host-import/*.pack "${MODELS_PACK:-$PORT/build/models/models.pack}" "$WORK/game/"
 DATA="$WORK/data"
 export PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$DATA" PINBALL_SIZE=640x360
 FAILED=0
@@ -59,10 +61,12 @@ new start; run es_MX.UTF-8 '20 START\n23 -'
 check "another country's Spanish; START as A" 'asked && kept 1 && played'
 new english; run en_GB.UTF-8 "$A"; check "English" 'asked && kept 0 && played'
 new down; run en_US.UTF-8 "10 DOWN\n13 -\n$A"; check "down: Spanish" 'kept 1 && played'
-new wrap; run en_US.UTF-8 "10 UP\n13 -\n$A"; check "up from the first passes those still to come: Spanish" 'kept 1 && played'
-new around; run en_US.UTF-8 "6 DOWN\n9 -\n12 DOWN\n15 -\n$A"; check "down twice: English again" 'kept 0 && played'
-for system in fr_FR.UTF-8 ja_JP.UTF-8 zh_CN.UTF-8 C ''; do
-    new "system-${system:-none}"; run "$system" "$A"; check "a system in \"$system\": English" 'asked && kept 0 && played'
+new wrap; run en_US.UTF-8 "10 UP\n13 -\n$A"; check "up from the first: the last, Japanese" 'kept 6 && played'
+new around; run en_US.UTF-8 "6 DOWN\n9 -\n12 DOWN\n15 -\n$A"; check "down twice: French" 'kept 2 && played'
+# (settings number: the line in texts/languages.txt)
+for case in fr_FR.UTF-8:2 de_AT.UTF-8:3 it_IT.UTF-8:4 pt_BR.UTF-8:5 pt_PT.UTF-8:5 ja_JP.UTF-8:6 zh_CN.UTF-8:0 C:0 :0; do
+    system=${case%:*}
+    new "system-${system:-none}"; run "$system" "$A"; check "a system in \"$system\": language ${case##*:}" "asked && kept ${case##*:} && played"
 done
 new held; run es_ES.UTF-8 '0 A\n40 -'
 check "a button held from before chooses nothing" 'asked && waits && unsaved'
@@ -87,8 +91,8 @@ finger tap; run en_US.UTF-8 "$(tap 10 '.5 .381')"
 check "a tap on Spanish chooses it, and waits" 'asked && waits'
 run en_US.UTF-8 "$(tap 10 '.5 .381')$(tap 25 '.91 .928')"
 check "   and the button goes on" 'asked && kept 1 && played'
-finger tap-soon; run en_US.UTF-8 "$(tap 10 '.5 .455')$(tap 25 '.91 .928')"
-check "a tap on one still to come does nothing" 'kept 0 && played'
+finger tap-french; run en_US.UTF-8 "$(tap 10 '.5 .455')$(tap 25 '.91 .928')"
+check "a tap on French chooses it" 'kept 2 && played'
 finger tap-quit; run en_US.UTF-8 "$(tap 10 '.79 .928')"
 check "the other button leaves" '[ $STATUS = 0 ] && asked && ! waits && unsaved'
 finger tap-portrait; run en_US.UTF-8 "$(tap 10 '.5 .3875')$(tap 25 '.6 .959')" PINBALL_SIZE=360x640

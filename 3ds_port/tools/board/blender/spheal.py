@@ -30,7 +30,7 @@ def prepare(data):
 
 
 def backglass(atlas, cabinet, background):
-    machine.bonus_backglass(atlas, cabinet, background, 'spheal')
+    machine.bonus_backglass(atlas, background is not None, 'spheal')
     legendary.pack_texture(cabinet, 'spheal_ice.png')
 
 

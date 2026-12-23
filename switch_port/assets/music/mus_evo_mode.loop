@@ -1,0 +1,9 @@
+# mus_evo_mode.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# 141.5 bpm: the intro plays once, then 32 bars loop (the original's 16, played
+# twice, each time its own way): from the downbeat at 4.314 s to the one at
+# 58.590 s. A plain jump just before the beat, no fade.
+loop_start = 206260     # 4.297 s
+loop_end = 2811351      # 58.570 s: from here on from loop_start
+gain_db = -4.1        # its level beside the game's sounds (its own: -18.9 dBFS RMS)
+method = hand

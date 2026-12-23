@@ -185,6 +185,32 @@ bool NxAndroid_IsPicked(const char *path)
     return path[0] != 0 && strcmp(path, picked) == 0;
 }
 
+bool NxAndroid_Install(const char *path, const char *sha256)
+{
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject activity;
+    jmethodID id;
+    bool good;
+
+    if (env == NULL || (*env)->PushLocalFrame(env, 8) != 0)
+        return false;
+    activity = (jobject)SDL_AndroidGetActivity();
+    id = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, activity), "installUpdate",
+                             "(Ljava/lang/String;Ljava/lang/String;)V");
+    if (id != NULL)
+        (*env)->CallVoidMethod(env, activity, id, (*env)->NewStringUTF(env, path), (*env)->NewStringUTF(env, sha256));
+    good = !(*env)->ExceptionCheck(env);
+    (*env)->ExceptionClear(env);
+    (*env)->DeleteLocalRef(env, activity);
+    (*env)->PopLocalFrame(env, NULL);
+    return good;
+}
+
+int NxAndroid_InstallAnswer(void)
+{
+    return Ask("installAnswer", "()I", NULL, 0);
+}
+
 /* nx_http.h by Java's HttpURLConnection (ModelsDownload.java): libcurl is not
  * part of Android. */
 int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
@@ -248,3 +274,37 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
     return result;
 }
 #endif
+
+/* ── Rumble: the phone's vibrator (Rumble.java, through PinballActivity) ── */
+
+int NxAndroid_RumbleKind(void)
+{
+    return Ask("rumbleKind", "()I", NULL, 0);
+}
+
+void NxAndroid_RumbleStart(int ms, int strength, int level)
+{
+    JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
+    jobject activity;
+    jmethodID id;
+
+    if (env == NULL || (*env)->PushLocalFrame(env, 4) != 0)
+        return;
+    activity = (jobject)SDL_AndroidGetActivity();
+    id = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, activity), "rumbleStart", "(III)V");
+    if (id != NULL)
+        (*env)->CallVoidMethod(env, activity, id, (jint)ms, (jint)strength, (jint)level);
+    if ((*env)->ExceptionCheck(env))
+        (*env)->ExceptionClear(env);
+    (*env)->PopLocalFrame(env, NULL);
+}
+
+void NxAndroid_RumbleEnd(void)
+{
+    Ask("rumbleEnd", "()V", NULL, 0);
+}
+
+void NxAndroid_RumbleStop(void)
+{
+    Ask("rumbleStop", "()V", NULL, 0);
+}

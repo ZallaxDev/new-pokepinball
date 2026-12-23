@@ -18,7 +18,7 @@
 # one), it makes it first in build/upstream (upstream_bootstrap.py) and runs
 # there, with the build that reads the player's ROM (ROM_DATA=import): the ROM
 # is the one the GBA build makes, imported once. That build downloads the 3D
-# Pokémon; MODELS_PACK=FILE gives it the release's models.pack instead (the one
+# Pokémon; MODELS_PACK=FILE gives it the published models.pack instead (the one
 # switch_port/models.lock pins: the game takes no other). Without it, the
 # recorded games are not run and the script ends with status 2: not passed.
 set -uo pipefail

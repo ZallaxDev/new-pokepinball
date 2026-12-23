@@ -45,9 +45,11 @@ void NxPlatform_Fatal(const char *message) __attribute__((noreturn));
 void NxPlatform_SystemLanguage(char *out, size_t size);
 
 /* Folder for the save file, the log and the debug files (input_script.txt,
- * dump_frames.txt): sdmc:/switch/pokepinball on Switch, $PINBALL_DATA_DIR
- * (default switch_port/build/host_sd; the AppImage's, ~/.local/share/pokepinball)
- * on Linux, %APPDATA%/pokepinball on Windows. */
+ * dump_frames.txt): sdmc:/switch/new-pokepinball on Switch, $PINBALL_DATA_DIR
+ * (default switch_port/build/host_sd; the AppImage's, ~/.local/share/new-pokepinball)
+ * on Linux, %APPDATA%/new-pokepinball on Windows, the app's own on Android. A new
+ * folder that is missing starts as a copy of the old one, named "pokepinball"
+ * (or $PINBALL_OLD_DATA_DIR's): nx_product.h. */
 const char *NxPlatform_DataDir(void);
 
 /* A file the build carries (the intro's and menus' pictures), opened for
@@ -65,6 +67,10 @@ uint16_t NxPlatform_Keys(void);
 
 /* The keyboard is what plays, not a controller (the buttons' names). */
 bool NxPlatform_KeyboardLeads(void);
+/* The name printed on the keyboard's key at the place of US QWERTY's letter
+ * (an upper case A to Z): the layout's own (AZERTY's "A" for Q), else the
+ * letter itself. */
+const char *NxPlatform_KeyLabel(char letter); /* (one buffer for each letter) */
 
 /* What the keys drive now, told by the bridge each frame (the touch
  * controls follow it, nx_touch.c): a screen of menus (the intro, the title,
@@ -81,6 +87,14 @@ int NxPlatform_InputContext(void);
 /* The controllers' right stick up or down, -1 (up) .. 1, past a dead zone;
  * 0 without one (its left and right are keys: NX_KEY_STICK_*). */
 float NxPlatform_RightStickY(void);
+/* The first game's guide may show (fe_guide.c): not in the recorded games. */
+bool NxPlatform_GuideAllowed(void);
+/* The frame shown again with the game waiting (the guide holds it): its
+ * sound silent, input read. false: the program is to end. */
+bool NxPlatform_HoldFrame(const uint16_t *frame);
+/* The keys held now are not given again until they are let go (after a
+ * screen over the game that they were pressed on). */
+void NxPlatform_MaskHeldKeys(void);
 
 /* Rumble (nx_rumble.c): the game's motor, on or off for this frame, told
  * every frame a board runs (Platform_Rumble); a frame it is not told, it
@@ -108,6 +122,9 @@ bool NxPlatform_EndFrame(const uint16_t *frame);
  * the last frame is left there. Stop: whether it got to the last frame. */
 void NxPlatform_RecordStart(const char *script, uint32_t last, int width, int height, uint32_t *picture);
 bool NxPlatform_RecordStop(void);
+/* The board of the last recording that kept a picture, as room.pack
+ * (nx_room.h; malloc'd, the caller's; NULL: none). */
+uint8_t *NxPlatform_RecordedRoom(size_t *size);
 bool NxPlatform_RecordQuit(void); /* the player closed the game meanwhile */
 /* game.pack has none: NxGame_Run makes them before the game. */
 bool NxPlatform_PicturesLeft(void);
@@ -117,20 +134,39 @@ void NxPlatform_RecordPart(float from, float to);
 bool NxPlatform_RecordProblem(void);
 void NxPlatform_RecordsEnd(void); /* the game's own frames are shown again */
 
-/* Choosing the ROM (fe_rom.c). PickFile opens the system's own list of files;
- * false: it has none, or not for us. Picked: 1 chosen (its path, and the name
- * the player knows it by), -1 nothing after all, 0 not yet. PickDone: that
- * path is no longer needed (Android: it is a copy). */
-bool NxPlatform_PickFile(void);
+/* Choosing the ROM (fe_rom.c, nx_pick.c). PickFile opens the system's own
+ * dialog, or starts the Switch's search of its card; folder: where to begin,
+ * if it can be said. false: there is none, or not for us. Picked: 1 chosen
+ * (its path, and the name the player knows it by), -1 nothing after all, -2
+ * the game's own list is wanted (with PickFound's files, if any), 0 not yet.
+ * PickDone: that path is no longer needed (Android: it is a copy). */
+bool NxPlatform_PickFile(const char *folder);
 int NxPlatform_Picked(char *path, size_t pathSize, char *name, size_t nameSize);
 void NxPlatform_PickDone(const char *path);
 void NxPlatform_PickCancel(void); /* no longer wanted, if it comes */
+typedef enum
+{
+    NX_PICK_NONE,
+    NX_PICK_WINDOW, /* a dialog of the system's is open over the game */
+    NX_PICK_SEARCH, /* the card is being searched */
+} NxPickShown;
+NxPickShown NxPlatform_PickShown(void);
+/* The Switch: the .gba files its search found, the likeliest first; NULL past
+ * the last. */
+const char *NxPlatform_PickFound(int index, uint64_t *size);
+/* Windows: the drive letters there are (bit 0 A:, 1 B:...); 0 elsewhere. */
+unsigned NxPlatform_Drives(void);
 /* A file can be dropped on the window. */
 bool NxPlatform_TakesDrops(void);
 #endif
 
 /* The player's input script (script=, input_script.txt) drives this run. */
 bool NxPlatform_Scripted(void);
+#ifndef __SWITCH__
+/* The game's window, for what the system shows over it. */
+struct SDL_Window;
+struct SDL_Window *NxPlatform_SdlWindow(void);
+#endif
 /* Frames presented so far (the input script and frame dumps count these). */
 uint32_t NxPlatform_FrameCount(void);
 /* The frame about to be shown is in the list of frames to dump (the GBA
@@ -140,6 +176,13 @@ bool NxPlatform_FrameDumpDue(void);
 bool NxPlatform_Headless(void);
 /* Time stamps for profiling, in microseconds. */
 uint64_t NxPlatform_Micros(void);
+/* trace=1: frame times in the log. Each frame over 18 ms, and every frame for
+ * the next 'frames' after NxPlatform_TraceWindow (a board entered), gets a
+ * line with where its time went: the sections named with NxPlatform_Trace,
+ * each the time since 'start'. NxPlatform_Trace returns the time now (the
+ * next section's start); it costs nothing more than that when off. */
+uint64_t NxPlatform_Trace(const char *section, uint64_t start);
+void NxPlatform_TraceWindow(unsigned frames);
 
 /* Battery-backed SRAM: loaded at start-up, written back when it changes. */
 void NxSave_Load(uint8_t *sram, uint32_t size);

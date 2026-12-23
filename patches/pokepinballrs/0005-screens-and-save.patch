@@ -2,10 +2,10 @@ Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f0317982
 Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
 
 diff --git a/src/field_select.c b/src/field_select.c
-index 10f4ad3ba1ee10da6434903629275b0eac50c635..fa54d4510ad489305a7d2d110dec6909b171a130 100644
+index 10f4ad3ba1ee10da6434903629275b0eac50c635..5eae81d4d5a291d7b5ae4f67d99cd40ad6028e93 100644
 --- a/src/field_select.c
 +++ b/src/field_select.c
-@@ -52,6 +52,23 @@ extern const struct SpriteSet *const gFieldSelectSpriteSets[];
+@@ -52,6 +52,42 @@ extern const struct SpriteSet *const gFieldSelectSpriteSets[];
  extern const struct {u16 rubyTransitionFrames[5]; u16 sapphireTransitionFrames[5];} gFieldTransitionAnimData;
  extern const struct VectorU16 gFieldSelectBallSpeedPositions[];
  
@@ -21,6 +21,25 @@ index 10f4ad3ba1ee10da6434903629275b0eac50c635..fa54d4510ad489305a7d2d110dec6909
 +    out[4] = gFieldSelectData.nextMainState;
 +}
 +
++// A tap on a card or a speed: chosen at once, without the steps to it (the
++// A that follows sets the cards' sprites and sounds).
++void FieldSelect_PortSetField(s32 field)
++{
++    if (gMain.subState != 1 || field < 0 || field >= MAIN_FIELD_COUNT || field == gFieldSelectData.selectedField)
++        return;
++    if (gFieldSelectData.state != FIELD_SELECT_STATE_CHOOSE_FIELD && gFieldSelectData.state != FIELD_SELECT_STATE_BALL_SPEED)
++        return;
++    gFieldSelectData.selectedField = field;
++    gFieldSelectData.ballSpeedVisible = FALSE;
++    gFieldSelectData.state = FIELD_SELECT_STATE_CHOOSE_FIELD;
++}
++
++void FieldSelect_PortSetSpeed(s32 speed)
++{
++    if (gMain.subState == 1 && gFieldSelectData.state == FIELD_SELECT_STATE_BALL_SPEED && (speed == 0 || speed == 1))
++        gFieldSelectData.ballSpeed = speed;
++}
++
 +// Up or down: the next game new or classic, until the speed is confirmed
 +// (FALSE: the screen is the original's, which has no such choice).
 +extern bool8 FieldSelect_PortChangeMode(void);
@@ -29,7 +48,7 @@ index 10f4ad3ba1ee10da6434903629275b0eac50c635..fa54d4510ad489305a7d2d110dec6909
  void FieldSelectMain(void)
  {
      gFieldSelectStateFuncs[gMain.subState]();
-@@ -121,6 +138,12 @@ void FieldSelect_State1_8C7C(void)
+@@ -121,6 +157,12 @@ void FieldSelect_State1_8C7C(void)
  
      if (!gFieldSelectSoftReset)
      {
@@ -190,10 +209,10 @@ index f837951992ff84ff847d38d45c4ce2c11bf9ce16..a65db4f8ffcc91ae69b9cf5f6c4e85b2
  void InitSio32Hardware(void)
  {
 diff --git a/src/high_scores.c b/src/high_scores.c
-index 3089773c76830482dd37ba118da4b03a6da9b05b..bcd2b4db7ed75077d2d5f0a0ae7eab30b21a3bc7 100644
+index 3089773c76830482dd37ba118da4b03a6da9b05b..7fc63b71f1763b9ee92ab8e3b9410db6f1216936 100644
 --- a/src/high_scores.c
 +++ b/src/high_scores.c
-@@ -59,6 +59,36 @@ EWRAM_DATA s16 gScoreDigitBuffer[0x10];
+@@ -59,6 +59,52 @@ EWRAM_DATA s16 gScoreDigitBuffer[0x10];
  EWRAM_DATA struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
  
  
@@ -224,6 +243,22 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..bcd2b4db7ed75077d2d5f0a0ae7eab30
 +    m4aSongNumStart(SE_SCORE_ENTRY_LETTER_CHANGE);
 +    gHighScoreScreenState.currentNameChar = c;
 +    PrintHighScoreNameChar(gHighScoreScreenState.currentNameChar, gHighScoreScreenState.highScoreIndex, gHighScoreScreenState.currentNameCharIndex, gHighScoreScreenState.mainField);
++}
++
++// A tap on another of the name's places: there at once (as Left / Right
++// would go, one place and one sound at a time).
++void HighScores_PortSetSlot(s32 slot)
++{
++    u32 *name = gWorkingHighScores[gHighScoreScreenState.mainField][gHighScoreScreenState.highScoreIndex].data.parts.name;
++
++    if (gMain.subState != 4 || slot < 0 || slot >= HIGH_SCORE_NAME_LENGTH || slot == gHighScoreScreenState.currentNameCharIndex) // HIGH_SCORE_STATE_NAME_ENTRY
++        return;
++    m4aSongNumStart(SE_MENU_MOVE);
++    gHighScoreScreenState.nameFlashVariant = SG_HIGH_SCORE_ENTRY_CURSOR_ARROW_1;
++    PrintHighScoreNameChar(gHighScoreScreenState.currentNameChar, gHighScoreScreenState.highScoreIndex, gHighScoreScreenState.currentNameCharIndex, gHighScoreScreenState.mainField);
++    name[gHighScoreScreenState.currentNameCharIndex] = gHighScoreScreenState.currentNameChar;
++    gHighScoreScreenState.currentNameCharIndex = slot;
++    gHighScoreScreenState.currentNameChar = name[slot];
 +}
 +#endif
 +
@@ -433,10 +468,32 @@ index 2545cfd4075292b594d08746c2c968ff075b263f..70f035ed6f3e2d77431c0d9b7d432ecb
 +#endif
  }
 diff --git a/src/util.c b/src/util.c
-index 8e4f083a91e3c0f9f8e3de1eefbe63c4cd22b533..8c859a5a81f9ad6f08637f4348f12f1a5c5e88c8 100644
+index 8e4f083a91e3c0f9f8e3de1eefbe63c4cd22b533..4686d4946ae323fc9f0ee2141bd5b645223d0ca6 100644
 --- a/src/util.c
 +++ b/src/util.c
-@@ -280,8 +280,15 @@ static int IntPow(int arg0, int arg1)
+@@ -65,6 +65,10 @@ void FadeOutScreen(void)
+     REG_BLDY = 0;
+ }
+ 
++#if defined(PLATFORM_3DS) || defined(PLATFORM_SWITCH)
++bool8 gPortGroupLoaded[2][NUM_SPRITE_GROUPS];
++#endif
++
+ s16 LoadSpriteSets(const struct SpriteSet *const *spriteSets, u16 numSpriteSets, struct SpriteGroup *spriteGroups)
+ {
+     u16 i, j;
+@@ -77,6 +81,10 @@ s16 LoadSpriteSets(const struct SpriteSet *const *spriteSets, u16 numSpriteSets,
+     for (i = 0; i < numSpriteSets; i++)
+     {
+         spriteGroup = &spriteGroups[i];
++#if defined(PLATFORM_3DS) || defined(PLATFORM_SWITCH)
++        if (i < NUM_SPRITE_GROUPS)
++            gPortGroupLoaded[gPortSandbox != FALSE][i] = spriteGroup->active;
++#endif
+         if (spriteGroup->active)
+         {
+             u16 curSpriteSetCount = spriteSets[i]->count;
+@@ -280,8 +288,15 @@ static int IntPow(int arg0, int arg1)
  void SetMatrixScale(s16 xScale, s16 yScale, s16 matrixNum)
  {
      vu16 pa, pb, pc, pd;

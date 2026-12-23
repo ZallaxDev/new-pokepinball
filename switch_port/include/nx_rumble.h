@@ -16,6 +16,9 @@ void NxRumble_Init(bool log, bool quiet);
  * which goes through hid), and whether the finger plays (Android: the
  * phone's vibrator then). */
 void NxRumble_Frame(SDL_GameController *const *pads, int count, bool finger, uint32_t frame);
+/* At once, as the app goes to the background (Android); the next frame
+ * goes on as the game says. */
+void NxRumble_Stop(SDL_GameController *const *pads, int count);
 void NxRumble_Shutdown(SDL_GameController *const *pads, int count);
 
 #endif

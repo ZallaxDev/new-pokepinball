@@ -31,10 +31,16 @@
 #include "platform/framedraw.h"
 #include "fe_intro.h"
 #include "fe_menu.h"
+#include "fe_collection.h"
+#include "fe_update.h"
 #include "fe_options.h"
 #include "fe_board.h"
+#include "fe_guide.h"
+#include "fe_unlock.h"
 #include "nx_classic.h"
+#include "nx_music.h"
 #include "nx_platform.h"
+#include "nx_profile.h"
 #include "nx_rom.h"
 #include "nx_settings.h"
 #include "nx_table.h"
@@ -200,6 +206,9 @@ void Platform_GameSaved(void)
 }
 
 // A game starts in the mode chosen, or goes on in the one it was saved in.
+static bool8 sSavedGame; // the game on the board was taken up again from a save
+static unsigned sGameNumber; // one more for each game started (the guide's FeGuideGame.game)
+
 static void ChooseMode(void)
 {
     static u16 sState;
@@ -208,13 +217,37 @@ static void ChooseMode(void)
     if (gMain.mainState != STATE_GAME_MAIN)
         sContinue = gMain.continueFromSave;
     else if (sState != STATE_GAME_MAIN)
-        gNxClassic = sContinue || gMain.continueFromSave ? SAVED_CLASSIC == 1 : gNxSettings.classic;
+    {
+        sSavedGame = sContinue || gMain.continueFromSave;
+        sGameNumber++;
+        FeBoard_NewGame();
+        gNxClassic = sSavedGame ? SAVED_CLASSIC == 1 : gNxSettings.classic;
+    }
     if (gMain.mainState == STATE_GAME_IDLE) // the title's demonstration
         gNxClassic = FALSE;
+    if (gMain.mainState == STATE_GAME_IDLE && sState != STATE_GAME_IDLE)
+        FeBoard_NewGame(); // (it plays on a board too)
     // The mode chosen is kept even if the game is then closed at once.
     if (sState == STATE_FIELD_SELECT && gMain.mainState != STATE_FIELD_SELECT && !sRecording)
         NxSettings_Save();
     sState = gMain.mainState;
+}
+
+// The title's demonstration: the original leaves it with any key but L and R,
+// held as its frame reads them; here any key pressed does (the flippers' and
+// the port's own too), even while the board still fades in.
+static u16 DemoKeys(u16 keys, u16 pressed)
+{
+    static u32 sLast;
+    static bool8 sLeave;
+    u32 frame = NxPlatform_FrameCount();
+
+    if (frame > sLast + 1) // another demonstration
+        sLeave = FALSE;
+    sLast = frame;
+    if (pressed & ~(NX_KEY_STICK_LEFT | NX_KEY_STICK_RIGHT))
+        sLeave = TRUE;
+    return (keys & KEYS_MASK) | (sLeave ? START_BUTTON : 0);
 }
 
 static u16 GameKeys(void)
@@ -225,14 +258,62 @@ static u16 GameKeys(void)
     float look = sRecording ? 0 : NxPlatform_RightStickY(); // (an import's pictures: not the player's)
 
     sPrevious = keys;
+    // From a board to the title's menu: keys still held (the quit's A+B+START+
+    // SELECT among them, which the menu takes as a restart) are kept from it.
+    static u16 sState;
+    if (gMain.mainState == STATE_TITLE && sState == STATE_GAME_MAIN)
+        NxFrontend_HoldBack(keys & KEYS_MASK);
+    sState = gMain.mainState;
     if (sQuitFrames > 0 && gMain.mainState == STATE_GAME_MAIN)
     {
         sQuitFrames--;
         return RESTART_GAME_BUTTONS;
     }
     sQuitFrames = 0;
+    keys = NxFrontend_MenuBack(keys, &pressed);
+    // The updates' screen, over the title menu or the options.
+    if (FeUpdate_IsOpen())
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        if (!FeUpdate_Update(pressed))
+            NxFrontend_HoldBack(keys & KEYS_MASK);
+        return 0;
+    }
     if (NxFrontend_OptionsScreen())
         return OptionsScreenKeys(keys, pressed);
+    // What the game won, over its end: the game waits without the keys
+    // (ShowUnlocks keeps those still held from it as it closes).
+    if (FeUnlock_Active())
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        FeUnlock_Update(pressed, keys);
+        return 0;
+    }
+    // The collection over the title menu: the game waits without the keys,
+    // and gets none still held as it closes.
+    if (FeCollection_IsOpen())
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        if (!FeCollection_Update(pressed, keys))
+            NxFrontend_HoldBack(keys & KEYS_MASK);
+        return 0;
+    }
+    if (gMain.mainState == STATE_TITLE)
+    {
+        u16 game;
+
+        if (!sRecording && NxFrontend_TitleMenuOpen() && FeUpdate_Offer())
+            return 0;
+        game = NxFrontend_TitleKeys(keys & KEYS_MASK, pressed & KEYS_MASK);
+        keys = (keys & ~KEYS_MASK) | game;
+        if (FeCollection_IsOpen())
+            return 0;
+    }
+    if (gMain.mainState == STATE_GAME_IDLE && !FeOptions_IsOpen())
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        return DemoKeys(keys, pressed);
+    }
     if (pressed & NX_KEY_Y)
         FeOptions_Open(true);
     // The touch controls follow this (nx_touch.c): flippers on a board, a pad
@@ -252,6 +333,11 @@ static u16 GameKeys(void)
     // The zone change's question: A travels, B stays (the game's keys).
     if (gCurrentPinballGame != NULL && gCurrentPinballGame->boardState == MAIN_BOARD_STATE_TRAVEL_MODE
         && gCurrentPinballGame->boardSubState == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE
+        && gCurrentPinballGame->modeAnimTimer >= 145)
+        return keys & (A_BUTTON | B_BUTTON);
+    // The next bonus stage's question, the same (B would nudge otherwise).
+    if (gCurrentPinballGame != NULL && gCurrentPinballGame->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE
+        && gCurrentPinballGame->boardSubState == BOSS_HOLE_SUBSTATE_AWAIT_CONFIRMATION
         && gCurrentPinballGame->modeAnimTimer >= 145)
         return keys & (A_BUTTON | B_BUTTON);
     // The shop (and the evolution choice) take the D-pad and B, as on the GBA.
@@ -281,6 +367,49 @@ static u16 GameKeys(void)
     if (keys & NX_KEY_STICK_RIGHT)
         out |= InputKeys(PINBALL_INPUT_TILT_RIGHT);
     return out;
+}
+
+/* The collection's items a game won (fe_unlock.h), shown as it leaves its
+ * board for the screens after it (the end of the game, or closing it), before
+ * the game takes another step. sUnlockDemo: a debug action's, at once. */
+static bool8 sUnlockDemo;
+
+static bool8 ShowUnlocks(void)
+{
+    static u16 sState = 0xFFFF;
+    int kinds[NX_COLL_BG_COUNT + NX_HAND_COUNT], items[NX_COLL_BG_COUNT + NX_HAND_COUNT], count = 0;
+    bool8 left = sState == STATE_GAME_MAIN && gMain.mainState != STATE_GAME_MAIN;
+
+    sState = gMain.mainState;
+    if (sUnlockDemo)
+    {
+        static const int kKinds[] = {NX_COLL_BACKGROUND, NX_COLL_BACKGROUND, NX_COLL_HAND};
+        static const int kItems[] = {NX_COLL_BG_NEON, NX_COLL_BG_TRENCH, NX_HAND_GEN4};
+
+        sUnlockDemo = FALSE;
+        FeUnlock_Start(kKinds, kItems, 3);
+    }
+    else if (left)
+    {
+        while (count < (int)(sizeof(items) / sizeof(items[0])) && NxProfile_TakeUnlock(&kinds[count], &items[count]))
+            count++;
+        FeUnlock_Start(kinds, items, count);
+    }
+    if (!FeUnlock_Active())
+        return FALSE;
+    while (FeUnlock_Active())
+    {
+        // The game waits, but its sound goes on, for the screen's own (as
+        // the frontend's intro plays the game's: nx_frontend_bridge.c).
+        m4aSoundMain();
+        m4aSoundVSync();
+        if (!NxPlatform_EndFrame(sFrame))
+            longjmp(sExit, 1);
+        GameKeys();
+    }
+    NxProfile_Flush(true); // (what was shown is not shown again)
+    NxPlatform_MaskHeldKeys(); // (the press that closed it is not the next screen's)
+    return TRUE;
 }
 
 /* PINBALL_SONGS="FRAME:SONG,...": songs or sound effects started at those
@@ -323,6 +452,10 @@ static void PlayTestSongs(void)
  *   bosshole               the centre hole open to the next bonus board
  *   sync                   chance and clock set, as gba_ref does on the ROM (any screen)
  *   kecleon dusclops kyogre groudon rayquaza spheal  enter the corresponding bonus board
+ *   nextkecleon ... nextspheal  that board the next bonus (bosshole, center: entered as in play)
+ *   KEY=N                  a setting, or a test switch of the table's (NxTable_Option),
+ *                          for this run (any screen but the options over a
+ *                          board, which hold the game: it would be missed)
  * and on a bonus board:
  *   timeup                 its time runs out
  *   bonuswin bosscatch     won (a legendary beaten, or caught); Spheal: its results
@@ -330,10 +463,14 @@ static void PlayTestSongs(void)
  *   bossbeaten bosstaken   the last hit on a legendary: it leaves, or is caught
  *                          (Dusclops too; Kecleon, knocked over before by kecleonhit)
  *   dusclopsnow            Dusclops: the Duskull go and it appears
+ *   kecleonscope           Kecleon: the Scope taken, its ten seconds of vision begin
  *   sphealnets             Spheal: three Spheal and five balls in the net
+ *   hudmax hud10           the HUD row at its widest (score, coins, balls, the charge
+ *                          full), or a ten-digit score
  *   saver, saverend,       the ball saver lit for a minute, in its last
  *   nosaver                seconds, or out
- *   drain                  the ball dropped into the drain
+ *   drain drainleft        the ball dropped into the drain, or by one side of it
+ *   drainright
  *   catchzigzagoon,
  *   catchnuzleaf,
  *   catchpikachu,
@@ -358,11 +495,13 @@ static void PlayTestSongs(void)
  *   pikaright pikapair pikacharge   switch, double or charge the savers
  *   kickleft kickright            fire the charged outlane saver
  *   checkkick                     log the active saver and discharge frame
- *   minun plusle wallready evoready   Sapphire: hit a target, reset the gate or unlock evolution
+ *   minun plusle wallready   Sapphire: hit a target or reset the gate
+ *   evoready evoover       unlock an evolution or lose it (the shop's sign turns)
  *   shroomish seedot       Sapphire: hit the three bumpers or drop one Seedot
  *   seedotleave wailmer    Sapphire: expire a Seedot or swallow the ball without a mode banner
  *   zigready zigstop       Sapphire: prime Zigzagoon and signal the roulette stop
  *   spinner                       spin the charge paddle and let it coast
+ *   chargeup               the same, hit as hard as fills a third of the charge
  *   leaf punch jab         Ruby: Chikorita attack and Makuhita punches
  *   gulpin                 Ruby: add one Gulpin to the travel stack
  *   lotad                  Ruby: show the Lotad bumpers
@@ -377,9 +516,15 @@ static void PlayTestSongs(void)
  *   bumperhit            Ruby: hit the left side bumper and retract both
  *   leafhit pondswitch bonushit   Ruby: operate the three target switches
  *   balltop                the ball dropped at the board's top
+ *   ballX.Y.VX.VY          the ball at that place of the board (pixels), at that speed
+ *                          (256 to a pixel, may be negative): ball119.250.0.300;
+ *                          a fifth number, its layer: 2, on the ramps
  *   nuzleaf nuzleafedge    Ruby: Nuzleaf hit on the ramp, or at its edge
  *   lookup lookdown        the right stick held up or down; lookoff releases it
  *   coins                  99 coins
+ *   evoitemK.P             (after evomode) the item K (0 to 9) appears at the board's
+ *                          place P (0 to 7)
+ *   evowell                (after evomode) its items skipped: the centre hole opens
  *   evolve                 (after evomode) the evolution itself, its items skipped
  *   party                  five Pokémon that can evolve and the evolution
  *                          arrows lit (then "shop": the evolution choice) */
@@ -425,6 +570,20 @@ static void RunDebugAction(const char *name, size_t length)
     int hatchling = length > 7 && length < 11 && memcmp(name, "hatchid", 7) == 0 ? DebugSpecies(name + 7, length - 7) : -1;
 
 #define IS(s) (length == sizeof(s) - 1 && memcmp(name, s, length) == 0)
+    const char *equals = memchr(name, '=', length);
+
+    if (equals != NULL && equals - name < 32)
+    {
+        char key[32];
+        int value = atoi(equals + 1);
+
+        memcpy(key, name, equals - name);
+        key[equals - name] = 0;
+        if (!NxSettings_Override(key, value))
+            NxTable_Option(key, value);
+        NxLog_Write(NX_LOG_INFO, "debug: %s=%d", key, value);
+        return;
+    }
     if (IS("dexdemo")) // the saved Pokédex filled with every state (any screen; seen when it opens)
     {
         for (int i = 0; i < NUM_SPECIES; i++)
@@ -440,6 +599,11 @@ static void RunDebugAction(const char *name, size_t length)
         gMain.systemFrameCount = 1590;
         return;
     }
+    if (IS("unlockdemo")) // the unlock animation with three items (any screen)
+    {
+        sUnlockDemo = TRUE;
+        return;
+    }
     if (IS("dexall")) // every one caught
     {
         for (int i = 0; i < NUM_SPECIES; i++)
@@ -448,7 +612,7 @@ static void RunDebugAction(const char *name, size_t length)
     }
     if (gMain.mainState != STATE_GAME_MAIN || game == NULL
         || (gMain.selectedField >= MAIN_FIELD_COUNT && !IS("timeup") && !IS("lowtime") && !IS("bonuswin") && !IS("bosscatch")
-            && !IS("sphealnets") && !IS("dusclopsnow") && !IS("kecleonhit") && !IS("bossbeaten") && !IS("bosstaken")))
+            && !IS("sphealnets") && !IS("dusclopsnow") && !IS("kecleonhit") && !IS("kecleonscope") && !IS("bossbeaten") && !IS("bosstaken")))
         return;
     NxLog_Write(NX_LOG_INFO, "debug action %.*s", (int)length, name);
     if ((IS("aerodactyl") || IS("totodile")) && gMain.selectedField == FIELD_RUBY)
@@ -476,6 +640,11 @@ static void RunDebugAction(const char *name, size_t length)
         else
             DispatchSapphireCatchModeInit();
     }
+    else if (IS("nextkecleon") || IS("nextdusclops") || IS("nextkyogre") || IS("nextgroudon") || IS("nextrayquaza")
+             || IS("nextspheal"))
+        game->nextBonusField = IS("nextspheal") ? FIELD_SPHEAL : IS("nextrayquaza") ? FIELD_RAYQUAZA
+                               : IS("nextgroudon") ? FIELD_GROUDON : IS("nextkyogre") ? FIELD_KYOGRE
+                               : IS("nextdusclops") ? FIELD_DUSCLOPS : FIELD_KECLEON;
     else if (IS("kecleon") || IS("dusclops") || IS("kyogre") || IS("groudon") || IS("rayquaza") || IS("spheal"))
     {
         game->nextBonusField = IS("spheal") ? FIELD_SPHEAL : IS("rayquaza") ? FIELD_RAYQUAZA
@@ -576,6 +745,20 @@ static void RunDebugAction(const char *name, size_t length)
         game->currentSpecies = SPECIES_WURMPLE;
         RequestBoardStateTransition(MAIN_BOARD_STATE_EVO_MODE);
     }
+    else if (length == 10 && memcmp(name, "evoitem", 7) == 0 && name[7] >= '0' && name[7] <= '9' && name[8] == '.'
+             && name[9] >= '0' && name[9] <= '7' && game->boardState == MAIN_BOARD_STATE_EVO_MODE)
+    {
+        gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM]->active = FALSE;
+        game->evoItemGfxIndex = name[7] - '0';
+        game->evoItemsCaught = 0;
+        game->evoShuffledSlots[0] = game->evoShuffledSlots[1] = game->evoShuffledSlots[2] = name[9] - '0';
+        game->boardSubState = EVOLUTION_SUBSTATE_PREP_SPAWN_EVO_ITEM;
+    }
+    else if (IS("evowell") && game->boardState == MAIN_BOARD_STATE_EVO_MODE)
+    {
+        game->boardSubState = EVOLUTION_SUBSTATE_OPEN_TRAP_DOOR;
+        game->stageTimer = 0;
+    }
     else if (IS("evolve") && game->boardState == MAIN_BOARD_STATE_EVO_MODE) // (after evomode) the ball in the centre hole: it evolves
     {
         game->evolvablePartySpecies[0] = game->currentSpecies;
@@ -588,6 +771,20 @@ static void RunDebugAction(const char *name, size_t length)
             DispatchRubyCatchModeInit();
         else
             DispatchSapphireCatchModeInit();
+    }
+    else if (IS("hudmax")) // the HUD row at its widest: every digit of the score, the counters full
+    {
+        game->scoreHi = SCORE_HIGH_MAX;
+        game->scoreLo = SCORE_LO_MAX;
+        game->coins = 99;
+        game->numLives = 9;
+        game->caughtMonCount = 999;
+        game->chargeFillValue = 13;
+    }
+    else if (IS("hud10")) // a ten-digit score
+    {
+        game->scoreHi = 12;
+        game->scoreLo = 34567890;
     }
     else if (IS("saver"))
     {
@@ -624,6 +821,26 @@ static void RunDebugAction(const char *name, size_t length)
         game->ball->positionQ8.x = x << 8;
         ProcessRubyCollisionEvent(RUBY_TRIGGER_TARGET_SWITCH, &impact, &angle);
     }
+    else if (length > 4 && memcmp(name, "ball", 4) == 0 && name[4] >= '0' && name[4] <= '9')
+    {
+        int value[5] = {0};
+        const char *p = name + 4;
+        for (unsigned i = 0; i < 5; i++)
+        {
+            char *end;
+            value[i] = (int)strtol(p, &end, 10);
+            p = *end == '.' ? end + 1 : end;
+        }
+        game->ball->positionQ0.x = value[0];
+        game->ball->positionQ0.y = value[1];
+        game->ball->positionQ1.x = value[0] * 2;
+        game->ball->positionQ1.y = value[1] * 2;
+        game->ball->positionQ8.x = value[0] << 8;
+        game->ball->positionQ8.y = value[1] << 8;
+        game->ball->velocity.x = value[2];
+        game->ball->velocity.y = value[3];
+        game->boardLayerDepth = value[4];
+    }
     else if (IS("balltop")) // the ball dropped at the board's top (the GBA camera goes up)
     {
         game->ball->positionQ0.x = 150;
@@ -636,13 +853,14 @@ static void RunDebugAction(const char *name, size_t length)
         game->ball->velocity.y = 0;
         game->boardLayerDepth = 0;
     }
-    else if (IS("drain"))
+    else if (IS("drain") || IS("drainleft") || IS("drainright"))
     {
-        game->ball->positionQ0.x = 120;
+        int x = IS("drainleft") ? 109 : IS("drainright") ? 131 : 120;
+        game->ball->positionQ0.x = x;
         game->ball->positionQ0.y = 400;
-        game->ball->positionQ1.x = 240;
+        game->ball->positionQ1.x = x * 2;
         game->ball->positionQ1.y = 800;
-        game->ball->positionQ8.x = 120 << 8;
+        game->ball->positionQ8.x = x << 8;
         game->ball->positionQ8.y = 400 << 8;
         game->ball->velocity.x = 0;
         game->ball->velocity.y = 0x100;
@@ -694,14 +912,18 @@ static void RunDebugAction(const char *name, size_t length)
         game->shopGuardianAnimFrameTimer[side] = 0;
         game->shopGuardianState[side] = SHOP_GAURDIAN_STATE_KNOCKED_DOWN;
     }
+    else if (IS("martopen") && gMain.selectedField == FIELD_RUBY) // the Mart's doors opened by its hits
+        game->shopDoorOpenLevel = 3;
     else if (IS("wallready") && gMain.selectedField == FIELD_SAPPHIRE)
         game->shopGuardianReadyCountdown = 1;
-    else if (IS("evoready") && gMain.selectedField == FIELD_SAPPHIRE)
+    else if (IS("evoready"))
     {
         game->evoArrowProgress = 3;
         game->evolvablePartySpecies[0] = SPECIES_WURMPLE;
         game->evolvablePartySize = 1;
     }
+    else if (IS("evoover")) // the evolution lost: the shop's sign turns back
+        game->evoArrowProgress = 0;
     else if (IS("shroomish") && gMain.selectedField == FIELD_SAPPHIRE)
     {
         for (int i = 0; i < 3; i++)
@@ -762,6 +984,11 @@ static void RunDebugAction(const char *name, size_t length)
         game->pikaSpinPeriod = 15;
         game->pikaSpinFrameCounter = 0;
     }
+    else if (IS("chargeup") && gMain.selectedField < MAIN_FIELD_COUNT) // (as the ball's hit on it: *_collision.c)
+    {
+        game->pikaSpinMomentum = 168;
+        game->pikaChargeTarget = game->pikaChargeTarget > 168 - 56 ? 168 : game->pikaChargeTarget + 56;
+    }
     else if (IS("bumperhit") && gMain.selectedField == FIELD_RUBY)
         game->linooneSideBumperHitFlag = SIDE_COLLISION_LEFT;
     else if (IS("leaf") && gMain.selectedField == FIELD_RUBY)
@@ -815,6 +1042,11 @@ static void RunDebugAction(const char *name, size_t length)
         game->cyndaquilPosition = CYNDAQUIL_POSITION_IN_CAVE;
     else if (IS("coins"))
         game->coins = 99;
+    else if (IS("coinwin")) // five coins won (as from the coin bumper's lit rewards)
+    {
+        game->coinRewardAmount = 5;
+        game->coinRewardTimer = 0;
+    }
     else if (IS("party")) // five Pokémon that can evolve, the evolution arrows lit (then "shop")
     {
         static const u8 kParty[] = {SPECIES_ZIGZAGOON, SPECIES_LOTAD, SPECIES_WURMPLE, SPECIES_SHROOMISH, SPECIES_ARON};
@@ -847,6 +1079,11 @@ static void RunDebugAction(const char *name, size_t length)
     }
     else if (IS("kecleonhit"))
         game->bossEntityState = KECLEON_ENTITY_STATE_HIT_WHILE_STANDING;
+    else if (IS("kecleonscope")) // as UpdateKecleonScopeItem does when the ball takes it
+    {
+        if (gMain.selectedField == FIELD_KECLEON)
+            game->kecleonBoardHitState = 0, game->kecleonTargetActive = TRUE, game->kecleonAnimTimer = 0;
+    }
     else if (IS("bossbeaten") || IS("bosstaken")) // the last hit on a legendary: it leaves, or is caught
     {
         game->numCompletedBonusStages = !IS("bosstaken") ? 0
@@ -913,6 +1150,74 @@ static void RunDebugActions(void)
     }
 }
 
+// The first game's guide (fe_guide.h): the game as it sees it.
+static void GuideGame(FeGuideGame *out)
+{
+    static s16 sLastX, sLastY;
+    const struct PinballGame *g = gCurrentPinballGame;
+    const struct BallState *ball;
+    // The keys a board takes from the button setup as they are (the rest
+    // are the port's own there: GameKeys, ClassicKeys).
+    u16 taken = gNxClassic ? B_BUTTON : L_BUTTON | R_BUTTON | B_BUTTON | DPAD_UP | DPAD_DOWN;
+    bool8 moved, waiting;
+
+    memset(out, 0, sizeof(*out));
+    if (!NxPlatform_GuideAllowed() || gMain.mainState != STATE_GAME_MAIN || sSavedGame || g == NULL
+        || gMain.selectedField >= MAIN_FIELD_COUNT || gMain.gameExitState != 0)
+        return;
+    ball = g->ball;
+    moved = ball->positionQ0.x != sLastX || ball->positionQ0.y != sLastY;
+    sLastX = ball->positionQ0.x, sLastY = ball->positionQ0.y;
+    out->board = TRUE;
+    out->game = sGameNumber;
+    out->field = gMain.selectedField == FIELD_SAPPHIRE;
+    out->classic = gNxClassic;
+    // (The first ball is launched from the board's opening, as it waits.)
+    waiting = g->boardState != MAIN_BOARD_STATE_BOARD_INTRO
+              || g->boardSubState >= BOARD_INTRO_SUBSTATE_WAIT_FOR_LAUNCH;
+    out->busy = gMain.modeChangeFlags != MODE_CHANGE_NONE || !waiting;
+    out->atPlunger = g->ballInLaunchChute && waiting;
+    out->ballFree = !ball->ballHidden && g->ballCatchState == 0 && !g->ballInLaunchChute && moved;
+    out->ballX = ball->positionQ8.x / 256.0f;
+    out->ballY = ball->positionQ8.y / 256.0f;
+    out->ballVy = ball->velocity.y;
+    out->flipperX[0] = gBoardConfig.fieldLayout.leftFlipperOriginX;
+    out->flipperX[1] = gBoardConfig.fieldLayout.rightFlipperOriginX;
+    out->flipperY = gBoardConfig.fieldLayout.flipperOriginY;
+    for (int i = 0; i < NUM_PINBALL_INPUTS && i < 5; i++)
+    {
+        u16 a = gMain.buttonConfigs[i][0] & KEYS_MASK, b = gMain.buttonConfigs[i][1] & KEYS_MASK;
+
+        if (((a | b) & taken) == 0 && (a | b) != 0)
+            out->setup[i][0] = a ? a : b, out->setup[i][1] = a && b != a ? b : 0;
+    }
+}
+
+// The board's inputs the game would see pressed with these keys.
+static unsigned GuideInputs(u16 keys)
+{
+    unsigned inputs = 0;
+
+    for (int i = 0; i < NUM_PINBALL_INPUTS; i++)
+    {
+        u16 need = InputKeys(i);
+
+        if (need != 0 && (keys & need) == need)
+            inputs |= i == PINBALL_INPUT_LEFT_FLIPPER    ? FE_GUIDE_LEFT
+                      : i == PINBALL_INPUT_RIGHT_FLIPPER ? FE_GUIDE_RIGHT
+                                                         : FE_GUIDE_NUDGE;
+    }
+    return inputs;
+}
+
+// What the guide reads of this frame's keys: the board's inputs, Start (the
+// game's pause) and X, which the game never sees (the guide's skip).
+static unsigned GuideKeys(u16 keys)
+{
+    return GuideInputs(keys) | (keys & START_BUTTON ? FE_GUIDE_PAUSE : 0)
+           | (NxPlatform_Keys() & NX_KEY_X ? FE_GUIDE_SKIP : 0);
+}
+
 // The GBA picture is what this frame shows (or a frame dump wants it): not
 // replaced by the 3D table or the remastered intro and menus.
 static bool GbaPictureWanted(void)
@@ -928,6 +1233,8 @@ static bool GbaPictureWanted(void)
 
 void VBlankIntrWait(void)
 {
+    u16 keys;
+
     // The frame's timeline always (interrupts, DMAs, the registers line by
     // line: the game and the 3D table read them); its pixels only when
     // they are shown. Drawing them unseen took over half of a frame's CPU
@@ -960,7 +1267,30 @@ void VBlankIntrWait(void)
     if (NxPlatform_FrameCount() % 300 == 0)
         NxLog_Write(NX_LOG_GAME, "frame %lu main %d sub %d field %d", (unsigned long)NxPlatform_FrameCount(),
                     gMain.mainState, gMain.subState, gMain.selectedField);
-    REG_KEYINPUT = ~GameKeys() & KEYS_MASK;
+    keys = GameKeys();
+    if (!sRecording)
+    {
+        FeGuideGame guide;
+
+        if (ShowUnlocks())
+            keys = GameKeys();
+
+        GuideGame(&guide);
+        FeGuide_Frame(&guide);
+        FeGuide_Pressed(GuideKeys(keys));
+        // A step of the guide on screen: the game waits for what it asks.
+        // Start leaves the wait with the key held, and the game pauses.
+        while (FeGuide_Holds())
+        {
+            if (!NxPlatform_HoldFrame(sFrame))
+                longjmp(sExit, 1);
+            keys = GameKeys();
+            GuideGame(&guide);
+            FeGuide_Setup(guide.setup);
+            FeGuide_Pressed(GuideKeys(keys));
+        }
+    }
+    REG_KEYINPUT = ~keys & KEYS_MASK;
     if (sRecording)
         return;
     PlayTestSongs();
@@ -999,6 +1329,29 @@ void Platform_QueueAudio(s32 *samples, s32 bytes)
 {
     // One mixer frame per VBlank: two s32 samples (stereo) per frame.
     NxAudio_Queue((const int32_t *)samples, bytes / (s32)(2 * sizeof(s32)));
+}
+
+/* The remastered soundtrack (nx_music.h): the music player as it follows it.
+ * A classic game keeps the original music, from its start to its end. */
+void NxBridge_MusicBgm(NxMusicBgm *out)
+{
+    struct PlatformBgm bgm;
+
+    Platform_GetBgm(&bgm);
+    out->song = bgm.song;
+    out->starts = bgm.starts;
+    out->playing = bgm.playing;
+    out->paused = bgm.paused;
+    out->volume = bgm.volume;
+    out->classic = gNxClassic && gMain.mainState == STATE_GAME_MAIN;
+}
+
+bool8 Platform_BgmMuted(void)
+{
+    NxMusicBgm bgm;
+
+    NxBridge_MusicBgm(&bgm);
+    return NxMusic_Replaces(&bgm);
 }
 
 void Platform_Rumble(bool8 on)

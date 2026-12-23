@@ -22,6 +22,9 @@ void FeOptions_Open(bool overlay);
 bool FeOptions_IsOpen(void);
 /* Open as the overlay. */
 bool FeOptions_Overlay(void);
+/* The part of the picture its panel will hide, whole, in the overlay's next
+ * frame (left, top, right, bottom, 0 .. 1); false: none. */
+bool FeOptions_Covers(int width, int height, float part[4]);
 /* One frame of input: GBA key bits (bits 10 and 11 the controller's X and
  * Y), newly pressed and held; false once it closed. */
 bool FeOptions_Update(uint16_t pressed, uint16_t held);
@@ -53,7 +56,8 @@ void NxFrontend_SaveOptions(void);
 /* Sound test: the game's lists (34 songs, 184 sounds); index < 0 stops. */
 int NxFrontend_SoundTestCount(bool se);
 void NxFrontend_SoundTest(bool se, int index);
-/* One of the game's menu sounds: 0 move, 1 select, 2 cancel. */
+/* One of the game's menu sounds: 0 move, 1 select, 2 cancel; 3 its fanfare
+ * for a prize won (the Mart's, the slot's). */
 void NxFrontend_MenuSound(int which);
 
 #endif

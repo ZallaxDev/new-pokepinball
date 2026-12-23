@@ -9,10 +9,13 @@ and non-commercial, that the characters belong to The Pokémon Company, Nintendo
 and that whoever uses them answers for that use.
 
 The game changes the models: it poses, turns and cuts them, mends or repaints some textures,
-simplifies some meshes and converts all of them to its own format. They are not in this
+simplifies some meshes and converts all of them to its own format. Their textures are the same
+pictures without the loss of that folder's WebP, from the files they were optimised from, which
+the same author's earlier [Sudhanshu-Ambastha/Pokemon-3D-api](https://github.com/Sudhanshu-Ambastha/Pokemon-3D-api/tree/eaccd7e5e9522623d6d41249131a0aeb676388da/models/glb/regular)
+keeps. They are not in this
 repository or in its releases: on the first run the game downloads them, already converted, as
-one `models.pack` from a release of [ZallaxDev/assets](https://github.com/ZallaxDev/assets), a fork that keeps the
-original files (release [`models-1`](https://github.com/ZallaxDev/assets/releases/tag/models-1), pinned by `switch_port/models.lock`). That release carries its own `CREDITS.md` with the same rows.
+one `models.pack` from the `pinball-assets` branch of [ZallaxDev/assets](https://github.com/ZallaxDev/assets), a fork that
+keeps the original files (commit [`3a27735a3a7e`](https://github.com/ZallaxDev/assets/tree/3a27735a3a7ef35d448b64d0c99c355fd32dac98), pinned by `switch_port/models.lock`). That branch carries its own `CREDITS.md` with the same rows.
 
 Author, licence and source below are what each model's file says (its glTF `asset.extras`,
 kept from Sketchfab). Where a file names nobody, the row says **missing**: the author is not

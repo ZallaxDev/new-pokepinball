@@ -5,7 +5,9 @@
 
 #include "fe_text.h"
 #include "nx_platform.h"
+#include "nx_profile.h"
 #include "nx_settings.h"
+#include "village_option.h"
 
 NxSettings gNxSettings;
 bool gNxLowMemory;
@@ -16,8 +18,8 @@ int NxSettings_Art(void)
     int art = gNxSettings.art;
 
 #ifdef __SWITCH__
-    /* Not a choice there (no menu item): HQ costs about 3.4 ms a frame
-     * handheld. Only the Original look's sharp pixels are kept. */
+    /* Two-way user choice on Switch (Sharp vs Smooth): Smooth maps to HQ 4x
+     * docked and Smooth handheld to hold locked 60 fps in both modes. */
     if (art != NX_ART_SHARP)
         art = NX_ART_AUTO;
 #endif
@@ -127,13 +129,21 @@ void NxSettings_AdaptFrame(unsigned micros)
     sAdapt.frames = sAdapt.slow = 0;
 }
 
+static bool sChanged, sOverridden;
+#ifdef __SWITCH__
+static bool sShadowsOverridden;
+#endif
+
 int NxSettings_Shadows(void)
 {
     if (sAdapt.on && sAdapt.level >= ADAPT_SCALES)
         return 0;
+#ifdef __SWITCH__
+    if (!sShadowsOverridden)
+        return gNxLowMemory ? 0 : (gNxBigScreen ? NX_SHADOWS_SOFT : NX_SHADOWS_FAST);
+#endif
     return gNxLowMemory ? 0 : gNxSettings.shadows;
 }
-static bool sChanged, sOverridden;
 static bool sLanguageKnown; /* chosen: by the player, or for this run */
 static unsigned sGeneration = 1;
 
@@ -164,8 +174,10 @@ static const Field kFields[] = {
     {"view", &gNxSettings.view, 0, NX_VIEW_COUNT - 1},
     {"pitch", &gNxSettings.pitch, 5, 55},
     {"zoom", &gNxSettings.zoom, NX_ZOOM_MIN, NX_ZOOM_MAX},
-    {"bonus_zoom", &gNxSettings.bonusZoom, NX_ZOOM_MIN, NX_ZOOM_MAX},
     {"look", &gNxSettings.look, -100, 100},
+    {"bonus_pitch", &gNxSettings.bonusPitch, 5, 55},
+    {"bonus_zoom", &gNxSettings.bonusZoom, NX_ZOOM_MIN, NX_ZOOM_MAX},
+    {"bonus_look", &gNxSettings.bonusLook, -100, 100},
     {"lights", &gNxSettings.lights, 0, 1},
     {"bloom", &gNxSettings.bloom, 0, NX_BLOOM_COUNT - 1},
     {"shadows", &gNxSettings.shadows, 0, NX_SHADOWS_COUNT - 1},
@@ -174,20 +186,32 @@ static const Field kFields[] = {
 #endif
     {"reflections", &gNxSettings.reflections, 0, 1},
     {"trail", &gNxSettings.trail, 0, 1},
+#if NX_HAS_VILLAGE
     {"background", &gNxSettings.background, 0, NX_BG_COUNT - 1},
+#else
+    {"background", &gNxSettings.background, 0, NX_BG_LITTLEROOT - 1},
+#endif
     {"room_blur", &gNxSettings.roomBlur, 0, NX_BLUR_COUNT - 1},
     {"backbox", &gNxSettings.backbox, 0, 1},
     {"glass", &gNxSettings.glass, 0, 1},
     {"vignette", &gNxSettings.vignette, 0, 1},
     {"grade", &gNxSettings.grade, 0, NX_GRADE_COUNT - 1},
     {"touch", &gNxSettings.touch, 0, 1},
-    {"rumble", &gNxSettings.rumble, 0, 1},
+    {"rumble", &gNxSettings.rumble, 0, NX_RUMBLE_COUNT - 1}, /* (an older file's 1, on, is low) */
     {"classic", &gNxSettings.classic, 0, 1},
     {"classic_scale", &gNxSettings.classicScale, 0, 16},
     {"volume", &gNxSettings.volume, 0, 100},
     {"ui_volume", &gNxSettings.uiVolume, 0, 100},
+    {"classic_music", &gNxSettings.classicMusic, 0, 1},
     {"hints", &gNxSettings.hints, 0, 1},
     {"reduce_motion", &gNxSettings.reduceMotion, 0, 1},
+    {"launch_camera", &gNxSettings.launchCamera, 0, 1},
+    {"hand", &gNxSettings.hand, 0, NX_HAND_COUNT - 1},
+    {"guide_seen", &gNxSettings.guideSeen, 0, 3},
+    {"collection_seen_backgrounds", &gNxSettings.collectionSeen[0], -1, (1 << 14) - 1},
+    {"collection_seen_hands", &gNxSettings.collectionSeen[1], -1, (1 << 10) - 1},
+    {"updates", &gNxSettings.updates, 0, 1},
+    {"update_asked", &gNxSettings.updateAsked, 0, 999999999},
 };
 
 void NxSettings_Defaults(NxSettings *s)
@@ -204,7 +228,7 @@ void NxSettings_Defaults(NxSettings *s)
     s->screenWidth = s->screenHeight = 0;
     s->fullscreen = 0;
     s->orientation = NX_ORIENT_AUTO;
-    s->rumble = 1;
+    s->rumble = NX_RUMBLE_LOW;
 #if defined(__SWITCH__)
     s->antialias = NX_AA_OFF; /* about 5.6 ms a frame there, hardly seen */
 #elif defined(__ANDROID__)
@@ -213,15 +237,14 @@ void NxSettings_Defaults(NxSettings *s)
     s->antialias = NX_AA_4X;
 #endif
 #ifdef __SWITCH__
-    s->art = NX_ART_AUTO; /* HQ costs about 3.4 ms a frame handheld, hardly seen there */
+    s->art = NX_ART_SMOOTH; /* 2-way choice (Sharp/Smooth); Smooth upgrades to HQ 4x docked */
 #else
     s->art = NX_ART_HQ;
 #endif
     s->view = NX_VIEW_PLAYFIELD;
-    s->pitch = 42;
-    s->zoom = 100;
-    s->bonusZoom = 100;
-    s->look = 0;
+    s->pitch = s->bonusPitch = 42;
+    s->zoom = s->bonusZoom = 100;
+    s->look = s->bonusLook = 0;
     s->lights = 1;
     s->bloom = NX_BLOOM_LOW;
 #ifdef __ANDROID__
@@ -242,9 +265,16 @@ void NxSettings_Defaults(NxSettings *s)
     s->grade = NX_GRADE_NEUTRAL;
     s->volume = 100;
     s->uiVolume = 100;
+    s->classicMusic = 0;
     s->classic = s->classicScale = 0;
     s->hints = 1;
     s->reduceMotion = 0;
+    s->launchCamera = 1;
+    s->hand = NX_HAND_TODAY;
+    s->guideSeen = 0;
+    s->collectionSeen[0] = s->collectionSeen[1] = -1;
+    s->updates = 1;
+    s->updateAsked = 0;
 }
 
 void NxSettings_Pictures(NxSettings *s)
@@ -281,7 +311,7 @@ void NxSettings_Load(void)
 {
     char key[64];
     int value;
-    bool hasBackgroundChoice = false;
+    bool hasBackgroundChoice = false, hasGuide = false, hasBonusPitch = false, hasBonusLook = false;
     FILE *file;
 
     NxSettings_Defaults(&gNxSettings);
@@ -299,11 +329,41 @@ void NxSettings_Load(void)
                     hasBackgroundChoice = true;
                 if (kFields[i].value == &gNxSettings.language)
                     sLanguageKnown = true;
+                if (kFields[i].value == &gNxSettings.guideSeen)
+                    hasGuide = true;
+                if (kFields[i].value == &gNxSettings.bonusPitch)
+                    hasBonusPitch = true;
+                if (kFields[i].value == &gNxSettings.bonusLook)
+                    hasBonusLook = true;
             }
     fclose(file);
+    /* Settings from when every board shared the tilt and the look: the bonus
+     * boards go on as they were left. */
+    if (!hasBonusPitch)
+        gNxSettings.bonusPitch = gNxSettings.pitch;
+    if (!hasBonusLook)
+        gNxSettings.bonusLook = gNxSettings.look;
+    /* Settings from before the guide: whoever wrote them has played. */
+    if (!hasGuide)
+        gNxSettings.guideSeen = 3;
     /* Preserve the original look of pre-selector settings files. */
     if (!hasBackgroundChoice && gNxSettings.art == NX_ART_SHARP)
         gNxSettings.remastered = 0;
+#ifdef __SWITCH__
+    /* Graphics quality on Switch is fixed to the tuned handheld/docked profile
+     * (not user-configurable); ignore stale quality values in settings.txt. */
+    gNxSettings.resolution = NX_RES_AUTO;
+    gNxSettings.antialias = NX_AA_OFF;
+    gNxSettings.lights = 1;
+    gNxSettings.bloom = NX_BLOOM_LOW;
+    gNxSettings.shadows = NX_SHADOWS_SOFT;
+    gNxSettings.occlusion = 1;
+    gNxSettings.reflections = 1;
+    gNxSettings.glass = 1;
+    gNxSettings.roomBlur = NX_BLUR_SOFT;
+    if (gNxSettings.art != NX_ART_SHARP)
+        gNxSettings.art = NX_ART_SMOOTH;
+#endif
 }
 
 void NxSettings_Save(void)
@@ -332,6 +392,12 @@ bool NxSettings_Override(const char *key, int value)
         {
             *kFields[i].value = value;
             sOverridden = true;
+#ifdef __SWITCH__
+            if (kFields[i].value == &gNxSettings.shadows)
+                sShadowsOverridden = true;
+            if (kFields[i].value == &gNxSettings.art && gNxSettings.art != NX_ART_SHARP)
+                gNxSettings.art = NX_ART_SMOOTH;
+#endif
             if (kFields[i].value == &gNxSettings.language)
                 sLanguageKnown = true;
             NxSettings_MarkChanged();

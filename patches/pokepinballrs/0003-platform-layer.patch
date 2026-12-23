@@ -3,10 +3,10 @@ Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scrip
 
 diff --git a/include/platform.h b/include/platform.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8696ec4bfe5784bd853f2428c72779182e32866
+index 0000000000000000000000000000000000000000..cb93f20259a60f9be1ae89cdc3e36a0b6974bf27
 --- /dev/null
 +++ b/include/platform.h
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,44 @@
 +#ifndef GUARD_PLATFORM_H
 +#define GUARD_PLATFORM_H
 +
@@ -24,6 +24,25 @@ index 0000000000000000000000000000000000000000..d8696ec4bfe5784bd853f2428c727791
 +// The rumble motor (gbplayer.c): on or off for this frame, told every frame
 +// the board runs; a frame it is not told, it stops.
 +void Platform_Rumble(bool8 on);
++
++// The music player, for a recording of its song played in its place
++// (switch_port/src/nx_music.c). The song is its number in gSongTable; starts
++// counts every song it starts, so that a song started again is seen.
++struct PlatformBgm
++{
++    u16 song;
++    u32 starts;
++    bool8 playing; // its tracks are running
++    bool8 paused;  // stopped, and may be continued
++    u8 volume;     // its volume control and fades: 64 is full
++};
++void Platform_GetBgm(struct PlatformBgm *out);
++// The music player's voices are mixed but not heard: their channels go on as
++// they would, so that the sound effects' are not changed. Set by the bridge
++// before each mixer frame (Platform_BgmMuted).
++extern bool8 gPortBgmMuted;
++bool8 Platform_BgmMuted(void);
++bool8 Platform_IsBgmTrack(const void *track);
 +#endif
 +
 +/* Runs job(0) .. job(threads - 1) at once, as far as the platform has threads
@@ -34,10 +53,10 @@ index 0000000000000000000000000000000000000000..d8696ec4bfe5784bd853f2428c727791
 +#endif
 diff --git a/include/platform/cgb_audio.h b/include/platform/cgb_audio.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..865b1f178c29b03e542da360a2769efc1ecb5996
+index 0000000000000000000000000000000000000000..eb5879991479ce85989f9f14cbbbecaf04e077bb
 --- /dev/null
 +++ b/include/platform/cgb_audio.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,40 @@
 +#ifndef CGB_AUDIO_H
 +#define CGB_AUDIO_H
 +
@@ -73,6 +92,8 @@ index 0000000000000000000000000000000000000000..865b1f178c29b03e542da360a2769efc
 +void cgb_set_envelope(u8 channel, u8 envelope);
 +void cgb_trigger_note(u8 channel);
 +void cgb_audio_generate(u16 samplesPerFrame);
++/* Channels (bit 0 for channel 1) generated but not heard, from now on. */
++void cgb_audio_set_mute(u8 channels);
 +s32 *cgb_get_buffer();
 +
 +#endif
@@ -4065,10 +4086,10 @@ index 0000000000000000000000000000000000000000..f6426e8e326a82b61f0b62e0ddad211e
 +}
 diff --git a/src/platform/cgb_audio.c b/src/platform/cgb_audio.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..4647a20662d9841a2308926e1bffb330015beaaf
+index 0000000000000000000000000000000000000000..619b0c359e935276a2a2bc22b0b30b2be525e03c
 --- /dev/null
 +++ b/src/platform/cgb_audio.c
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,359 @@
 +#include "global.h"
 +#include "cgb_audio.h"
 +#include "cgb_tables.h"
@@ -4085,6 +4106,12 @@ index 0000000000000000000000000000000000000000..4647a20662d9841a2308926e1bffb330
 +static u32 sNoisePhase;
 +/* 5.27 fixed-point wave positions of the three tone channels, see cgb_audio_generate. */
 +static u32 sPhase[3];
++/* Channels not heard (cgb_audio_set_mute): their state runs on all the same. */
++static u8 sMute;
++
++void cgb_audio_set_mute(u8 channels){
++    sMute = channels;
++}
 +static u32 sPhaseStep[3];
 +
 +void cgb_audio_init(u32 rate){
@@ -4244,7 +4271,7 @@ index 0000000000000000000000000000000000000000..4647a20662d9841a2308926e1bffb330
 +            scale = gb.Vol[2] * CGB_WAVE_STEP;
 +            table8 = gb.WAVRAM;
 +        }
-+        if (!sounds || !(left || right) || scale == 0) {
++        if (!sounds || !(left || right) || scale == 0 || (sMute & (1 << ch))) {
 +            sPhase[ch] = phase + step * count;
 +            continue;
 +        }
@@ -4285,6 +4312,7 @@ index 0000000000000000000000000000000000000000..4647a20662d9841a2308926e1bffb330
 +            if(avgDiv > 1)
 +                sample = avgDiv < CGB_RECIPROCALS
 +                       ? (s32)(((s64)sample * sReciprocal[avgDiv]) >> 16) : sample / avgDiv;
++            if (sMute & 8) continue;
 +            if (nr51 & 0x80) out[k * 2] += sample;
 +            if (nr51 & 0x08) out[k * 2 + 1] += sample;
 +        }
@@ -4423,10 +4451,11 @@ index 0000000000000000000000000000000000000000..4647a20662d9841a2308926e1bffb330
 +}
 diff --git a/src/platform/dma.c b/src/platform/dma.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ba0eb9fc79cdb87d3bd7391bea6f7ed97ad9bdf
+index 0000000000000000000000000000000000000000..70c94774b435339c4634ac9ffa7182d397fd45c7
 --- /dev/null
 +++ b/src/platform/dma.c
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,207 @@
++#include <string.h>
 +#include "global.h"
 +#include "platform/dma.h"
 +
@@ -4448,74 +4477,146 @@ index 0000000000000000000000000000000000000000..6ba0eb9fc79cdb87d3bd7391bea6f7ed
 +    void *reloadDst;
 +} DMAList[DMA_COUNT];
 +
++/* Bitmask of channels currently armed for DMA_HBLANK, so the 160x/frame
++ * scanline check exits in a single test when no HBlank DMA is active. */
++static u8 sHBlankMask;
++
++static void RunDMAChannel(int dmaNum, struct DMATransfer *dma)
++{
++    u16 ctrl = dma->control;
++    u32 count = dma->size;
++    u16 dstMode = ctrl & DMA_DEST_MASK;
++    u16 srcMode = ctrl & DMA_SRC_MASK;
++
++    if (count > 0 && (dstMode == DMA_DEST_INC || dstMode == DMA_DEST_RELOAD))
++    {
++        if (srcMode == DMA_SRC_INC)
++        {
++            size_t bytes = (size_t)count * ((ctrl & DMA_32BIT) ? 4u : 2u);
++            const u8 *s = (const u8 *)dma->src;
++            u8 *d = (u8 *)dma->dst;
++            uintptr_t su = (uintptr_t)s, du = (uintptr_t)d;
++            if (du == su)
++            {
++                dma->src = s + bytes;
++                dma->dst = d + bytes;
++                goto finish;
++            }
++            if (du + bytes <= su || du >= su + bytes)
++            {
++                memcpy(d, s, bytes);
++                dma->src = s + bytes;
++                dma->dst = d + bytes;
++                goto finish;
++            }
++            if (du < su)
++            {
++                memmove(d, s, bytes);
++                dma->src = s + bytes;
++                dma->dst = d + bytes;
++                goto finish;
++            }
++        }
++        else if (srcMode == DMA_SRC_FIXED)
++        {
++            if (ctrl & DMA_32BIT)
++            {
++                u32 v = *dma->src32;
++                u32 *d = (u32 *)dma->dst;
++                if (v == 0)
++                    memset(d, 0, (size_t)count * 4u);
++                else
++                    for (u32 i = 0; i < count; i++)
++                        d[i] = v;
++                dma->dst32 += count;
++            }
++            else
++            {
++                u16 v = *dma->src16;
++                u16 *d = (u16 *)dma->dst;
++                if (v == 0)
++                    memset(d, 0, (size_t)count * 2u);
++                else
++                    for (u32 i = 0; i < count; i++)
++                        d[i] = v;
++                dma->dst16 += count;
++            }
++            goto finish;
++        }
++    }
++
++    for (u32 i = 0; i < count; i++)
++    {
++        if (ctrl & DMA_32BIT)
++             *dma->dst32 = *dma->src32;
++        else *dma->dst16 = *dma->src16;
++
++        // process destination pointer changes
++        if (dstMode == DMA_DEST_INC || dstMode == DMA_DEST_RELOAD)
++        {
++            if (ctrl & DMA_32BIT)
++                    dma->dst32++;
++            else    dma->dst16++;
++        }
++        else if (dstMode == DMA_DEST_DEC)
++        {
++            if (ctrl & DMA_32BIT)
++                    dma->dst32--;
++            else    dma->dst16--;
++        }
++
++        // process source pointer changes
++        if (srcMode == DMA_SRC_INC)
++        {
++            if (ctrl & DMA_32BIT)
++                    dma->src32++;
++            else    dma->src16++;
++        }
++        else if (srcMode == DMA_SRC_DEC)
++        {
++            if (ctrl & DMA_32BIT)
++                    dma->src32--;
++            else    dma->src16--;
++        }
++    }
++
++finish:
++    if (ctrl & DMA_REPEAT)
++    {
++        dma->size = ((&REG_DMA0CNT)[dmaNum * 3] & 0x1FFFF);
++        if (dstMode == DMA_DEST_RELOAD)
++        {
++            dma->dst = dma->reloadDst;
++        }
++    }
++    else
++    {
++        dma->control &= ~DMA_ENABLE;
++        sHBlankMask &= (u8)~(1u << dmaNum);
++    }
++}
++
 +void RunDMAs(u32 type)
 +{
++    if (type == DMA_HBLANK && sHBlankMask == 0)
++        return;
++
 +    for (int dmaNum = 0; dmaNum < DMA_COUNT; dmaNum++)
 +    {
++        if (type == DMA_HBLANK && !(sHBlankMask & (1u << dmaNum)))
++            continue;
 +        struct DMATransfer *dma = &DMAList[dmaNum];
 +        u32 dmaCntReg = (&REG_DMA0CNT)[dmaNum * 3];
 +        if (!((dmaCntReg >> 16) & DMA_ENABLE))
 +        {
 +            dma->control &= ~DMA_ENABLE;
++            sHBlankMask &= (u8)~(1u << dmaNum);
 +        }
-+        
-+        if ( (dma->control & DMA_ENABLE) &&
++
++        if ((dma->control & DMA_ENABLE) &&
 +           (((dma->control & DMA_START_MASK) >> 12) == type))
 +        {
-+            //printf("DMA%d src=%p, dest=%p, control=%d\n", dmaNum, dma->src, dma->dest, dma->control);
-+            for (int i = 0; i < (dma->size); i++)
-+            {
-+                if ((dma->control) & DMA_32BIT)
-+                     *dma->dst32 = *dma->src32;
-+                else *dma->dst16 = *dma->src16;
-+
-+                // process destination pointer changes
-+                if (((dma->control) & DMA_DEST_MASK) == DMA_DEST_INC)
-+                {
-+                    if ((dma->control) & DMA_32BIT)
-+                            dma->dst32++;
-+                    else    dma->dst16++;
-+                }
-+                else if (((dma->control) & DMA_DEST_MASK) == DMA_DEST_DEC)
-+                {
-+                    if ((dma->control) & DMA_32BIT)
-+                            dma->dst32--;
-+                    else    dma->dst16--;
-+                }
-+                else if (((dma->control) & DMA_DEST_MASK) == DMA_DEST_RELOAD) // TODO
-+                {
-+                    if ((dma->control) & DMA_32BIT)
-+                            dma->dst32++;
-+                    else    dma->dst16++;
-+                }
-+
-+                // process source pointer changes
-+                if (((dma->control) & DMA_SRC_MASK) == DMA_SRC_INC)
-+                {
-+                    if ((dma->control) & DMA_32BIT)
-+                            dma->src32++;
-+                    else    dma->src16++;
-+                }
-+                else if (((dma->control) & DMA_SRC_MASK) == DMA_SRC_DEC)
-+                {
-+                    if ((dma->control) & DMA_32BIT)
-+                            dma->src32--;
-+                    else    dma->src16--;
-+                }
-+            }
-+
-+            if (dma->control & DMA_REPEAT)
-+            {
-+                dma->size = ((&REG_DMA0CNT)[dmaNum * 3] & 0x1FFFF);
-+                if (((dma->control) & DMA_DEST_MASK) == DMA_DEST_RELOAD)
-+                {
-+                    dma->dst = dma->reloadDst;
-+                }
-+            }
-+            else
-+            {
-+                dma->control &= ~DMA_ENABLE;
-+            }
++            RunDMAChannel(dmaNum, dma);
 +        }
 +    }
 +}
@@ -4553,7 +4654,13 @@ index 0000000000000000000000000000000000000000..6ba0eb9fc79cdb87d3bd7391bea6f7ed
 +        dma->control = (dma->control & ~DMA_SRC_MASK) | DMA_SRC_FIXED;
 +    }
 +
-+    RunDMAs(DMA_NOW);
++    if ((dma->control & DMA_ENABLE) && (((dma->control & DMA_START_MASK) >> 12) == DMA_HBLANK))
++        sHBlankMask |= (u8)(1u << dmaNum);
++    else
++        sHBlankMask &= (u8)~(1u << dmaNum);
++
++    if ((dma->control & DMA_ENABLE) && (((dma->control & DMA_START_MASK) >> 12) == DMA_NOW))
++        RunDMAChannel(dmaNum, dma);
 +}
 \ No newline at end of file
 diff --git a/src/platform/gba_layout.c b/src/platform/gba_layout.c
@@ -5455,10 +5562,10 @@ index 0000000000000000000000000000000000000000..fc00de4001d22863582f191717f551d3
 +}
 diff --git a/src/platform/m4a.c b/src/platform/m4a.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..3c257497149d31c852435e57c6cf3f94f59c781e
+index 0000000000000000000000000000000000000000..22021a0a7392e2d415db0a37ea761bf4e181e376
 --- /dev/null
 +++ b/src/platform/m4a.c
-@@ -0,0 +1,1897 @@
+@@ -0,0 +1,1951 @@
 +#include "global.h"
 +#include <string.h>
 +#include "gba/m4a_internal.h"
@@ -5512,6 +5619,53 @@ index 0000000000000000000000000000000000000000..3c257497149d31c852435e57c6cf3f94
 +struct MusicPlayerTrack gMPlayTrack_SE2[3];
 +struct MusicPlayerTrack gMPlayTrack_SE3[2];
 +u8 gMPlayMemAccArea[0x10];
++
++#ifdef PLATFORM_SWITCH
++// The music player's song, for a recording that plays in its place
++// (platform.h): the song it last started, and how many songs it has started.
++u16 gPortBgmSong;
++u32 gPortBgmStarts;
++// Its voices are not heard: set by the platform before each mixer frame.
++bool8 gPortBgmMuted;
++
++static u16 PortSongNumber(const struct SongHeader *header)
++{
++    // (sound/song_table.inc's entries.)
++    for (u16 i = 0; i < 333; i++)
++        if (gSongTable[i].header == header)
++            return i;
++    return 0;
++}
++
++bool8 Platform_IsBgmTrack(const void *track)
++{
++    const u8 *t = track;
++    return t >= (const u8 *)gMPlayTrack_BGM && t < (const u8 *)(gMPlayTrack_BGM + ARRAY_COUNT(gMPlayTrack_BGM));
++}
++
++void Platform_GetBgm(struct PlatformBgm *out)
++{
++    const struct MusicPlayerInfo *info = &gMPlayInfo_BGM;
++
++    out->song = gPortBgmSong;
++    out->starts = gPortBgmStarts;
++    out->paused = (info->status & MUSICPLAYER_STATUS_PAUSE) != 0;
++    out->playing = !out->paused && (info->status & MUSICPLAYER_STATUS_TRACK) != 0;
++    // Volume control and fades set every track's volX alike (64: full): the
++    // loudest track still there, as one may end before the others.
++    out->volume = 64;
++    if (info->songHeader != NULL)
++    {
++        s32 i, loudest = -1;
++
++        for (i = 0; i < info->trackCount; i++)
++            if ((info->tracks[i].flags & MPT_FLG_EXIST) && info->tracks[i].volX > loudest)
++                loudest = info->tracks[i].volX;
++        if (loudest >= 0)
++            out->volume = loudest;
++    }
++}
++#endif
 +
 +void MP2K_event_nxx();
 +void MP2KPlayerMain();
@@ -6201,6 +6355,13 @@ index 0000000000000000000000000000000000000000..3c257497149d31c852435e57c6cf3f94
 +            m4aSoundMode(songHeader->reverb);
 +
 +        mplayInfo->ident = ID_NUMBER;
++#ifdef PLATFORM_SWITCH
++        if (mplayInfo == &gMPlayInfo_BGM)
++        {
++            gPortBgmSong = PortSongNumber(songHeader);
++            gPortBgmStarts++;
++        }
++#endif
 +    }
 +}
 +
@@ -8585,10 +8746,10 @@ index 0000000000000000000000000000000000000000..a54ec7044edb568fe32fd6967f57b789
 +#endif
 diff --git a/src/platform/sound_mixer.c b/src/platform/sound_mixer.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e2a29afe9
+index 0000000000000000000000000000000000000000..a44db8b554f76473d681d19515bd819d665dfd56
 --- /dev/null
 +++ b/src/platform/sound_mixer.c
-@@ -0,0 +1,549 @@
+@@ -0,0 +1,643 @@
 +#include "global.h"
 +#include "music_player.h"
 +#include "sound_mixer.h"
@@ -8597,6 +8758,9 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +
 +#ifdef PORTABLE
 +    #include "cgb_audio.h"
++#endif
++#ifdef PLATFORM_SWITCH
++    #include "platform.h"
 +#endif
 +
 +#ifdef PORT_BRIDGE
@@ -8623,6 +8787,9 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +
 +
 +static inline void GenerateAudio(struct SoundMixerState *mixer, struct MixerSource *chan, struct WaveData2 *wav, s32 *acc, u16 samplesPerFrame, float sampleRateReciprocal);
++#ifdef PLATFORM_SWITCH
++static inline void AdvanceMutedChannel(struct SoundMixerState *mixer, struct MixerSource *chan, struct WaveData2 *wav, u16 samplesPerFrame, float sampleRateReciprocal);
++#endif
 +
 +/*
 + * The whole frame is mixed in integers, from the voices to the 16-bit samples
@@ -8693,6 +8860,19 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +    }
 +
 +
++#ifdef PLATFORM_SWITCH
++    // A recording plays the music in its place (platform.h): the Game Boy
++    // channels the music player holds are generated but not heard.
++    gPortBgmMuted = Platform_BgmMuted();
++    {
++        u8 mute = 0;
++        if (gPortBgmMuted && mixer->cgbChans != NULL)
++            for (int ch = 0; ch < 4; ch++)
++                if (mixer->cgbChans[ch].status != 0 && Platform_IsBgmTrack(mixer->cgbChans[ch].track))
++                    mute |= 1 << ch;
++        cgb_audio_set_mute(mute);
++    }
++#endif
 +    //MixerRamFunc mixerRamFunc = ((MixerRamFunc)MixerCodeBuffer);
 +    PORT_MIX_STAGE(0x0D06, samplesPerFrame, dmaCounter, MIXED_AUDIO_BUFFER_SIZE, 0);
 +    SampleMixer(mixer, maxScanlines, samplesPerFrame, outBuffer, dmaCounter, MIXED_AUDIO_BUFFER_SIZE);
@@ -8739,6 +8919,12 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +    struct MixerSource *chan = mixer->chans;
 +    /* The voices add straight into the frame, on top of the reverb. */
 +    s32 *acc = outBuffer;
++#ifdef PLATFORM_SWITCH
++    /* The music player's voices when a recording plays in its place: mixed
++     * into a frame no one hears, so that every channel moves on as it would. */
++    static s32 unheard[MIXED_AUDIO_BUFFER_SIZE * 2];
++    bool8 cleared = FALSE;
++#endif
 +
 +    for (int i = 0; i < numChans; i++, chan++) {
 +        struct WaveData2 *wav = chan->wav;
@@ -8757,6 +8943,19 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +        if (MP2KTickEnvelope(chan, wav))
 +        {
 +            PORT_MIX_TRACE(0x0D12, (u16)i, chan->status, (u16)((uintptr_t)wav >> 16), (u16)(uintptr_t)wav);
++#ifdef PLATFORM_SWITCH
++            if (gPortBgmMuted && Platform_IsBgmTrack(chan->track)) {
++#ifdef POKEMON_EXTENSIONS
++                if (chan->type & 0x30) {
++                    if (!cleared)
++                        memset(unheard, 0, samplesPerFrame * 2 * sizeof(*unheard));
++                    cleared = TRUE;
++                    GenerateAudio(mixer, chan, wav, unheard, samplesPerFrame, sampleRateReciprocal);
++                } else
++#endif
++                AdvanceMutedChannel(mixer, chan, wav, samplesPerFrame, sampleRateReciprocal);
++            } else
++#endif
 +            GenerateAudio(mixer, chan, wav, acc, samplesPerFrame, sampleRateReciprocal);
 +            PORT_MIX_TRACE(0x0D13, (u16)i, chan->status, chan->ct, 0);
 +        }
@@ -8878,6 +9077,62 @@ index 0000000000000000000000000000000000000000..f36a311911a41f3d057dc66500d7485e
 +        goto attack;
 +    }
 +}
++
++#ifdef PLATFORM_SWITCH
++static inline void AdvanceMutedChannel(struct SoundMixerState *mixer, struct MixerSource *chan, struct WaveData2 *wav, u16 samplesPerFrame, float sampleRateReciprocal) {
++    uf8 v = chan->envelopeVol * (mixer->masterVol + 1) / 16U;
++    chan->envelopeVolR = chan->rightVol * v / 256U;
++    chan->envelopeVolL = chan->leftVol * v / 256U;
++
++    s32 loopLen = 0;
++    s8 *loopStart = NULL;
++    if (chan->status & 0x10) {
++        loopStart = wav->data + wav->loopStart;
++        loopLen = wav->size - wav->loopStart;
++    }
++    s32 samplesLeftInWav = chan->ct;
++    s8 *current = chan->current;
++
++    if (chan->type & 8) {
++        if (samplesLeftInWav > (s32)samplesPerFrame) {
++            chan->ct = samplesLeftInWav - (s32)samplesPerFrame;
++            chan->current = current + samplesPerFrame;
++        } else if (loopLen == 0) {
++            chan->status = 0;
++        } else {
++            u32 rem = (u32)(samplesPerFrame - samplesLeftInWav) % (u32)loopLen;
++            chan->ct = loopLen - (s32)rem;
++            chan->current = loopStart + rem;
++        }
++        return;
++    }
++
++    u32 finePos = (u32)(chan->fw * 16777216.0f);
++    u32 step = (u32)(chan->freq * sampleRateReciprocal * 16777216.0f);
++    u64 totalFine = (u64)finePos + (u64)step * (u64)samplesPerFrame;
++    u32 newFine = (u32)(totalFine & 0xFFFFFFu);
++    u64 coarse = totalFine >> 24;
++
++    if (coarse == 0) {
++        chan->fw = (float)newFine * (1.0f / 16777216.0f);
++        return;
++    }
++    if (coarse < (u64)samplesLeftInWav) {
++        chan->fw = (float)newFine * (1.0f / 16777216.0f);
++        chan->ct = samplesLeftInWav - (s32)coarse;
++        chan->current = current + coarse;
++        return;
++    }
++    if (loopLen == 0) {
++        chan->status = 0;
++        return;
++    }
++    u64 past = (coarse - (u64)samplesLeftInWav) % (u64)loopLen;
++    chan->fw = (float)newFine * (1.0f / 16777216.0f);
++    chan->ct = loopLen - (s32)past;
++    chan->current = loopStart + past;
++}
++#endif
 +
 +//__attribute__((target("thumb")))
 +static inline void GenerateAudio(struct SoundMixerState *mixer, struct MixerSource *chan, struct WaveData2 *wav, s32 *acc, u16 samplesPerFrame, float sampleRateReciprocal) {/*, [[[]]]) {*/

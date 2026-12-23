@@ -14,6 +14,12 @@
 
 #define SAMPLES 4
 
+/* The part of design space on screen. */
+typedef struct
+{
+    float x0, y0, x1, y1;
+} FeView;
+
 static NxGfxBuffer *sArt;
 static NxGfxTexture *sWhite; /* bound where a program samples but draws no picture */
 static NxGfxTexture *sFontTex[2]; /* FE_FONT_BLACK, FE_FONT_BOLD */
@@ -25,6 +31,12 @@ static NxGfxTexture *sFrame;
  * sGroupH). */
 static NxGfxTexture *sGroup, *sGroupFlat;
 static int sGroupW, sGroupH;
+/* The part of it drawn on (FeDraw_BeginGroupIn), in the target's pixels as
+ * NxGfx_Scissor takes them: the rest is neither cleared, copied nor laid. */
+static struct
+{
+    int x, y, w, h;
+} sGroupPart;
 /* The scene (FeDraw_BeginScene): the design area alone, at its size on the
  * screen, copied to its place at the end. The blur reads sBlur: the scene
  * at half size (copied too: in Ryujinx a texture the GPU drew into reads
@@ -162,11 +174,6 @@ void FeDraw_BeginOver(NxGfxTexture *out, int width, int height, float designW, f
     BeginFrame(out, width, height, designW, designH, false);
 }
 
-FeView FeDraw_View(void)
-{
-    return sView;
-}
-
 static void SetUniforms(const float m[6], FeTint tint)
 {
     /* clip = S * m * p, m as SVG's matrix(a, b, c, d, e, f). */
@@ -246,14 +253,6 @@ void FeDraw_ImageWrapped(NxGfxTexture *texture, float x, float y, float w, float
             FeDraw_Image(texture, cx, cy, w, h, tint);
 }
 
-void FeDraw_ImageRepeated(NxGfxTexture *texture, float x, float y, float w, float h, float periodW, float periodH,
-                          FeTint tint)
-{
-    for (float cy = FirstRepeat(y, periodH, sView.y0, h); cy < sView.y1; cy += periodH)
-        for (float cx = FirstRepeat(x, periodW, sView.x0, w); cx < sView.x1; cx += periodW)
-            FeDraw_Image(texture, cx, cy, w, h, tint);
-}
-
 void FeDraw_Indexed(NxGfxTexture *index, NxGfxTexture *palette, float x, float y, float w, float h, FeTint tint)
 {
     float v[24] = {x, y, 0, 0, x + w, y, 1, 0, x + w, y + h, 1, 1, x, y, 0, 0, x + w, y + h, 1, 1, x, y + h, 0, 1};
@@ -304,8 +303,49 @@ void FeDraw_Fill(float r, float g, float b, float a)
     NxGfx_Draw(&kArtLayout, &stream, NXG_TRIANGLES, 0, 6, 1);
 }
 
+/* Design space to clip space to the target's pixels, y up (GL's convention,
+ * which the deko3d backend follows): a rectangle's first pixel and size. */
+static void PixelRect(float x0, float y0, float x1, float y1, int out[4])
+{
+    int w = sCurrentW, h = sCurrentH; /* (a group is the size of the target it interrupted) */
+    float cx0 = sSx * x0 + sTx, cx1 = sSx * x1 + sTx, cyTop = sSy * y0 + sTy, cyBottom = sSy * y1 + sTy;
+    int px0 = (int)floorf((cx0 + 1) / 2 * w), px1 = (int)ceilf((cx1 + 1) / 2 * w);
+    int py0 = (int)floorf((cyBottom + 1) / 2 * h), py1 = (int)ceilf((cyTop + 1) / 2 * h);
+
+    out[0] = px0, out[1] = py0;
+    out[2] = px1 > px0 ? px1 - px0 : 0, out[3] = py1 > py0 ? py1 - py0 : 0;
+}
+
+void FeDraw_Clip(bool on, float x0, float y0, float x1, float y1)
+{
+    int r[4];
+
+    if (!on)
+    {
+        NxGfx_Scissor(false, 0, 0, 0, 0);
+        return;
+    }
+    PixelRect(x0, y0, x1, y1, r);
+    NxGfx_Scissor(true, r[0], r[1], r[2], r[3]);
+}
+
 void FeDraw_BeginGroup(void)
 {
+    FeDraw_BeginGroupIn(sView.x0, sView.y0, sView.x1, sView.y1);
+}
+
+void FeDraw_BeginGroupIn(float x0, float y0, float x1, float y1)
+{
+    int r[4], right, top;
+
+    /* A pixel more each way, and within the target. */
+    PixelRect(x0, y0, x1, y1, r);
+    right = r[0] + r[2] + 1, top = r[1] + r[3] + 1;
+    sGroupPart.x = r[0] > 1 ? r[0] - 1 : 0, sGroupPart.y = r[1] > 1 ? r[1] - 1 : 0;
+    sGroupPart.w = (right < sCurrentW ? right : sCurrentW) - sGroupPart.x;
+    sGroupPart.h = (top < sCurrentH ? top : sCurrentH) - sGroupPart.y;
+    if (sGroupPart.w < 0 || sGroupPart.h < 0)
+        sGroupPart.w = sGroupPart.h = 0; /* (off the target: nothing) */
     /* Single-sampled: groups are pictures in a scene (textured quads). */
     if (sGroup == NULL || sGroupW != sCurrentW || sGroupH != sCurrentH)
     {
@@ -318,6 +358,7 @@ void FeDraw_BeginGroup(void)
         sGroupW = sCurrentW, sGroupH = sCurrentH;
     }
     NxGfx_SetTarget(sGroup, NULL);
+    NxGfx_Scissor(true, sGroupPart.x, sGroupPart.y, sGroupPart.w, sGroupPart.h);
     /* Drawn with alpha blending over clear black, the target ends up with
      * premultiplied colour, its alpha the group's coverage. */
     NxGfx_ClearColour(0, 0, 0, 0);
@@ -332,9 +373,10 @@ void FeDraw_EndGroup(float alpha)
     Uniforms u;
 
     NxGfx_SetTarget(sCurrent, NULL);
-    if (alpha <= 0)
+    if (alpha <= 0 || sGroupPart.w == 0 || sGroupPart.h == 0)
         return;
-    NxGfx_Copy(sGroup, sGroupFlat, 0, 0, 0, 0);
+    NxGfx_CopyPart(sGroup, sGroupFlat, sGroupPart.x, sGroupPart.y, sGroupPart.w, sGroupPart.h);
+    NxGfx_Scissor(true, sGroupPart.x, sGroupPart.y, sGroupPart.w, sGroupPart.h);
     stream = NxGfx_Transient(v, sizeof(v), NULL);
     NxGfx_SetProgram(NXG_PROG_FE_GROUP);
     NxGfx_SetState(&state);
@@ -343,6 +385,7 @@ void FeDraw_EndGroup(float alpha)
     NxGfx_SetUniforms(&u, sizeof(u));
     NxGfx_BindTexture(0, sGroupFlat);
     NxGfx_Draw(&kImageLayout, &stream, NXG_TRIANGLES, 0, 6, 1);
+    NxGfx_Scissor(false, 0, 0, 0, 0);
 }
 
 void FeDraw_BeginScene(void)
@@ -399,7 +442,12 @@ void FeDraw_EndScene(float brightness)
     sView = sFrameView, sSx = sFrameSx, sSy = sFrameSy, sTx = sFrameTx, sTy = sFrameTy;
     u.row0[0] = sSx, u.row0[2] = sTx, u.row1[1] = sSy, u.row1[2] = sTy;
     NxGfx_SetState(&opaque);
-    if (sView.x0 < 0 || sView.y0 < 0)
+    if (brightness <= 0)
+    {
+        NxGfx_SetTarget(sFrame, NULL);
+        NxGfx_ClearColour(0, 0, 0, 1);
+    }
+    else if (sView.x0 < 0 || sView.y0 < 0)
     {
         /* The surroundings: blurred at an eighth of the screen's size (the
          * blur is wider than that), then stretched over it. */

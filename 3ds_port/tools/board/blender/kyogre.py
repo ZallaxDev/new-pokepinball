@@ -12,7 +12,7 @@ def prepare(data):
 
 
 def backglass(atlas, cabinet, background):
-    machine.bonus_backglass(atlas, cabinet, background, 'kyogre')
+    machine.bonus_backglass(atlas, background is not None, 'kyogre')
     legendary.pack_texture(cabinet, 'kyogre_shore.png')
 
 

@@ -1,27 +1,30 @@
-# Pokémon Pinball: Ruby & Sapphire for Nintendo Switch, and its Linux test
-# build (same game and platform code on a desktop, SDL2).
+# New Poké Pinball Ruby and Sapphire (product.mk) for Nintendo Switch, and its
+# Linux test build (same game and platform code on a desktop, SDL2), Windows,
+# the Linux AppImage and Android.
 #
 # Run after the root Makefile has generated the game's assets (`make compare`
 # or `make`, in switch_port/docker/dk.sh), and with tools/preproc built.
 #
-#   switch_port/docker/dk.sh 'make -C switch_port -j16'    pinballnx.nro (Switch)
+#   switch_port/docker/dk.sh 'make -C switch_port -j16'    new-pokepinball.nro (Switch)
 #   make -C switch_port PLATFORM=host -j16                  build/host/pinballnx (Linux, on the host)
 #   switch_port/docker/dk.sh 'make -C switch_port PLATFORM=win -j16 zip'
-#                                                           build/win/pokepinball-windows.zip (windows.mk)
+#                                                           build/win/new-pokepinball-windows-private.zip (windows.mk)
 #   PINBALLNX_IMAGE=pinballnx-linux switch_port/docker/dk.sh 'make -C switch_port PLATFORM=linux -j16 appimage'
-#                                                           build/linux/pokepinball-linux-x86_64-private.AppImage (linux.mk)
+#                                                           build/linux/new-pokepinball-linux-x86_64-private.AppImage (linux.mk)
 #
 # PLATFORM=host also needs SDL2 development files on the host.
 #
 # ROM_DATA=embed (the default) links the game's data into the program, for our
 # own use. ROM_DATA=import makes a build that carries none of it, in a folder
-# of its own (build/host-import, pinballnx-import.nro): it fills its data from
+# of its own (build/host-import, new-pokepinball-import.nro): it fills its data from
 # the player's ROM on the first run (src/nx_rom.c, rom=PATH).
 
 .SUFFIXES:
 SHELL := bash
 .SHELLFLAGS := -o pipefail -c
 .DEFAULT_GOAL := all
+
+include product.mk
 
 PLATFORM ?= nx
 ROM_DATA ?= embed
@@ -80,10 +83,11 @@ SHADER_LANG := dk
 GFX_EXCLUDE := src/nx_gfx_gl.c src/nx_gl.c
 UAM := $(DEVKITPRO)/tools/bin/uam
 PIC := -fPIE
-APP_TITLE := Pokemon Pinball R/S
-APP_AUTHOR := ZallaxDev
-APP_VERSION := 0.1.0
-NRO := pinballnx$(IMPORT:%=-%).nro
+# The home menu's title: the whole name fits (hbmenu cuts what does not).
+APP_TITLE := $(GAME_NAME)
+APP_AUTHOR := $(GAME_AUTHOR)
+APP_VERSION := $(GAME_VERSION)
+NRO := $(GAME_SLUG)$(IMPORT:%=-%).nro
 else ifeq ($(PLATFORM),android)
 # Android (android_port/): the game as libmain.so for SDL2's Java activity,
 # OpenGL ES 3.1+ (the GL backend, shaders as GLSL ES text). One ABI per run;
@@ -112,12 +116,38 @@ LDFLAGS += -Wl,--wrap=UpdateRubyBoardAnimations -Wl,--wrap=UpdateSapphireBoardAn
 LDFLAGS += -Wl,--wrap=LoadSpriteSets
 
 PLATFORM_DEFS += $(if $(IMPORT),-DROM_IMPORT)
+# The remastered songs' decoder (src/nx_music.c): libvorbisfile where the
+# platform has it (the PC's, the Switch's portlibs); stb_vorbis, kept in
+# third_party/, where a program carries its own (Windows, the AppImage,
+# Android). MUSIC_DECODER=stb tries that one on the PC. A build without a
+# decoder plays the original music, and carries no music.pack.
+ifeq ($(MUSIC_DECODER),)
+ifeq ($(PLATFORM),host)
+MUSIC_LIBS := $(shell pkg-config --libs vorbisfile 2>/dev/null)
+else ifeq ($(PLATFORM),nx)
+MUSIC_LIBS := $(shell $(PKGCONF) --libs vorbisfile 2>/dev/null)
+endif
+ifneq ($(MUSIC_LIBS),)
+MUSIC_DECODER := vorbisfile
+else ifneq ($(filter win linux android,$(PLATFORM)),)
+MUSIC_DECODER := stb
+endif
+endif
+ifeq ($(MUSIC_DECODER),vorbisfile)
+MUSIC_LIBS ?= $(shell pkg-config --libs vorbisfile 2>/dev/null)
+PLATFORM_DEFS += -DNX_MUSIC_VORBISFILE
+LIBS := $(MUSIC_LIBS) $(LIBS)
+else ifeq ($(MUSIC_DECODER),stb)
+# A system header to the compiler: its own warnings are not this port's.
+PLATFORM_DEFS += -DNX_MUSIC_STB -isystem third_party/stb_vorbis
+endif
 # To download the models (nx_http.c; Android and Windows have their own).
 ifneq ($(IMPORT),)
 LIBS += $(CURL_LIBS)
 endif
 
 CFLAGS := $(ARCH) $(PIC) -O2 -g -std=gnu11 -ffunction-sections -fdata-sections
+OPT_CFLAGS := -O3 -fno-math-errno -fno-trapping-math
 WARN := -Wall -Wextra -Werror $(WARN_EXTRA)
 
 # The 3D tables' data (3ds_port/tools/board generators; the Blender model of a
@@ -143,7 +173,7 @@ GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,-fpermissive) -fsig
 
 # (nx_rom*.c: reading the player's ROM, nx_models_get.c and the next three:
 # getting the models; fe_language.c, fe_rom.c, fe_step.c: the first run's screens; for ROM_DATA=import.)
-PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/fe_models.c src/fe_language.c src/fe_rom.c src/fe_step.c),$(wildcard src/*.c))
+PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_pick.c src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_rom.c src/fe_step.c src/fe_update.c),$(wildcard src/*.c))
 # Platform code kept in another port's folder (android_port/src).
 EXTRA_PLATFORM_SRCS ?=
 BRIDGE_SRCS := $(filter-out $(if $(IMPORT),,bridge/nx_rom%),$(wildcard bridge/*.c))
@@ -160,7 +190,8 @@ DATA_OBJS := $(patsubst $(ROOT)/data/%.s,$(BUILD)/data/%.o,$(DATA_SRCS))
 SHADER_OBJ := $(BUILD)/platform/nx_shaders_$(SHADER_LANG).o
 ART_OBJ := $(BUILD)/platform/fe_art.o
 TEXT_OBJ := $(BUILD)/platform/fe_text_tables.o
-OBJS := $(PLATFORM_OBJS) $(SHADER_OBJ) $(ART_OBJ) $(TEXT_OBJ) $(BRIDGE_OBJS) $(GAME_OBJS) $(DATA_OBJS) $(BUILD)/ram_bss.o
+CREDITS_OBJ := $(BUILD)/platform/fe_credits_data.o
+OBJS := $(PLATFORM_OBJS) $(SHADER_OBJ) $(ART_OBJ) $(TEXT_OBJ) $(CREDITS_OBJ) $(BRIDGE_OBJS) $(GAME_OBJS) $(DATA_OBJS) $(BUILD)/ram_bss.o
 # (Windows: its manifest, windows.mk.)
 OBJS += $(WIN_RES)
 
@@ -242,6 +273,32 @@ $(SFX_PACK): $(wildcard art/sfx/*.wav) scripts/sfx_pack.py
 	@mkdir -p $(dir $@)
 	python3 scripts/sfx_pack.py $@ art/sfx
 
+# music.pack: the remastered songs (assets/music: MUSIC.md), each with its
+# loop and level, the same for every platform (scripts/music_pack.py; ffmpeg
+# turns a song not given as Ogg Vorbis into one, kept in build/music). Made by
+# the host build; the others, made in Docker, carry the host's (build host
+# first when a song changed). MUSIC_DIR: another folder, for a test.
+MUSIC_DIR ?= assets/music
+MUSIC_FILE := build/music/music.pack
+# The folder and its songs' names, rewritten only when they change: a song taken
+# away, or another MUSIC_DIR, makes the pack again.
+MUSIC_LIST := build/music/sources.txt
+MUSIC_NAMES := $(MUSIC_DIR) $(sort $(notdir $(wildcard $(addprefix $(MUSIC_DIR)/*.,flac wav ogg))))
+ifneq ($(strip $(MUSIC_NAMES)),$(strip $(shell cat $(MUSIC_LIST) 2>/dev/null)))
+$(shell mkdir -p build/music && echo '$(MUSIC_NAMES)' > $(MUSIC_LIST))
+endif
+$(MUSIC_FILE): scripts/music_pack.py scripts/music_loop.py $(MUSIC_LIST) $(wildcard $(MUSIC_DIR)/*)
+	@mkdir -p $(dir $@)
+	python3 scripts/music_pack.py $@ $(MUSIC_DIR)
+MUSIC_PACK := $(if $(MUSIC_DECODER),$(BUNDLE_DIR)/music.pack)
+ifneq ($(MUSIC_PACK),)
+$(MUSIC_PACK): $(MUSIC_FILE)
+	@mkdir -p $(dir $@)
+	cp $< $@
+endif
+.PHONY: music
+music: $(MUSIC_FILE)
+
 # models.pack: every 3D Pokémon in one file, the same for every platform, with
 # nothing of the ROM in it (scripts/models_pack.py says what is there). Each
 # entry is made by its script into build/models, from the model as it comes
@@ -270,7 +327,7 @@ $(MODELS_DIR)/catch/%.bin: scripts/catch_models.py scripts/mid_pose.py scripts/r
 
 # The bonus boards' Pokémon, and the hatchlings (assets/egg) as egg_NAME.
 BOSS_NAMES := $(sort $(patsubst assets/boss/%.json,%,$(wildcard assets/boss/*.json)))
-# Egg couriers share the catch GLBs, with poses for the delivery.
+# Egg couriers and travel painters share the catch GLBs with their own poses.
 BOSS_NAMES += $(patsubst assets/delivery/%.json,%,$(wildcard assets/delivery/*.json))
 $(MODELS_DIR)/boss/%.bin: scripts/delivery_models.py scripts/boss_models.py scripts/catch_models.py \
 		assets/catch/%.glb assets/catch/%.json assets/delivery/%.json | $(BUILD)/read_model
@@ -299,6 +356,7 @@ $(MODELS_DIR)/boss/%.bin: scripts/boss_models.py scripts/catch_models.py assets/
 # The Pokédex's, and posed for the boards' cards (fe_dex_model.c); build/dex
 # keeps each one packed.
 DEX_MODELS := build/dex/dex.pack
+$(DEX_MODELS) $(MODELS_DIR)/boss/kecleon.bin: scripts/kecleon_tail.py
 $(DEX_MODELS): scripts/dex_models.py scripts/boss_models.py scripts/catch_models.py scripts/ruby_models.py \
 		$(wildcard assets/*.glb assets/dex/* assets/catch/* assets/egg/* assets/boss/* assets/card/*) | $(BUILD)/read_model
 	@mkdir -p $(dir $@)
@@ -311,7 +369,7 @@ $(MODELS_FILE): scripts/models_pack.py $(MODELS_DIR)/table/made $(CATCH_NAMES:%=
 		$(foreach n,$(BOSS_NAMES) $(EGG_NAMES),boss/$(n)=$(MODELS_DIR)/boss/$(n).bin) dex=$(DEX_MODELS)
 
 # Which file the game downloads, for nx_models_get.c. (MODELS_LOCK: another
-# lock, for a test with models not released yet: scripts/check_appimage.sh.)
+# lock, for a test with models not published yet: scripts/check_appimage.sh.)
 MODELS_LOCK ?= models.lock
 $(BUILD)/models_lock.h: $(MODELS_LOCK) $(BUILD)/models_lock_path
 	@mkdir -p $(dir $@)
@@ -339,12 +397,20 @@ ifneq ($(wildcard $(BUNDLE_DIR)/dex.pack),)
 $(shell rm -f $(BUNDLE_DIR)/dex.pack)
 endif
 
+# room.pack: a moment of the Ruby board, for the collection's rooms
+# (nx_room.h), kept by the same runs.
 ifneq ($(IMPORT),)
 BOARDS_PACK := # made on the device
+ROOM_PACK :=
 else ifneq ($(PLATFORM),host)
 HOST_BOARDS := build/host/boards.pack
 BOARDS_PACK := $(if $(wildcard $(HOST_BOARDS)),$(BUNDLE_DIR)/boards.pack)
 $(BUNDLE_DIR)/boards.pack: $(HOST_BOARDS)
+	@mkdir -p $(dir $@)
+	cp $< $@
+HOST_ROOM := build/host/room.pack
+ROOM_PACK := $(if $(wildcard $(HOST_ROOM)),$(BUNDLE_DIR)/room.pack)
+$(BUNDLE_DIR)/room.pack: $(HOST_ROOM)
 	@mkdir -p $(dir $@)
 	cp $< $@
 ifeq ($(wildcard $(HOST_BOARDS)),)
@@ -355,43 +421,47 @@ BOARDS_PACK := $(BUILD)/boards.pack
 # Taken again when the table's drawing changes, not on every link.
 $(BOARDS_PACK): src/nx_table.c src/nx_classic_compose.c bridge/nx_classic_bridge.h scripts/menu_boards.sh $(MODELS_PACK) | $(TARGET)
 	scripts/menu_boards.sh $(TARGET) $@
+ROOM_PACK := $(BUILD)/room.pack
+# (Its layout is the table's state's: made again when that changes.)
+$(ROOM_PACK): $(BOARDS_PACK) include/nx_table.h src/nx_room.c | $(TARGET)
+	scripts/menu_boards.sh $(TARGET) $(BOARDS_PACK)
 endif
 
 .PHONY: all clean
 ifeq ($(PLATFORM),nx)
 all: $(NRO) texts-missing
 else ifeq ($(PLATFORM),android)
-all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
+all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
 else ifeq ($(PLATFORM),win)
-all: $(TARGET) $(BUILD)/SDL2.dll $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
+all: $(TARGET) $(BUILD)/SDL2.dll $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
 
 $(BUILD)/SDL2.dll: $(SDL2_MINGW)/bin/SDL2.dll
 	cp $< $@
 
 # The ZIP (windows.mk): one folder, to be unpacked anywhere and run.
-WIN_FILES := $(WIN_EXE) $(BUILD)/SDL2.dll $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK)
+WIN_FILES := $(WIN_EXE) $(BUILD)/SDL2.dll $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK)
 .PHONY: zip
 zip: $(WIN_ZIP)
 $(WIN_ZIP): $(WIN_FILES) windows/README.txt scripts/win_zip.py
-	python3 scripts/win_zip.py $@ $(WIN_ZIP_NAME) $(WIN_FILES) windows/README.txt \
-		$(SDL2_MINGW)/LICENSE.txt=SDL2-LICENSE.txt
+	python3 scripts/win_zip.py $@ $(WIN_ZIP_NAME) $(WIN_EXE)=$(GAME_SLUG).exe $(filter-out $(WIN_EXE),$(WIN_FILES)) \
+		windows/README.txt $(SDL2_MINGW)/LICENSE.txt=SDL2-LICENSE.txt
 	@echo "$@: $$(du -h $@ | cut -f1)"
 else ifeq ($(PLATFORM),linux)
-all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
+all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
 
 # The AppImage (linux.mk, scripts/appimage.sh): one file, to be run anywhere.
-APPIMAGE_FILES := $(LINUX_EXE) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK)
+APPIMAGE_FILES := $(LINUX_EXE) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK)
 .PHONY: appimage
 appimage: $(APPIMAGE)
 $(APPIMAGE): $(APPIMAGE_FILES) scripts/appimage.sh $(wildcard linux/*) $(APPIMAGE_RUNTIME) $(wildcard $(APPIMAGE_LICENSES)/*)
 	scripts/appimage.sh $@ $(APPIMAGE_RUNTIME) linux $(APPIMAGE_LICENSES) $(APPIMAGE_FILES)
 	@echo "$@: $$(du -h $@ | cut -f1)"
 else
-all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK) texts-missing
+all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
 endif
 
 clean:
-	rm -rf build pinballnx.nro pinballnx-import.nro
+	rm -rf build $(GAME_SLUG).nro $(GAME_SLUG)-import.nro
 
 # GL names for the entry points nx_gl.h lists (glFoo -> nx_glFoo).
 $(BUILD)/nx_gl_aliases.h: include/nx_gl.h
@@ -400,7 +470,7 @@ $(BUILD)/nx_gl_aliases.h: include/nx_gl.h
 
 # The texts of the game, a table per language (texts/, scripts/texts.py). What
 # a language lacks shows in English, and every build ends saying it.
-TEXT_TABLES := $(wildcard texts/*.txt)
+TEXT_TABLES := $(wildcard texts/*.txt texts/dex/*.txt) ../include/constants/species.h
 $(BUILD)/fe_text_ids.h: scripts/texts.py $(TEXT_TABLES)
 	@mkdir -p $(dir $@)
 	python3 scripts/texts.py header $@
@@ -426,10 +496,37 @@ $(BUILD)/sample-%/fe_text_tables.o: $(BUILD)/sample-%/fe_text_tables.c $(BUILD)/
 $(BUILD)/pinballnx-sample-%: $(filter-out $(TEXT_OBJ),$(OBJS)) $(BUILD)/sample-%/fe_text_tables.o
 	$(CC) $(LDFLAGS) -Wl,--gc-sections $^ $(LIBS) -o $@
 
+# The version for the C code and the Windows resources, and where its updates
+# come from, from product.mk (or the command line: the tests of the updates
+# build versions with a key of their own).
+comma := ,
+$(BUILD)/nx_version.h: FORCE
+	@mkdir -p $(dir $@)
+	{ echo '/* Made from product.mk. */'; echo '#define NX_GAME_VERSION "$(GAME_VERSION)"'; \
+	  echo '#define NX_GAME_VERSION_NUMBERS $(subst .,$(comma) ,$(GAME_VERSION))'; \
+	  echo '#define NX_GAME_VERSION_CODE $(GAME_VERSION_CODE)'; \
+	  echo '#define NX_GAME_VERSION_TEXT "$(GAME_VERSION) ($(GAME_VERSION_CODE))"'; \
+	  echo '#define NX_GAME_REPOSITORY "$(GAME_REPOSITORY)"'; \
+	  echo '#define NX_GAME_UPDATE_KEY "$(GAME_UPDATE_KEY)"'; } > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+$(PLATFORM_OBJS): | $(BUILD)/nx_version.h
+
 # (Which files need the keys again is in their .d files.)
 $(PLATFORM_OBJS): | $(BUILD)/fe_text_ids.h
 
 $(TEXT_OBJ): $(BUILD)/fe_text_tables.c $(BUILD)/fe_text_ids.h include/fe_text.h include/nx_settings.h
+	@mkdir -p $(dir $@)
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+# The credits screen's lines, from the project's notices (scripts/credits.py).
+# (licenses/ itself too: a file taken out changes it.)
+CREDITS_SOURCES := $(addprefix $(ROOT)/,NOTICE.md MODELS.md LICENSE-PORT.md upstream.lock licenses) $(wildcard $(ROOT)/licenses/*) \
+	assets/music/CREDITS.md
+$(BUILD)/fe_credits_data.c: scripts/credits.py scripts/texts.py src/fe_font.h src/fe_credits.c texts/en.txt $(CREDITS_SOURCES)
+	@mkdir -p $(dir $@)
+	python3 scripts/credits.py $@
+
+$(CREDITS_OBJ): $(BUILD)/fe_credits_data.c include/fe_credits.h
 	@mkdir -p $(dir $@)
 	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
 
@@ -477,11 +574,11 @@ $(SHADER_OBJ): $(BUILD)/nx_shaders_$(SHADER_LANG).c
 
 $(BUILD)/platform/%.o: src/%.c Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(WARN) -MMD -MP -c $< -o $@
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -MMD -MP -c $< -o $@
 
 $(BUILD)/extra/%.o: $(ROOT)/%.c Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(WARN) -MMD -MP -c $< -o $@
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -MMD -MP -c $< -o $@
 
 $(TABLE_DIR)/ruby_geometry.h: $(BOARD_TOOLS)/gen_walls.py $(BOARD_TOOLS)/collision.py
 	@mkdir -p $(dir $@)
@@ -500,7 +597,7 @@ TABLE_MODELS := $(wildcard $(TABLE_DIR)/*_model.h)
 ifneq ($(PLATFORM),nx)
 ifneq ($(shell command -v blender),)
 TABLE_MODELS := $(sort $(TABLE_MODELS) $(ALL_MODELS))
-MODEL_SRCS := scripts/model.sh $(wildcard $(BOARD_TOOLS)/blender/*.py $(BOARD_TOOLS)/blender/*.png) \
+MODEL_SRCS := scripts/model.sh $(wildcard $(BOARD_TOOLS)/blender/*.py $(BOARD_TOOLS)/blender/*.png art/menu/logo/*.png) \
 	$(BOARD_TOOLS)/blender/ruby.blend $(addprefix $(BOARD_TOOLS)/,gen_table.py gen_walls.py collision.py art.py regions.py)
 $(TABLE_DIR)/%_model.h: $(MODEL_SRCS)
 	@mkdir -p $(dir $@)
@@ -515,7 +612,7 @@ MISSING_MODELS :=
 endif
 ifneq ($(MISSING_MODELS),)
 $(error missing $(notdir $(MISSING_MODELS)): make them with the host build (needs blender on PATH), \
-	or copy them from a checkout that has them; ALLOW_MISSING_MODELS=1 builds without)
+	or copy them (and ruby_shop.json) from a checkout that has them; ALLOW_MISSING_MODELS=1 builds without)
 endif
 
 # (The modelled tables' floor follows their model: gen_table.py's model_floor.)
@@ -524,11 +621,52 @@ $(TABLE_DIR)/%_table.h: $(BOARD_TOOLS)/gen_table.py $(BOARD_TOOLS)/gen_walls.py 
 	@mkdir -p $(dir $@)
 	cd $(BOARD_TOOLS) && python3 gen_table.py $(CURDIR)/$@ $* $(CURDIR)/$(ROOT)
 
-$(BUILD)/rooms.h: scripts/rooms.py
+# Bake the platform-independent lighting once alongside the table models.
+# Cross builds reuse the host output without needing NumPy in their image.
+$(TABLE_DIR)/rooms.h: scripts/rooms.py
 	@mkdir -p $(dir $@)
-	python3 $< $@
+	python3 $< $@.tmp && mv $@.tmp $@
 
-$(BUILD)/platform/nx_env.o: $(BUILD)/rooms.h
+$(BUILD)/platform/nx_env.o: $(TABLE_DIR)/rooms.h
+
+# The sheet of Ruby's shop: assets/shop/shop.png, painted by hand (its
+# README), or the shop's own colours where it is not there. Its layout comes
+# with the table's model (which another platform's build may only copy).
+SHOP_PNG := assets/shop/shop.png
+SHOP_LAYOUT := $(TABLE_DIR)/ruby_shop.json
+ifneq ($(filter %/ruby_model.h,$(TABLE_MODELS)),)
+SHOP_SHEET := $(TABLE_DIR)/ruby_shop.h
+ifneq ($(PLATFORM),nx)
+$(SHOP_LAYOUT): $(TABLE_DIR)/ruby_model.h
+	@test -f $@ || bash scripts/model.sh ruby
+	touch $@
+endif
+# Made again when the picture is another, whatever its date, or is gone.
+$(TABLE_DIR)/ruby_shop_png: FORCE
+	@mkdir -p $(dir $@)
+	@{ cat $(SHOP_PNG) 2>/dev/null || echo none; } | sha1sum | cmp -s - $@ \
+		|| { cat $(SHOP_PNG) 2>/dev/null || echo none; } | sha1sum > $@
+$(SHOP_SHEET): scripts/shop_art.py $(SHOP_LAYOUT) $(TABLE_DIR)/ruby_shop_png
+	python3 $< header $(SHOP_LAYOUT) $(SHOP_PNG) $@.tmp && mv $@.tmp $@
+$(BUILD)/platform/nx_table.o: $(SHOP_SHEET)
+endif
+
+# The Littleroot background, packed from its committed data
+# (assets/littleroot/README.md; scripts/littleroot.py makes that data
+# again from Emerald 3DS, scripts/littleroot_cabinets.py the cabinets' shadows
+# from their models).
+VILLAGE_HEADER := $(TABLE_DIR)/littleroot.h
+$(VILLAGE_HEADER): scripts/littleroot_pack.py $(addprefix assets/littleroot/,mesh.bin.gz atlas.png sun.png cabinets.png)
+	@mkdir -p $(dir $@)
+	python3 $< assets/littleroot $@.tmp && mv $@.tmp $@
+# (Every build has it now. Kept for the code that still asks, and rewritten
+# where an older checkout wrote 0.)
+$(BUILD)/village_option.h: FORCE
+	@mkdir -p $(dir $@)
+	@echo '#define NX_HAS_VILLAGE 1' | cmp -s - $@ || echo '#define NX_HAS_VILLAGE 1' > $@
+$(BUILD)/platform/nx_env.o: $(VILLAGE_HEADER)
+$(BUILD)/platform/nx_env.o $(BUILD)/platform/nx_settings.o $(BUILD)/platform/fe_options.o \
+    $(BUILD)/platform/nx_profile.o: $(BUILD)/village_option.h
 
 # The Pokédex screen's texts (the game's, from the decomp's data: under build/).
 $(BUILD)/fe_dex_data.h: scripts/fe_dex.py $(ROOT)/data/pokedex_entries/dex.inc
@@ -581,7 +719,7 @@ $(BUILD)/ruby_inserts.h: scripts/ruby_inserts.py
 $(BUILD)/platform/nx_table.o: $(BUILD)/ruby_inserts.h
 
 ifeq ($(PLATFORM)$(IMPORT),host)
-$(BOARDS_PACK): $(TABLE_MODELS) $(SHADER_SRCS) $(BUILD)/ruby_inserts.h
+$(BOARDS_PACK): $(TABLE_MODELS) $(SHOP_SHEET) $(SHADER_SRCS) $(BUILD)/ruby_inserts.h
 endif
 
 $(BUILD)/platform/nx_table.o: $(BUILD)/ruby_models.h $(BUILD)/terrain.h $(TABLE_HEADERS) $(TABLE_MODELS)
@@ -597,7 +735,10 @@ $(BUILD)/bridge/nx_rom_record.o: $(BUILD)/rom_intro_names.h $(BUILD)/rom_assets.
 
 $(BUILD)/bridge/%.o: bridge/%.c Makefile
 	@mkdir -p $(dir $@)
-	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
+	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
+
+# Hot portable runtime (DMA, sound mixer, GBA renderer): full vectorization.
+$(BUILD)/game/platform/%.o: GAME_CFLAGS += $(OPT_CFLAGS)
 
 # Same pipeline as the GBA build: cpp, then preproc for strings and INCBIN.
 $(BUILD)/game/%.o: $(ROOT)/src/%.c Makefile
@@ -625,8 +766,9 @@ $(patsubst src/%.c,$(BUILD)/platform/%.o,$(filter src/nx_rom%,$(PLATFORM_SRCS)))
 
 # What is made from the ROM and kept in game.pack is made again by a build with
 # other models, code or shaders than the one that made it.
-ROM_ART_SRCS := $(TABLE_MODELS) $(wildcard src/nx_rom_*.c bridge/nx_rom*.c tools/rom_assets/*.txt src/nx_classic*.c bridge/nx_classic_bridge.h) \
-	src/nx_table.c src/nx_settings.c src/fe_smooth.c tools/intro_pack/names.txt $(MODELS_LOCK) $(SHADER_SRCS)
+ROM_ART_SRCS := $(TABLE_MODELS) $(SHOP_SHEET) $(wildcard src/nx_rom_*.c bridge/nx_rom*.c tools/rom_assets/*.txt src/nx_classic*.c bridge/nx_classic_bridge.h) \
+	src/nx_table.c src/nx_settings.c src/fe_smooth.c include/nx_table.h src/nx_room.c tools/intro_pack/names.txt \
+	$(MODELS_LOCK) $(SHADER_SRCS)
 $(BUILD)/rom_art_version.h: $(ROM_ART_SRCS) Makefile $(BUILD)/models_lock_path
 	@mkdir -p $(dir $@)
 	echo "#define ROM_ART_VERSION 0x$$(cat $(ROM_ART_SRCS) | sha1sum | cut -c1-8)u" > $@
@@ -689,12 +831,12 @@ $(TARGET): $(OBJS)
 	$(CC) $(LDFLAGS) -Wl,-Map,$(BUILD)/pinballnx.map -Wl,--gc-sections $(OBJS) $(LIBS) -o $@
 
 ifeq ($(PLATFORM),nx)
-$(BUILD)/pinballnx.nacp: Makefile
+$(BUILD)/pinballnx.nacp: Makefile product.mk
 	$(DEVKITPRO)/tools/bin/nacptool --create "$(APP_TITLE)" "$(APP_AUTHOR)" "$(APP_VERSION)" $@
 
-$(NRO): $(TARGET) $(BUILD)/pinballnx.nacp $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MODELS_PACK) $(BOARDS_PACK)
+$(NRO): $(TARGET) $(BUILD)/pinballnx.nacp icon/icon.jpg $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK)
 	@mkdir -p $(BUILD)/romfs
-	$(DEVKITPRO)/tools/bin/elf2nro $< $@ --icon=$(LIBNX)/default_icon.jpg --nacp=$(BUILD)/pinballnx.nacp \
+	$(DEVKITPRO)/tools/bin/elf2nro $< $@ --icon=icon/icon.jpg --nacp=$(BUILD)/pinballnx.nacp \
 		--romfsdir=$(BUILD)/romfs
 endif
 

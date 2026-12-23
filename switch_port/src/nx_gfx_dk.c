@@ -153,6 +153,7 @@ typedef struct
 static const Format kFormats[] = {
     [NXG_RGBA8] = {DkImageFormat_RGBA8_Unorm, 4},    [NXG_R8] = {DkImageFormat_R8_Unorm, 1},
     [NXG_RG8] = {DkImageFormat_RG8_Unorm, 2},        [NXG_RGBA16F] = {DkImageFormat_RGBA16_Float, 8},
+    [NXG_RG11B10F] = {DkImageFormat_RG11B10_Float, 4},
     [NXG_R16F] = {DkImageFormat_R16_Float, 2},       [NXG_R8UI] = {DkImageFormat_R8_Uint, 1},
     [NXG_DEPTH24] = {DkImageFormat_Z24S8, 4},
 };
@@ -233,6 +234,8 @@ static bool sLayoutValid;
 static DkGpuAddr sVertexAddr[2];
 static uint32_t sVertexSize[2];
 static bool sVertexValid;
+static DkGpuAddr sIndexAddr;
+static bool sIndexValid;
 
 /* Target */
 static NxGfxTexture *sColour, *sDepth;
@@ -657,13 +660,20 @@ void NxGfx_Upload(NxGfxTexture *texture, int level, int x, int y, int width, int
 
 void NxGfx_GenerateMipmaps(NxGfxTexture *texture)
 {
+    NxGfx_GenerateMipmapsPart(texture, 0, 0, texture->width, texture->height);
+}
+
+void NxGfx_GenerateMipmapsPart(NxGfxTexture *texture, int x, int y, int width, int height)
+{
+    DkImageRect src = {(uint32_t)x, (uint32_t)y, 0, (uint32_t)width, (uint32_t)height, 1};
+
+    if (width <= 0 || height <= 0)
+        return;
     for (int l = 1; l < texture->levels; l++)
     {
         DkImageView from, to;
-        DkImageRect src = {0, 0, 0, (uint32_t)LevelSize(texture->width, l - 1),
-                           (uint32_t)LevelSize(texture->height, l - 1), 1};
-        DkImageRect dst = {0, 0, 0, (uint32_t)LevelSize(texture->width, l), (uint32_t)LevelSize(texture->height, l),
-                           1};
+        DkImageRect dst = {src.x / 2, src.y / 2, 0, (uint32_t)LevelSize((int)src.width, 1),
+                           (uint32_t)LevelSize((int)src.height, 1), 1};
 
         BeforeTransfer(PENDING_2D); /* also orders each level after the one it is made from */
         dkImageViewDefaults(&from, &texture->image);
@@ -672,6 +682,7 @@ void NxGfx_GenerateMipmaps(NxGfxTexture *texture)
         to.mipLevelOffset = (uint8_t)l;
         dkCmdBufBlitImage(sCmd, &from, &src, &to, &dst, DkBlitFlag_FilterLinear, 0);
         AfterTransfer(PENDING_2D);
+        src = dst;
     }
 }
 
@@ -774,6 +785,7 @@ void NxGfx_DestroyBuffer(NxGfxBuffer **buffer)
     if (b == NULL)
         return;
     sVertexValid = false; /* a new buffer may reuse the memory: rebind */
+    sIndexValid = false;
     Defer((Deferred){.kind = DEFER_BUFFER,
                      .memory = b->own,
                      .pool = b->pool,
@@ -906,6 +918,10 @@ static void FlushState(void)
             dkBlendStateSetFactors(&b, DkBlendFactor_SrcAlpha, DkBlendFactor_One, DkBlendFactor_SrcAlpha,
                                    DkBlendFactor_One);
             break;
+        case NXG_BLEND_UNDER:
+            dkBlendStateSetFactors(&b, DkBlendFactor_InvDstAlpha, DkBlendFactor_One, DkBlendFactor_InvDstAlpha,
+                                   DkBlendFactor_One);
+            break;
         }
         if (s->blend != NXG_BLEND_NONE)
             dkCmdBufBindBlendState(sCmd, 0, &b);
@@ -974,7 +990,7 @@ void NxGfx_BindTexture(unsigned slot, NxGfxTexture *texture)
     sBoundTextures[slot] = texture;
     if ((sBoundHandleValid & (1u << slot)) && sBoundHandles[slot] == handle)
         return;
-    dkCmdBufBindTexture(sCmd, DkStage_Vertex, slot, handle);
+    /* No vertex shader samples a texture: bind fragment stage only. */
     dkCmdBufBindTexture(sCmd, DkStage_Fragment, slot, handle);
     sBoundHandles[slot] = handle;
     sBoundHandleValid |= 1u << slot;
@@ -1080,9 +1096,17 @@ void NxGfx_Draw(const NxGfxLayout *layout, const NxGfxData *streams, NxGfxPrimit
 void NxGfx_DrawIndexed(const NxGfxLayout *layout, const NxGfxData *streams, NxGfxData indices, unsigned first,
                        unsigned count)
 {
+    DkGpuAddr addr;
+
     if (count == 0 || !PrepareDraw(layout, streams))
         return;
-    dkCmdBufBindIdxBuffer(sCmd, DkIdxFormat_Uint32, indices.buffer->addr + indices.offset);
+    addr = indices.buffer->addr + indices.offset;
+    if (!sIndexValid || sIndexAddr != addr)
+    {
+        dkCmdBufBindIdxBuffer(sCmd, DkIdxFormat_Uint32, addr);
+        sIndexAddr = addr;
+        sIndexValid = true;
+    }
     dkCmdBufDrawIndexed(sCmd, DkPrimitive_Triangles, count, 1, first, 0, 0);
     Drawn();
 }
@@ -1097,13 +1121,25 @@ void NxGfx_DrawQuad(void)
 
 /* ── Passes ─────────────────────────────────────────────────────────────── */
 
+static DkViewport sCurViewport;
+static DkScissor sCurScissor;
+static bool sViewportValid, sScissorValid;
+
 static void FullViewport(void)
 {
     DkViewport v = {0, 0, (float)sTargetWidth, (float)sTargetHeight, 0, 1};
     DkScissor s = {0, 0, (uint32_t)sTargetWidth, (uint32_t)sTargetHeight};
 
-    dkCmdBufSetViewports(sCmd, 0, &v, 1);
-    dkCmdBufSetScissors(sCmd, 0, &s, 1);
+    if (!sViewportValid || memcmp(&sCurViewport, &v, sizeof(v)) != 0)
+    {
+        dkCmdBufSetViewports(sCmd, 0, &v, 1);
+        sCurViewport = v, sViewportValid = true;
+    }
+    if (!sScissorValid || memcmp(&sCurScissor, &s, sizeof(s)) != 0)
+    {
+        dkCmdBufSetScissors(sCmd, 0, &s, 1);
+        sCurScissor = s, sScissorValid = true;
+    }
 }
 
 static void BindTarget(const DkImage *colour, const DkImage *depth, DkMsMode msMode)
@@ -1178,7 +1214,11 @@ void NxGfx_Viewport(int x, int y, int width, int height)
 {
     DkViewport v = {(float)x, (float)y, (float)width, (float)height, 0, 1};
 
-    dkCmdBufSetViewports(sCmd, 0, &v, 1);
+    if (!sViewportValid || memcmp(&sCurViewport, &v, sizeof(v)) != 0)
+    {
+        dkCmdBufSetViewports(sCmd, 0, &v, 1);
+        sCurViewport = v, sViewportValid = true;
+    }
 }
 
 void NxGfx_Scissor(bool enable, int x, int y, int width, int height)
@@ -1194,7 +1234,11 @@ void NxGfx_Scissor(bool enable, int x, int y, int width, int height)
         s = (DkScissor){(uint32_t)x, (uint32_t)y, (uint32_t)(width > 0 ? width : 0),
                         (uint32_t)(height > 0 ? height : 0)};
     }
-    dkCmdBufSetScissors(sCmd, 0, &s, 1);
+    if (!sScissorValid || memcmp(&sCurScissor, &s, sizeof(s)) != 0)
+    {
+        dkCmdBufSetScissors(sCmd, 0, &s, 1);
+        sCurScissor = s, sScissorValid = true;
+    }
 }
 
 /* Clears honour the scissor (deko3d sets ClearBufferFlags.Scissor). */
@@ -1227,11 +1271,16 @@ void NxGfx_ClearDepth(float depth)
     d.depthTestEnable = false;
     d.depthWriteEnable = true;
     dkCmdBufBindDepthStencilState(sCmd, &d);
-    sBound.valid = false;
+    sBound.depth = 0xFF;
     /* Stencil cleared too (unused): a whole-surface clear for Zcull and
      * compression. */
     dkCmdBufClearDepthStencil(sCmd, true, depth, 0xFF, 0);
     Drawn();
+}
+
+bool NxGfx_ImplicitMsaa(void)
+{
+    return false;
 }
 
 /* The Tegra X1 does not draw a tile at a time: nothing to save. */
@@ -1273,6 +1322,20 @@ void NxGfx_Copy(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, i
     dkImageViewDefaults(&from, &source->image);
     dkImageViewDefaults(&to, &destination->image);
     dkCmdBufBlitImage(sCmd, &from, &src, &to, &dst, DkBlitFlag_FilterLinear | DkBlitFlag_ModeBlit, 0);
+    AfterTransfer(PENDING_2D);
+}
+
+void NxGfx_CopyPart(NxGfxTexture *source, NxGfxTexture *destination, int x, int y, int width, int height)
+{
+    DkImageView from, to;
+    DkImageRect part = {(uint32_t)x, (uint32_t)y, 0, (uint32_t)width, (uint32_t)height, 1};
+
+    if (width <= 0 || height <= 0)
+        return;
+    BeforeTransfer(PENDING_2D);
+    dkImageViewDefaults(&from, &source->image);
+    dkImageViewDefaults(&to, &destination->image);
+    dkCmdBufBlitImage(sCmd, &from, &part, &to, &part, DkBlitFlag_FilterNearest | DkBlitFlag_ModeBlit, 0);
     AfterTransfer(PENDING_2D);
 }
 
@@ -1609,6 +1672,8 @@ void NxGfx_BeginFrame(int *width, int *height)
             NxPlatform_Fatal("gfx: no swapchain");
     }
     *width = sScreenWidth, *height = sScreenHeight;
+    sIndexValid = false;
+    sViewportValid = sScissorValid = false;
     sMarksWritten[sFrame % (NXG_FRAMES_LATE + 1)] = 0;
 }
 

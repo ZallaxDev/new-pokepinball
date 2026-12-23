@@ -137,6 +137,11 @@ def export_lanes(lines):
         for a, b in itertools.pairwise(path):
             lines.append('    {{{{{:.3f},{:.3f},{:.3f}}},{{{:.3f},{:.3f},{:.3f}}}}},'.format(*a, *b))
     lines.append('};')
+    # The live sign sprite shares the glass transform, down to its last row.
+    lines.append('static const float kSapphireGlass[4][3] = {')
+    for x, y in ((16, 132), (80, 132), (80, 172), (16, 172)):
+        lines.append('    {%.4f, %.4f, %.4f},' % monitor_point(x, y, 61))
+    lines.append('};')
 
 
 def solid(b, loop, bottom, top, colour, side, bevel=1, art=False):
@@ -208,7 +213,12 @@ def rails(model, catmull):
                 guard = guard[:-9] if side == -1 else guard[:-2]
             elif points[0][0] > 100 and side == 1:
                 # The launch wire takes over from the outer turn.
-                tube(b, guard[path[:, 1] > 195], 1.15, WHITE)
+                # Turn into the inner launch guard under the fork, leaving
+                # enough space alongside the incoming ball from either lane.
+                turn = guard[path[:, 1] > 195]
+                join = catmull([tuple(turn[-1]), (227, 210, 19), (232, 216, 17),
+                                (233, 225 + 7 * bm.PROJECT, 12)], 2)
+                tube(b, np.vstack((turn[:-1], join)), 1.15, WHITE)
                 guard = guard[path[:, 1] <= 147]
             elif points[0][0] < 100 and side == -1:
                 guard = guard[(path[:, 0] < 77) | (path[:, 0] > 132)]
@@ -244,7 +254,7 @@ def chute(model):
         if offset == -9:
             path = path[:-3]
         tube(b, np.array(path, float), 1.1, SILVER)
-    for y, z in [(365, 0), (302, 0), (245, 1), (210, 13)]:
+    for y, z in [(365, 0), (302, 0), (245, 1), (225, 7)]:
         tube(
             b,
             np.array(
@@ -321,6 +331,13 @@ def returns(model):
     b.finish('guides', model)
 
 
+def stand_xy(u, v):
+    # One rigid frame for the shop plinth, the post and its front screw.
+    slope = .42
+    c = 1 / math.hypot(1, slope)
+    return 58.5 + c*(u + slope*v), 162.75 + c*(v - slope*u)
+
+
 def shop(model):
     b = bm.Builder('mart.arch')
     # Two independent jambs leave the shop entrance open at ball height.
@@ -329,13 +346,18 @@ def shop(model):
         [(61, 155), (78, 148), (83, 167), (96, 190), (83, 197), (72, 179), (61, 177)],
     ]:
         solid(b, loop, 0, 15, WHITE, (167, 162, 167), 1.6)
-    solid(b, [(36, 158), (72, 148), (81, 166), (45, 179)], 15, 22, WHITE, (155, 151, 156), 2)
+    plinth = [stand_xy(u, v) for u, v in [(-19, -11), (19, -11), (19, 11), (-19, 11)]]
+    solid(b, plinth, 15, 22, WHITE, (155, 151, 156), 2)
     b.finish('guides', model)
     # The switches face down the table, normal to the diagonal opening.
     b = bm.Builder('mart.targets')
-    for x, y, colour in [(57, 214, RED), (91, 199, BLUE)]:
+    # Centre the red switch on the (51,212) to (64,205) end face,
+    # three units forward along its normal.
+    for x, y, colour in [(59, 211.3, RED), (91, 199, BLUE)]:
 
         def point(u, v, d, x=x, y=y):
+            # Six-pixel signs on eight-pixel faces, at the same contacts.
+            u, v = .75 * u, .75 * v
             return b.vert(x + 0.91 * u + 0.41 * d, y - 0.41 * u + 0.91 * d - 0.55 * v, 8 + v)
 
         last = None
@@ -351,6 +373,17 @@ def shop(model):
     monitor(model)
 
 
+def monitor_point(x, y, z):
+    # Undo the artwork's diagonal baseline before turning the whole case
+    # in the same frame as the post. The glass uses this transform too.
+    a = math.atan2(13, 37)
+    c, s = math.cos(a), math.sin(a)
+    u, v, d = x - 46, y - 152, z - 61
+    dy = s * u + c * v
+    px, py = stand_xy(c * u - s * v, -8 + .6 * dy + .8 * d)
+    return px, py, 66 - .8 * dy + .6 * d
+
+
 def monitor(model):
     # The display sprite is drawn on the inclined plane at local z=61.
     # Trace the clipped corners of its aperture, then build outwards.
@@ -359,20 +392,27 @@ def monitor(model):
     umber = (99, 79, 74)
     seam = (51, 42, 48)
     b = bm.Builder('mart.stand')
+    def post(u, v, z):
+        # Rake the column towards the case along the plinth's depth axis.
+        return stand_xy(u, v - .17 * max(0, z - 27))
+
     # Layered enamel foot and socket, aligned with the diagonal shop arch.
     foot = bm.rounded_rect((-14, -8, 14, 8), (4, 4, 4, 4), step=1.2)
     last = None
     for scale, z, shade in [(1, 22, seam), (1, 23, seam), (.96, 24, pewter), (.9, 25, chalk),
                              (.74, 25, WHITE), (.7, 26, umber), (.68, 27, pewter), (.54, 46, chalk),
                              (.6, 47, pewter), (.64, 48, seam), (.64, 52, umber)]:
-        row = [b.vert(53 + u * scale, 158 + (v - .32 * u) * scale, z) for u, v in foot]
+        row = [b.vert(*post(u * scale, v * scale, z), z) for u, v in foot]
         if last:
             b.strip(last, row, shade, smooth=True)
         last = row
     b.face(last, pewter)
+    # Seat the back of the post inside the tilted case, behind the glass.
+    socket = [post(u, v, 52) for u, v in [(-5, -4), (5, -4), (5, -1), (-5, -1)]]
+    solid(b, socket, 51, 53, umber, seam, .4)
 
     def front(u, v, d):
-        return b.vert(54 + .95 * u + .3 * d, 163 - .3 * u + .95 * d - .24 * v, 37 + v)
+        return b.vert(*post(u, 5 + d, 37 + v), 37 + v)
 
     last = None
     for radius, depth, shade in [(4.6, -2, seam), (4.6, 1, seam), (4.1, 1.6, umber),
@@ -452,95 +492,127 @@ def monitor(model):
         tube(b, np.array([a + 0.15 * v + [0, 0, 3.4], a + 0.5 * v + [0, 0, 3.4]]), 0.65, pewter)
     # Incline the entire chassis, including the aerials, around the glass.
     for vertex in b.bm.verts:
-        vertex.co.x += 3
-        dy, dz = -vertex.co.y - 152, vertex.co.z - 61
-        vertex.co.y = -(152 + 0.8 * dy + 0.6 * dz)
-        vertex.co.z = 70 - 0.6 * dy + 0.8 * dz
+        x, y, z = monitor_point(vertex.co.x, -vertex.co.y, vertex.co.z)
+        vertex.co = (x, -y, z)
     b.finish('other', model)
 
 
 def pelipper_button(model):
-    # A recessed dark housing and a sloping button facing the ball.
-    # BG3's P already contains perspective. Sample the letter inside its
-    # border and let the bevel cast a real shadow on the sand.
+    # Rounded enamel switch. Build the rim and letter in the same inclined
+    # plane, with the socket embedded in the bank.
     b = bm.Builder('pelipper.button')
 
-    def panel(w, y, lo, hi):
-        return [b.vert(148.5 + u, y + 0.39 * u - 0.52 * z, z) for u, z in [(-w, hi), (w, hi), (w, lo), (-w, lo)]]
+    def point(u, v, depth):
+        z = 8.5 - v
+        return b.vert(148.5 + u, 187 + .39 * u - .52 * z + depth, z)
 
-    back = panel(7.5, 177, 0, 17)
-    rim = panel(7.5, 186, 0, 17)
-    lip = panel(6.6, 187, 1, 16)
-    face = panel(5.8, 187.5, 1.8, 15.2)
-    b.strip(back, rim, (92, 66, 33))
-    b.strip(rim, lip, (204, 202, 199))
-    b.strip(lip, face, (82, 66, 59))
-    b.face(back, STEEL)
+    def panel(w, h, depth, radius):
+        return [point(u, v, depth) for u, v in
+                bm.rounded_rect((-w, -h, w, h), (radius,) * 4, step=radius / 4)]
+
+    # The stone flares into the bank behind the thin metal trim.
+    back = panel(10, 10.4, -10, 3.8)
+    shoulder = panel(9.2, 9.6, -4.5, 3.3)
+    for vertex in back + shoulder:
+        x = vertex.co.x - 148.5
+        vertex.co.z = max(0, vertex.co.z * (1 + .055 * math.sin(.7*x)))
+    rim = panel(7.5, 8.5, -1.2, 2.6)
+    lip = panel(6.7, 7.7, .1, 2.2)
+    inset = panel(5.9, 6.9, .1, 1.8)
+    face = panel(5.5, 6.5, -.35, 1.5)
+    b.strip(back, shoulder, (245, 184, 67))
+    b.strip(shoulder, rim, (221, 145, 44))
+    b.strip(rim, lip, (111, 159, 200))
+    b.strip(lip, inset, WHITE)
+    b.strip(inset, face, (48, 78, 123))
+    b.face(face, (20, 42, 84))
+    b.face(back, (159, 87, 30))
     b.finish('guides', model)
+
+    # The five animation frames colour the same stem pixel on BG3.
+    # Sample its centre across a new outline, leaving the hole open.
     b = bm.Builder('pelipper.letter')
-    corners = panel(5.8, 187.5, 1.8, 15.2)
-    f = b.face(corners, WHITE, material=3, textured=True)
-    for loop in f.loops:
-        u, v = [(149, 168.8), (158.4, 172.6), (158.4, 184.9), (149, 181.6)][corners.index(loop.vert)]
-        loop[b.uv].uv = (u / 256, 1 - v / 512)
+    outer = bm.rounded_rect((-3.9, -4.9, 4.1, 1.85), (.65, 3.35, 3.35, .65), step=.48)
+    outer = [(u, v) for u, v in outer if u > 0]
+    outer += [(-1.25, 1.85), (-1.25, 4.9), (-3.9, 4.9), (-3.9, -4.9)]
+    inner = bm.rounded_rect((-1.25, -2.55, 1.6, -.5), (.16, 1, 1, .16), step=.32)
+    rings = [[(u, v, point(u, v, -.18)) for u, v in contour] for contour in (outer, inner)]
+    b.cap(rings, 0, WHITE, material=3, textured=True)
+    for face in b.bm.faces:
+        for loop in face.loops:
+            loop[b.uv].uv = (151 / 256, 1 - 173.5 / 512)
     obj = b.finish('other', model)
-    obj.data.materials[3] = bm.MATERIALS[0]  # Original printed P in the static preview.
+    obj.data.materials[3] = bm.MATERIALS[0]
     obj['live_bg3'] = True
     obj['lamp'] = True
 
 
 def lagoon(model):
     b = bm.Builder('lagoon')
-    # Interlocking chipped basalt blocks taper to the sand on both
-    # sides of the pool. Share a seeded profile between exports.
+    # Wind-worn sandstone. Keep each ledge a single colour across the
+    # facets so the light describes the shape. Tuck grass into the seams.
     rng = np.random.default_rng(42)
 
-    def rock(x, y, rx, ry, height):
-        angles = np.arange(7) * math.tau / 7 + rng.uniform(0, 0.6)
-        profile = [(rx * math.cos(a), ry * math.sin(a), rng.uniform(0.72, 1)) for a in angles]
+    def rock(x, y, rx, ry, height, grassy=False):
+        phase = rng.uniform(0, math.tau)
+        angles = np.arange(9) * math.tau / 9 + phase
+        profile = [(math.cos(a), math.sin(a), rng.uniform(.83, 1.08)) for a in angles]
+        lean = rng.uniform(-.24, .24)
+        sand = rng.choice([(245, 184, 67), (234, 162, 50), (255, 202, 81)])
         last = None
-        for scale, level, palette in [
-            (1, 0, ()),
-            (0.94, 0.46, [(147, 92, 9), (178, 120, 7), (201, 148, 8)]),
-            (0.72, 0.89, [(224, 172, 4), (190, 132, 7), (246, 202, 10)]),
-            (0.41, 1, [(252, 219, 28), (241, 192, 8), (211, 157, 3)]),
+        for radius, level, colour in [
+            (1, 0, None),
+            (.98, .32, (159, 87, 30)),
+            (.84, .71, (206, 126, 40)),
+            (.60, .94, sand),
+            (.43, 1, (110, 178, 40) if grassy else (255, 218, 112)),
         ]:
-            ring = [b.vert(x + dx * scale, y + dy * scale, height * level * h) for dx, dy, h in profile]
+            ring = [b.vert(x + rx * (dx * r * radius + lean * level),
+                           y + ry * dy * r * radius,
+                           height * level * (1 + .11 * dx - .08 * dy))
+                    for dx, dy, r in profile]
             if last:
-                for i in range(len(ring)):
-                    b.face([last[i - 1], last[i], ring[i], ring[i - 1]], palette[rng.integers(3)])
+                b.strip(last, ring, colour, smooth=True)
             last = ring
-        b.face(last, GOLD)
+        b.face(last, (155, 214, 52) if grassy else (255, 222, 129))
 
+    # Leave the ramp exit, the P switch and the two live digits clear.
     for block in [
-        (141, 113, 8, 12, 14),
-        (145, 118, 5, 9, 9),
-        (171, 120, 6, 11, 10),
-        (175, 129, 9, 12, 12),
-        (183, 137, 10, 11, 16),
-        (193, 148, 9, 12, 15),
-        (201, 157, 8, 11, 14),
-        (206, 166, 6, 10, 13),
-        (209, 175, 5, 10, 11),
-        (145, 159, 9, 10, 15),
-        (154, 157, 10, 11, 19),
-        (165, 153, 10, 11, 19),
-        (176, 151, 11, 12, 20),
-        (186, 152, 8, 10, 17),
-        (178, 160, 9, 9, 16),
-        (168, 167, 9, 12, 20),
-        (158, 168, 8, 12, 21),
-        (140, 171, 6, 13, 16),
-        (151, 168, 9, 9, 22),
-        (162, 179, 7, 13, 17),
-        (159, 191, 6, 11, 15),
-        (155, 201, 7, 10, 15),
-        (150, 210, 6, 10, 13),
-        (155, 213, 4, 7, 9),
-        (159, 204, 4, 9, 10),
-        (163, 194, 4, 9, 12),
+        (141, 112, 8, 12, 12, True), (145, 119, 5, 8, 7),
+        (172, 120, 7, 11, 9), (178, 131, 9, 13, 12),
+        (186, 139, 10, 12, 15, True), (195, 149, 10, 12, 12),
+        (203, 160, 8, 13, 14, True), (209, 173, 5, 11, 8),
+        (146, 158, 10, 11, 13), (155, 155, 11, 12, 18, True),
+        (165, 152, 11, 12, 16), (176, 152, 12, 12, 19, True),
+        (185, 153, 9, 9, 12), (177, 161, 10, 8, 13),
+        (168, 166, 10, 12, 17), (159, 168, 10, 13, 20, True),
+        (140, 171, 6, 12, 14), (150, 168, 11, 10, 19, True),
+        (163, 180, 7, 14, 14), (160, 191, 6, 12, 11, True),
+        (157, 202, 6, 11, 10), (154, 211, 6, 9, 7),
+        (151, 215, 4, 5, 4), (161, 204, 4, 8, 6), (165, 192, 4, 9, 7),
     ]:
         rock(*block)
+
+    # Folded blades fan out from a buried root, with a lighter ridge.
+    for x, y, z, size in [(141, 112, 10, 5), (187, 140, 13, 6), (203, 160, 12, 5),
+                          (152, 156, 15, 7), (145, 168, 16, 5), (160, 169, 17, 7),
+                          (167, 174, 13, 5), (160, 192, 9, 5), (155, 206, 6, 4)]:
+        for i in range(7):
+            a = i * 2.4
+            dx, dy = math.cos(a), math.sin(a)
+            length = size * rng.uniform(.7, 1.25)
+
+            def blade(u, v, h):
+                return b.vert(x + length * (dx * u - dy * v),
+                              y + length * (dy * u + dx * v), z + length * h)
+
+            root = blade(0, 0, -.38)
+            ridge = blade(.37, 0, .74)
+            tip = blade(1, 0, rng.uniform(.55, 1.12))
+            for side, colour in [(1, (117, 211, 41)), (-1, (22, 151, 60))]:
+                edge = blade(.43, .25 * side, .51)
+                b.face([root, ridge, edge], (15, 111, 54))
+                b.face([ridge, tip, edge], colour)
     for x in (98, 119):
         solid(b, bm.rounded_rect((x - 3, 102, x + 3, 122), (2,) * 4), 0, 13, WHITE, STEEL, 1)
     b.finish('guides', model)

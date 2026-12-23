@@ -31,7 +31,7 @@ import sys
 os.environ.setdefault("PYOPENGL_PLATFORM", "egl")
 import numpy as np  # noqa: E402
 from OpenGL import EGL, GL  # noqa: E402
-from PIL import Image, ImageDraw, ImageFont  # noqa: E402
+from PIL import Image, ImageDraw  # noqa: E402
 
 HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE / "scripts"))
@@ -554,7 +554,7 @@ def bones(name):
             box = [[round(f(p[k] for p in used), 2) for k in range(3)] for f in (min, max)]
             print("part %d: %d triangles, %d pieces, box %s" % (i, len(model.parts[i][1]) // 3, len(model.islands(i)), box))
     if model.rigged:
-        import boss_models as B, catch_models as C
+        import catch_models as C
         nodes, world = model.doc["nodes"], {}
         joints = set(model.doc["skins"][0]["joints"])
         def visit(i, parent):

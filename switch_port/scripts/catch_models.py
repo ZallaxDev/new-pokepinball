@@ -28,6 +28,7 @@ import re
 import struct
 import sys
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -37,7 +38,7 @@ from ruby_models import decode, simplify  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 PITCH = math.radians(42)  # the default desktop camera
 MAX_TRIANGLES = int(os.environ.get("CATCH_MAX_TRIANGLES", "4000"))
-MAX_TEXTURE = 256  # longest side of a body texture
+MAX_TEXTURE = 512  # longest side of a body texture (the other parts' half)
 PAD = 4  # replicated border around each texture region, for mipmaps
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 
@@ -913,11 +914,26 @@ def lay_irises(model, config, specs, poses, images, maps, cells):
         model.parts[over][1][:] = []
 
 
+LARGEST = 4096  # an atlas side that every GPU the game runs on takes
+
+
 def pack_texture(images):
     """Shelf-pack the regions with replicated borders; returns the atlas and
-    each region's rectangle."""
+    each region's rectangle. The shelves widen while the atlas would be
+    taller than LARGEST."""
     width = max(256, max(im.width for im in images) + 2 * PAD)
     width = (width + 3) // 4 * 4
+    while True:
+        atlas, rects = shelves(images, width)
+        if atlas.height <= LARGEST or width >= LARGEST:
+            break
+        width = min(LARGEST, width * 2)
+    if max(atlas.size) > LARGEST:
+        sys.exit("catch_models.py: an atlas of %dx%d" % atlas.size)
+    return atlas, rects
+
+
+def shelves(images, width):
     order = sorted(range(len(images)), key=lambda i: -images[i].height)
     rects = [None] * len(images)
     x = y = shelf = 0
@@ -1017,8 +1033,10 @@ def build(name, glb, config):
 
 
 def rgb565(atlas):
-    return struct.pack("<%dH" % (atlas.width * atlas.height), *(
-        (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3) for r, g, b in struct.iter_unpack("BBB", atlas.tobytes())))
+    """The picture as RGB565, each channel rounded to the nearest level."""
+    a = np.asarray(atlas.convert("RGB"), dtype=np.uint32)
+    r, g, b = ((a[..., k] * m + 127) // 255 for k, m in ((0, 31), (1, 63), (2, 31)))
+    return (r << 11 | g << 5 | b).astype("<u2").tobytes()
 
 
 def bake(name, glb, config):

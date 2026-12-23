@@ -746,7 +746,9 @@ def models(out, sources):
     pen.rectangle((128, 29, 191, 35), fill="#15152a")
     pen.ellipse((149, 21, 171, 43), fill="white", outline="#15152a", width=5)
     atlas.paste(art, (192, 704))
-    pixels = [(r >> 3) << 11 | (g >> 2) << 5 | (b >> 3) for r, g, b in struct.iter_unpack("BBB", atlas.tobytes())]
+    # Each channel rounded to the nearest level (catch_models.rgb565).
+    pixels = [((r * 31 + 127) // 255) << 11 | ((g * 63 + 127) // 255) << 5 | ((b * 31 + 127) // 255)
+              for r, g, b in struct.iter_unpack("BBB", atlas.tobytes())]
     (out / "sheet.bin").write_bytes(struct.pack("<%dH" % len(pixels), *pixels))
 
 
