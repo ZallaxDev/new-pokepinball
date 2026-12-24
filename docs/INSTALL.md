@@ -3,10 +3,7 @@
 No build carries anything of the original game. On the first run each one asks for your language and
 your ROM and downloads the 3D models; after that the game can be played offline.
 
-<!-- RELEASE DAY: "Builds are on the repository's releases page.", and nothing more. -->
-Builds are on the repository's
-[releases page](../../../releases) once there is a release; until then,
-[build them yourself](BUILDING.md).
+Builds are on the repository's [releases page](../../../releases).
 
 ## What you need
 

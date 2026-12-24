@@ -3,8 +3,9 @@
 All notable changes for players and for people building the project. Contributors are credited
 on the change they made.
 
-<!-- RELEASE DAY: the date in place of "unreleased", and the link to the release under it. -->
-## 1.0.0 — unreleased
+## 1.0.0 — December 2026
+
+[Download](../../releases/tag/v1.0.0)
 
 The first public release: *Pokémon Pinball: Ruby & Sapphire* remastered for PC (Linux, Windows),
 Android and Nintendo Switch, on the pret decompilation, with none of the game in the repository or

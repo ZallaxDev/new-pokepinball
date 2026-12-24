@@ -87,17 +87,14 @@ Click a picture to see it full size.
 
 ## Download and install
 
-<!-- RELEASE DAY: take out the second sentence, and link each file below to
-     ../../releases/latest/download/FILE. -->
-Builds are published on the **[releases page](../../releases)**. There is no release yet: until
-the first one, [build it yourself](docs/BUILDING.md).
+Builds are published on the **[releases page](../../releases)**; these links are always the latest one's.
 
 | Platform | File | Needs |
 | :--- | :--- | :--- |
-| Windows | `new-pokepinball-windows.zip` | Windows 10 or later, 64-bit; OpenGL 4.3 |
-| Linux | `new-pokepinball-linux-x86_64.AppImage` | x86-64, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3 or newer); OpenGL 4.3 |
-| Android | `new-pokepinball-android.apk` | Android 8.0 or later, with OpenGL ES 3.1; arm64 phones and x86-64 |
-| Switch | `new-pokepinball-import.nro` | A Switch that runs homebrew |
+| Windows | [`new-pokepinball-windows.zip`](../../releases/latest/download/new-pokepinball-windows.zip) | Windows 10 or later, 64-bit; OpenGL 4.3 |
+| Linux | [`new-pokepinball-linux-x86_64.AppImage`](../../releases/latest/download/new-pokepinball-linux-x86_64.AppImage) | x86-64, glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, SteamOS 3 or newer); OpenGL 4.3 |
+| Android | [`new-pokepinball-android.apk`](../../releases/latest/download/new-pokepinball-android.apk) | Android 8.0 or later, with OpenGL ES 3.1; arm64 phones and x86-64 |
+| Switch | [`new-pokepinball-import.nro`](../../releases/latest/download/new-pokepinball-import.nro) | A Switch that runs homebrew |
 
 > [!NOTE]
 > **The online ranking is only in the official builds**, the ones on the releases page.
