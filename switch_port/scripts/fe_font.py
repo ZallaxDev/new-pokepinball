@@ -11,8 +11,9 @@ neither the fonts nor this script.
 
 The letters: those of every language the game is in or will be (English,
 Spanish, French, German, Italian, Portuguese, Japanese's kana and
-punctuation), and any other the text tables (texts/*.txt, texts/dex/*.txt) use, such as the
-Japanese texts' kanji. Noto Sans has no Japanese: what it lacks comes from
+punctuation), and any other the text tables (texts/*.txt, texts/dex/*.txt, texts/news/*.txt) use, such as the
+Japanese texts' kanji; and those of a second set (scripts/texts.py's
+TEXTS_SET) when TEXTS_MORE names its folder. Noto Sans has no Japanese: what it lacks comes from
 Noto Sans CJK JP, same weights and licence (CJK_DIR/NotoSansCJK-WEIGHT.ttc,
 its first face, the Japanese one).
 
@@ -60,7 +61,11 @@ MAX_ATLAS_H = 4096  # what every GPU the game runs on takes
 def table_chars():
     """The letters the text tables use."""
     used = set()
-    for path in glob.glob(os.path.join(TEXTS, '*.txt')) + glob.glob(os.path.join(TEXTS, 'dex', '*.txt')):
+    paths = glob.glob(os.path.join(TEXTS, '*.txt')) + glob.glob(os.path.join(TEXTS, 'dex', '*.txt'))
+    paths += glob.glob(os.path.join(TEXTS, 'news', '*.txt'))
+    if os.environ.get('TEXTS_MORE'):
+        paths += glob.glob(os.path.join(os.environ['TEXTS_MORE'], '*.txt'))
+    for path in paths:
         with open(path, encoding='utf-8') as file:
             used |= {c for c in file.read() if ord(c) >= 32 and c != '﻿'}
     return used

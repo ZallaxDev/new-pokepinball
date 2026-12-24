@@ -12,17 +12,21 @@
  * to copy when PINBALL_DATA_DIR is missing; also Windows), PINBALL_HEADLESS=1 (hidden
  * window, no audio, no frame pacing), PINBALL_EXIT_FRAME=N (quit after
  * frame N), PINBALL_SIZE=WxH (the screen's size, default 1280x720),
- * PINBALL_KEYBOARD=1 (the first run names the keys, as without a controller).
+ * PINBALL_KEYBOARD=1 (the first run names the keys, as without a controller),
+ * PINBALL_PAD=xbox, ps3, ps4 or ps5 (the buttons named and set as those
+ * controllers have them, without one).
  * Android (__ANDROID__, android_port/): OpenGL ES 3.2, data in the app's
  * folder on shared storage, bundled files from the APK's assets, touch
  * controls (nx_touch.c), the Back key as B (the options on a board).
  * Input scripts can touch too: "<frame> TOUCH <id> down|move|up <x> <y>",
- * x and y from 0 to 1 across the picture.
+ * x and y from 0 to 1 across the picture; and turn the mouse's wheel:
+ * "<frame> WHEEL <notches>" (up is more than 0).
  *
- * Video is OpenGL 3.3 core: each frame is drawn into an output framebuffer
+ * Video is OpenGL 4.3 core (ES 3.2 on Android, deko3d on the Switch): each
+ * frame is drawn into an output framebuffer
  * the screen's size (1920x1080 docked, 1280x720 handheld on Switch): the 3D
  * table (src/nx_table.c, which renders and post-processes on its own) or the
- * GBA picture scaled, then the options menu (src/nx_menu.c) when open; it
+ * GBA picture scaled, then the options menu (src/fe_options.c) when open; it
  * is dumped when asked, and shown. While the menu is open the game waits in
  * NxPlatform_EndFrame.
  */
@@ -44,6 +48,7 @@
 #include <pwd.h>
 #endif
 
+#include "fe_addon.h"
 #include "fe_draw.h"
 #include "fe_first_run.h"
 #include "fe_intro.h"
@@ -68,8 +73,13 @@
 #include "nx_product.h"
 #include "nx_update.h"
 #include "nx_rom.h"
+#ifdef ONLINE
+#include "online_client_game.h"
+#include "online_http.h"
+#endif
 #include "nx_rumble.h"
 #include "nx_settings.h"
+#include "nx_sockets.h"
 #include "nx_sfx.h"
 #include "nx_music.h"
 #include "nx_table.h"
@@ -120,13 +130,7 @@ enum
     GBA_DOWN = 1 << 7,
     GBA_R = 1 << 8,
     GBA_L = 1 << 9,
-    /* Not GBA keys: the port's own (the 3D table's camera on a board). */
-    NX_KEY_X = 1 << 10,
-    NX_KEY_Y = 1 << 11,
-    NX_KEY_ZL = 1 << 12,
-    NX_KEY_ZR = 1 << 13,
-    NX_KEY_STICK_LEFT = 1 << 14, /* the right stick, pushed left or right */
-    NX_KEY_STICK_RIGHT = 1 << 15,
+    /* (The port's own, NX_KEY_*: nx_platform.h.) */
 };
 
 static char sDataDir[512];
@@ -199,6 +203,7 @@ static bool sAudioRunning; /* the device unpaused: the queue was filled once */
 static int sAudioOutRate;  /* what the device opened at */
 static float sSincTable[AUDIO_PHASES + 1][AUDIO_TAPS];
 static SDL_GameController *sPads[8];
+static int sPadStyle[8]; /* NX_PAD_* */
 
 static uint8_t *sSram;
 static uint32_t sSramSize;
@@ -210,12 +215,14 @@ static unsigned sDumpCount;
 #define MAX_SCRIPT_STEPS 4096
 static uint32_t sScriptFrame[MAX_SCRIPT_STEPS];
 static uint16_t sScriptKeys[MAX_SCRIPT_STEPS];
-static int8_t sScriptLook[MAX_SCRIPT_STEPS];
+static int8_t sScriptLook[MAX_SCRIPT_STEPS], sScriptZoom[MAX_SCRIPT_STEPS];
 static unsigned sScriptSteps, sScriptNext;
 static uint16_t sScriptHeld;
 static int sScriptLookHeld; /* -1 up, 1 down the table */
+static int sScriptZoomHeld; /* L3 -1, R3 1 */
 static bool sGuideScripted; /* guide=1 */
-/* Scripted fingers (TOUCH lines). */
+/* Scripted fingers (TOUCH lines), and the wheel (its phase; y, the notches). */
+#define SCRIPT_WHEEL (-1)
 #define MAX_SCRIPT_TOUCHES 1024
 static struct
 {
@@ -612,6 +619,11 @@ void NxPlatform_Fatal(const char *message)
         consoleUpdate(NULL);
     }
     consoleExit(NULL);
+#ifdef ONLINE
+    OnlineClient_Stop();
+    if (!OnlineHttp_Stop()) /* (as in NxPlatform_Shutdown) */
+        svcExitProcess();
+#endif
 #else
     /* Never closed without a word. */
     if (!sHeadless)
@@ -622,12 +634,12 @@ void NxPlatform_Fatal(const char *message)
 
 /* ── Input ────────────────────────────────────────────────────────────── */
 
-static uint16_t ParseKeys(char *text, int8_t *look)
+static uint16_t ParseKeys(char *text, int8_t *look, int8_t *zoom)
 {
     static const char *const names[] = {"A", "B", "SELECT", "START", "RIGHT", "LEFT", "UP", "DOWN", "R", "L", "X", "Y", "ZL", "ZR"};
     uint16_t keys = 0;
 
-    *look = 0;
+    *look = *zoom = 0;
     if (strcmp(text, "-") == 0)
         return 0;
     for (char *tok = strtok(text, "+"); tok != NULL; tok = strtok(NULL, "+"))
@@ -637,6 +649,8 @@ static uint16_t ParseKeys(char *text, int8_t *look)
                 keys |= 1 << i;
         if (strcmp(tok, "LOOKUP") == 0 || strcmp(tok, "LOOKDOWN") == 0)
             *look = tok[4] == 'U' ? -1 : 1;
+        if (strcmp(tok, "L3") == 0 || strcmp(tok, "R3") == 0)
+            *zoom = tok[0] == 'L' ? -1 : 1;
     }
     return keys;
 }
@@ -662,10 +676,20 @@ static void AddScriptLine(const char *line)
         }
         return;
     }
+    if (line[0] != '#' && sscanf(line, "%lu WHEEL %f", &frame, &y) == 2)
+    {
+        if (sScriptTouches < MAX_SCRIPT_TOUCHES)
+        {
+            sScriptTouch[sScriptTouches].frame = (uint32_t)frame;
+            sScriptTouch[sScriptTouches].phase = SCRIPT_WHEEL, sScriptTouch[sScriptTouches].y = y;
+            sScriptTouches++;
+        }
+        return;
+    }
     if (sScriptSteps >= MAX_SCRIPT_STEPS || line[0] == '#' || sscanf(line, "%lu %95s", &frame, keys) != 2)
         return;
     sScriptFrame[sScriptSteps] = (uint32_t)frame;
-    sScriptKeys[sScriptSteps] = ParseKeys(keys, &sScriptLook[sScriptSteps]);
+    sScriptKeys[sScriptSteps] = ParseKeys(keys, &sScriptLook[sScriptSteps], &sScriptZoom[sScriptSteps]);
     sScriptSteps++;
 }
 
@@ -729,10 +753,19 @@ bool NxPlatform_Scripted(void)
 static void StepInputScript(void)
 {
     while (sScriptNext < sScriptSteps && sScriptFrame[sScriptNext] <= sFrameCount)
-        sScriptLookHeld = sScriptLook[sScriptNext], sScriptHeld = sScriptKeys[sScriptNext++];
+        sScriptLookHeld = sScriptLook[sScriptNext], sScriptZoomHeld = sScriptZoom[sScriptNext],
+        sScriptHeld = sScriptKeys[sScriptNext++];
     while (sScriptTouchNext < sScriptTouches && sScriptTouch[sScriptTouchNext].frame <= sFrameCount)
     {
         const int i = sScriptTouchNext++;
+
+        if (sScriptTouch[i].phase == SCRIPT_WHEEL)
+        {
+            SDL_Event e = {.wheel = {.type = SDL_MOUSEWHEEL, .y = (int)sScriptTouch[i].y, .preciseY = sScriptTouch[i].y}};
+
+            SDL_PushEvent(&e);
+            continue;
+        }
         NxTouch_Finger(1000 + sScriptTouch[i].id, sScriptTouch[i].phase, sScriptTouch[i].x * sWidth,
                        sScriptTouch[i].y * sHeight);
     }
@@ -757,48 +790,54 @@ const char *NxPlatform_KeyLabel(char letter)
     return names[i];
 }
 
+/* What each key of the keyboard does (0: nothing here). */
+static uint16_t KeyboardKey(SDL_Scancode code)
+{
+    static const struct
+    {
+        SDL_Scancode code;
+        uint16_t key;
+    } kKeys[] = {
+        {SDL_SCANCODE_X, GBA_A},          {SDL_SCANCODE_RSHIFT, GBA_A},     {SDL_SCANCODE_Z, GBA_B},
+        {SDL_SCANCODE_BACKSPACE, GBA_SELECT}, {SDL_SCANCODE_RETURN, GBA_START}, {SDL_SCANCODE_RIGHT, GBA_RIGHT},
+        {SDL_SCANCODE_LEFT, GBA_LEFT},    {SDL_SCANCODE_UP, GBA_UP},        {SDL_SCANCODE_DOWN, GBA_DOWN},
+        {SDL_SCANCODE_S, NX_KEY_ZR},      {SDL_SCANCODE_SLASH, NX_KEY_ZR},  {SDL_SCANCODE_A, NX_KEY_ZL},
+        {SDL_SCANCODE_LSHIFT, NX_KEY_ZL}, {SDL_SCANCODE_W, GBA_R},          {SDL_SCANCODE_Q, GBA_L},
+        {SDL_SCANCODE_E, NX_KEY_X},       {SDL_SCANCODE_TAB, NX_KEY_Y},
+    };
+
+    if (FeAddon_Typing())
+        return 0;
+    if (code == SDL_SCANCODE_ESCAPE && (FeFirstRun_Active() || FeAddon_IsOpen())) /* (elsewhere PollEvents) */
+        return GBA_B;
+    for (unsigned i = 0; i < sizeof(kKeys) / sizeof(kKeys[0]); i++)
+        if (kKeys[i].code == code)
+            return kKeys[i].key;
+    return 0;
+}
+
 static uint16_t KeyboardKeys(void)
 {
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    int count;
+    const Uint8 *k = SDL_GetKeyboardState(&count);
     uint16_t keys = 0;
 
-    if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RSHIFT])
-        keys |= GBA_A;
-    if (k[SDL_SCANCODE_Z])
-        keys |= GBA_B;
-    if (k[SDL_SCANCODE_ESCAPE] && FeFirstRun_Active()) /* (elsewhere PollEvents) */
-        keys |= GBA_B;
-    if (k[SDL_SCANCODE_BACKSPACE])
-        keys |= GBA_SELECT;
-    if (k[SDL_SCANCODE_RETURN])
-        keys |= GBA_START;
-    if (k[SDL_SCANCODE_RIGHT])
-        keys |= GBA_RIGHT;
-    if (k[SDL_SCANCODE_LEFT])
-        keys |= GBA_LEFT;
-    if (k[SDL_SCANCODE_UP])
-        keys |= GBA_UP;
-    if (k[SDL_SCANCODE_DOWN])
-        keys |= GBA_DOWN;
-    if (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_SLASH])
-        keys |= NX_KEY_ZR;
-    if (k[SDL_SCANCODE_A] || k[SDL_SCANCODE_LSHIFT])
-        keys |= NX_KEY_ZL;
-    if (k[SDL_SCANCODE_W])
-        keys |= GBA_R;
-    if (k[SDL_SCANCODE_Q])
-        keys |= GBA_L;
-    if (k[SDL_SCANCODE_E])
-        keys |= NX_KEY_X;
-    if (k[SDL_SCANCODE_TAB])
-        keys |= NX_KEY_Y;
+    sKeyLook = 0;
+    if (FeAddon_Typing())
+        return 0;
+    for (int i = 0; i < count; i++)
+        if (k[i])
+            keys |= KeyboardKey((SDL_Scancode)i);
     /* R and F: up and down the table, as the right stick (RightStickY). */
     sKeyLook = (k[SDL_SCANCODE_F] ? 1.0f : 0) - (k[SDL_SCANCODE_R] ? 1.0f : 0);
     return keys;
 }
 
-/* The right stick's up or down as last read (PadKeys). */
+/* As last read (PadKeys): the right stick's up or down, and the sticks
+ * pressed in (the right one 1, the left one -1, both 0). */
 static float sRightY;
+static int sSticksIn;
+static bool sAnyStickIn;
 
 static float StickAxis(Sint16 v)
 {
@@ -822,89 +861,209 @@ static void TurnDirection(int *x, int *y)
         *x = -sy, *y = sx;
 }
 
-static uint16_t PadKeys(void)
+int NxPlatform_SticksIn(void)
 {
-    uint16_t keys = 0;
+    return sScriptZoomHeld != 0 ? sScriptZoomHeld : sSticksIn;
+}
+
+/* A stick pressed in leans with the thumb, and that is not a direction: from
+ * the press until it is upright again, it gives only those it already gave
+ * (a flipper held with it stays up). */
+typedef struct
+{
+    bool leans;
+    uint16_t held;
+} StickPress;
+static StickPress sStickPress[8][2]; /* of each controller, the left one and the right one */
+
+static bool StickLeans(StickPress *s, bool in, int x, int y)
+{
+    s->leans = in || (s->leans && (abs(x) > 8000 || abs(y) > 8000));
+    return s->leans;
+}
+
+#define TRIGGER_DOWN 16000 /* how far a trigger is a button pressed */
+
+/* Whose buttons a controller has (NX_PAD_*): one SDL does not know, by its
+ * maker, else Xbox's, as most are. */
+static int PadStyle(SDL_GameController *pad)
+{
+#ifdef __SWITCH__
+    (void)pad;
+    return NX_PAD_NINTENDO;
+#else
+    switch (SDL_GameControllerGetType(pad))
+    {
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO:
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+    case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+#endif
+        return NX_PAD_NINTENDO;
+    case SDL_CONTROLLER_TYPE_PS3:
+        return NX_PAD_PS3;
+    case SDL_CONTROLLER_TYPE_PS4:
+        return NX_PAD_PS4;
+    case SDL_CONTROLLER_TYPE_PS5:
+        return NX_PAD_PS5;
+    case SDL_CONTROLLER_TYPE_XBOX360:
+    case SDL_CONTROLLER_TYPE_XBOXONE:
+        return NX_PAD_XBOX;
+    default:
+        break;
+    }
+    switch (SDL_GameControllerGetVendor(pad))
+    {
+    case 0x057e:
+        return NX_PAD_NINTENDO;
+    case 0x054c:
+        return NX_PAD_PS5;
+    default:
+        return NX_PAD_XBOX;
+    }
+#endif
+}
+
+/* The buttons' order on the controller that plays: the last one used. */
+static int sLeadStyle = NX_PAD_NINTENDO; /* (PINBALL_PAD=xbox, ps5...: pictures without one) */
+
+int NxPlatform_PadStyle(void)
+{
+    return sLeadStyle;
+}
+
+/* The menus' accept on the right, as Nintendo has it, not below. A controller
+ * whose buttons are swapped is one laid out as Nintendo's. */
+static bool AcceptsRight(int style)
+{
+    return style == NX_PAD_NINTENDO || gNxSettings.swapButtons;
+}
+
+bool NxPlatform_PadAcceptsRight(void)
+{
+    return AcceptsRight(sLeadStyle);
+}
+
+/* What the face buttons do now: the menus' (accept and back where the
+ * controller's maker has them), or by their place, on the table. */
+static bool sTableButtons;
+
+/* What a button of the controller in that place of sPads does.
+ * On the table, by position: the right face button is the GBA's A, the bottom
+ * one B (Nintendo's layout), the top and left ones the port's X and Y. In the
+ * menus A accepts and B goes back: on a controller that is not Nintendo's, the
+ * bottom one accepts and the right one goes back.
+ * Shoulders are the GBA's L and R, the triggers the port's ZL and ZR
+ * (the bridge makes the triggers the flippers on a board).
+ * The D-pad and the sticks turn with the picture on the first controller
+ * (SDL's first on the Switch is the handheld's Joy-Cons with player 1's; the
+ * picture turns only in handheld). */
+static uint16_t PadButtonKey(int index, int button, bool table)
+{
+    int dx = 0, dy = 0;
+
+    /* A console that names its buttons by their letters, laid out as
+     * Nintendo's: SDL's A, the bottom one, is on the right there. */
+    if (gNxSettings.swapButtons && button <= SDL_CONTROLLER_BUTTON_Y)
+        button ^= 1; /* (A and B, X and Y) */
+    if (!table && button <= SDL_CONTROLLER_BUTTON_B && !AcceptsRight(sPadStyle[index]))
+        button ^= 1;
+
+    switch (button)
+    {
+    case SDL_CONTROLLER_BUTTON_B:
+        return GBA_A;
+    case SDL_CONTROLLER_BUTTON_A:
+        return GBA_B;
+    case SDL_CONTROLLER_BUTTON_Y:
+        return NX_KEY_X;
+    case SDL_CONTROLLER_BUTTON_X:
+        return NX_KEY_Y;
+    case SDL_CONTROLLER_BUTTON_BACK:
+        return GBA_SELECT;
+    case SDL_CONTROLLER_BUTTON_START:
+        return GBA_START;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+        return GBA_R;
+    case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+        return GBA_L;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+        dx = 1;
+        break;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+        dx = -1;
+        break;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+        dy = 1;
+        break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP:
+        dy = -1;
+        break;
+    default:
+        return 0;
+    }
+    if (index == 0)
+        TurnDirection(&dx, &dy);
+    return dx > 0 ? GBA_RIGHT : dx < 0 ? GBA_LEFT : dy > 0 ? GBA_DOWN : GBA_UP;
+}
+
+static uint16_t PadKeys(bool table)
+{
+    uint16_t all = 0;
     float ry = 0;
+    int zoom = 0;
+    bool in = false;
 
     for (unsigned i = 0; i < sizeof(sPads) / sizeof(sPads[0]); i++)
     {
         SDL_GameController *pad = sPads[i];
-        int x, y, dx, dy;
+        uint16_t keys = 0, dirs;
+        int x, y;
+        bool leftIn, rightIn;
 
         if (pad == NULL)
             continue;
-        /* By position: the right face button is the GBA's A, the bottom one B
-         * (Nintendo's layout), the top and left ones the port's X and Y.
-         * Shoulders are the GBA's L and R, the triggers the port's ZL and ZR
-         * (the bridge makes the triggers the flippers on a board). */
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_B))
-            keys |= GBA_A;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_A))
-            keys |= GBA_B;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_Y))
-            keys |= NX_KEY_X;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_X))
-            keys |= NX_KEY_Y;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_BACK))
-            keys |= GBA_SELECT;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START))
-            keys |= GBA_START;
-        {
-            /* Each direction turned on its own (two opposite ones held stay two). */
-            static const int kDirs[4][3] = {{SDL_CONTROLLER_BUTTON_DPAD_RIGHT, 1, 0},
-                                            {SDL_CONTROLLER_BUTTON_DPAD_LEFT, -1, 0},
-                                            {SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0, 1},
-                                            {SDL_CONTROLLER_BUTTON_DPAD_UP, 0, -1}};
-
-            for (int d = 0; d < 4; d++)
-                if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)kDirs[d][0]))
-                {
-                    dx = kDirs[d][1], dy = kDirs[d][2];
-                    if (i == 0)
-                        TurnDirection(&dx, &dy);
-                    keys |= (dx > 0 ? GBA_RIGHT : 0) | (dx < 0 ? GBA_LEFT : 0) | (dy > 0 ? GBA_DOWN : 0)
-                          | (dy < 0 ? GBA_UP : 0);
-                }
-        }
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER))
-            keys |= GBA_R;
-        if (SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSHOULDER))
-            keys |= GBA_L;
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000)
+        leftIn = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_LEFTSTICK);
+        rightIn = SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+        zoom += rightIn - leftIn, in |= leftIn || rightIn;
+        /* (Each direction turned on its own: two opposite ones held stay two.) */
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
+            if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b))
+                keys |= PadButtonKey((int)i, b, table);
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > TRIGGER_DOWN)
             keys |= NX_KEY_ZR;
-        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000)
+        if (SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > TRIGGER_DOWN)
             keys |= NX_KEY_ZL;
-        /* The D-pad and the sticks turn with the picture on the first
-         * controller (SDL's first on the Switch is the handheld's Joy-Cons
-         * with player 1's; the picture turns only in handheld). */
         x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX);
         y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY);
         if (i == 0)
             TurnDirection(&x, &y);
         y = y > 32767 ? 32767 : y; /* (-32768 turned) */
         x = x > 32767 ? 32767 : x;
-        if (fabsf(StickAxis((Sint16)y)) > fabsf(ry))
+        dirs = x > 16000 ? NX_KEY_STICK_RIGHT : x < -16000 ? NX_KEY_STICK_LEFT : 0;
+        if (StickLeans(&sStickPress[i][1], rightIn, x, y))
+            dirs &= sStickPress[i][1].held;
+        else if (fabsf(StickAxis((Sint16)y)) > fabsf(ry))
             ry = StickAxis((Sint16)y);
-        if (x > 16000)
-            keys |= NX_KEY_STICK_RIGHT;
-        if (x < -16000)
-            keys |= NX_KEY_STICK_LEFT;
+        sStickPress[i][1].held = dirs;
+        keys |= dirs;
         x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
         y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
         if (i == 0)
             TurnDirection(&x, &y);
-        if (x > 16000)
-            keys |= GBA_RIGHT;
-        if (x < -16000)
-            keys |= GBA_LEFT;
-        if (y > 16000)
-            keys |= GBA_DOWN;
-        if (y < -16000)
-            keys |= GBA_UP;
+        dirs = (x > 16000 ? GBA_RIGHT : x < -16000 ? GBA_LEFT : 0) | (y > 16000 ? GBA_DOWN : y < -16000 ? GBA_UP : 0);
+        if (StickLeans(&sStickPress[i][0], leftIn, x, y))
+            dirs &= sStickPress[i][0].held;
+        sStickPress[i][0].held = dirs;
+        keys |= dirs;
+        if (keys != 0 || leftIn || rightIn)
+            sLeadStyle = sPadStyle[i];
+        all |= keys;
     }
     sRightY = ry;
-    return keys;
+    sSticksIn = zoom > 0 ? 1 : zoom < 0 ? -1 : 0, sAnyStickIn = in;
+    return all;
 }
 
 /* Not while an input script plays (the recorded games): it would stop them. */
@@ -934,22 +1093,152 @@ bool NxPlatform_KeyboardLeads(void)
     return sKeyboardLeads;
 }
 
+/* ── The controllers' and the keyboard's keys, once a frame ──────────────
+ *
+ * SDL may change their state at any moment (on Android from the system's own
+ * thread), so it is read once, as the frame's events are (PollEvents), and
+ * everything in the frame is given that reading: two of them would lose the
+ * press that came between. A press is also kept from its event: one that has
+ * ended by the reading lasts that frame all the same. */
+
+/* (Shorter than this, a button let go and pressed again is its contact
+ * trembling, not a finger.) */
+#define TAP_GAP_MS 20
+
+typedef struct
+{
+    uint16_t keys;    /* the frame's */
+    uint16_t pressed; /* by an event since the last reading */
+    uint16_t again;   /* those of them let go for a while before it */
+    uint16_t owed;    /* shown let go this frame, pressed in the next */
+    Uint32 upTime[16]; /* when it was let go, until it is pressed again */
+} Reading;
+
+static Reading sReadings[2];   /* the menus' buttons, the table's (sTableButtons) */
+static bool sTriggers[8][2];   /* as their last events left them */
+static bool sSwapped;          /* swapButtons in the last reading */
+static uint16_t RawKeys(void);
+static bool sPadPressed, sKeyPressed; /* a button, a key went down since the last reading */
+
+static void KeyEvent(Reading *r, uint16_t keys, bool down, Uint32 time)
+{
+    for (int i = 0; i < 16; i++)
+    {
+        if (!(keys & 1u << i))
+            continue;
+        if (!down)
+            r->upTime[i] = time != 0 ? time : 1;
+        else
+        {
+            if (r->upTime[i] != 0 && time - r->upTime[i] >= TAP_GAP_MS)
+                r->again |= 1u << i;
+            r->upTime[i] = 0; /* (a keyboard says "down" again while it is held) */
+            r->pressed |= 1u << i;
+        }
+    }
+}
+
+static void KeyboardEvent(const SDL_KeyboardEvent *e)
+{
+    sKeyPressed |= e->type == SDL_KEYDOWN && KeyboardKey(e->keysym.scancode) != 0;
+    for (int table = 0; table < 2; table++)
+        KeyEvent(&sReadings[table], KeyboardKey(e->keysym.scancode), e->type == SDL_KEYDOWN, e->timestamp);
+}
+
+/* The place in sPads of a controller that sent an event, or -1. */
+static int PadIndex(SDL_JoystickID id)
+{
+    for (unsigned i = 0; i < sizeof(sPads) / sizeof(sPads[0]); i++)
+        if (sPads[i] != NULL && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(sPads[i])) == id)
+            return (int)i;
+    return -1;
+}
+
+static void PadEvent(const SDL_Event *e)
+{
+    int index;
+
+    if (e->type == SDL_CONTROLLERAXISMOTION)
+    {
+        int right = e->caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT;
+        bool down = e->caxis.value > TRIGGER_DOWN;
+
+        if ((!right && e->caxis.axis != SDL_CONTROLLER_AXIS_TRIGGERLEFT) || (index = PadIndex(e->caxis.which)) < 0
+            || down == sTriggers[index][right])
+            return;
+        sTriggers[index][right] = down, sPadPressed |= down;
+        for (int table = 0; table < 2; table++)
+            KeyEvent(&sReadings[table], right ? NX_KEY_ZR : NX_KEY_ZL, down, e->caxis.timestamp);
+    }
+    else if ((index = PadIndex(e->cbutton.which)) >= 0)
+    {
+        sPadPressed |= e->type == SDL_CONTROLLERBUTTONDOWN;
+        for (int table = 0; table < 2; table++)
+            KeyEvent(&sReadings[table], PadButtonKey(index, e->cbutton.button, table),
+                     e->type == SDL_CONTROLLERBUTTONDOWN, e->cbutton.timestamp);
+    }
+}
+
+static void Read(Reading *r, uint16_t live)
+{
+    /* Shown in the last frame, held or as a tap that ended in it, and pressed
+     * again since: let go in this one, so that whoever looks for a new press
+     * finds it. */
+    uint16_t again = r->again & r->keys;
+    /* One more, come before the last could be shown: it is next. */
+    uint16_t late = r->again & r->owed;
+
+    r->keys = (live | r->pressed | r->owed) & ~again;
+    r->owed = again;
+    r->pressed = 0;
+    r->again = late;
+}
+
+/* The frame's reading, once its events are taken. */
+static void ReadDevices(void)
+{
+    static uint16_t sPadWas, sKeysWere;
+    static bool sStickWas, sLookWas;
+    uint16_t keyboard, pad = 0, before = RawKeys();
+
+    if (sHeadless)
+        return;
+    keyboard = KeyboardKeys();
+    for (int table = 0; table < 2; table++)
+        Read(&sReadings[table], (pad = PadKeys(table)) | keyboard);
+    /* (R and F look without a key of the GBA's: KeyboardKeys.) */
+    /* The last one pressed leads, a tap already over too (some keys are only
+     * the keyboard's); what is only held on the other does not take it back. */
+    if ((pad & ~sPadWas) != 0 || sPadPressed || (sAnyStickIn && !sStickWas))
+        sKeyboardLeads = false;
+    else if ((keyboard & ~sKeysWere) != 0 || sKeyPressed || (sKeyLook != 0 && !sLookWas))
+        sKeyboardLeads = true;
+    sPadWas = pad, sKeysWere = keyboard, sStickWas = sAnyStickIn, sLookWas = sKeyLook != 0;
+    sPadPressed = sKeyPressed = false;
+    /* The option just changed: what is held means something else now. */
+    if (sSwapped != (gNxSettings.swapButtons != 0))
+        sSwapped = !sSwapped, sKeysMasked |= RawKeys() & ~before;
+}
+
+void NxPlatform_SetTableButtons(bool table)
+{
+    uint16_t before;
+
+    if (table == sTableButtons)
+        return;
+    /* A button that means something else from here on waits to be let go: the
+     * one that nudged does not answer the question that has just come up, nor
+     * the one that closed the pause nudge. */
+    before = RawKeys();
+    sTableButtons = table;
+    sKeysMasked |= RawKeys() & ~before;
+}
+
 static uint16_t RawKeys(void)
 {
-    uint16_t keys = sScriptHeld;
+    uint16_t keys = sScriptHeld | sReadings[sTableButtons].keys;
 
-    if (!sHeadless)
-    {
-        uint16_t pad = PadKeys(), keyboard = KeyboardKeys();
-
-        keys |= keyboard | pad;
-        /* (R and F look without a key of the GBA's: KeyboardKeys.) */
-        if (pad != 0 || keyboard != 0 || sKeyLook != 0)
-            sKeyboardLeads = pad == 0;
-        if (sKeyLook != 0)
-            NxTouch_OtherInput();
-    }
-    if (keys != 0)
+    if (keys != 0 || sKeyLook != 0 || sAnyStickIn)
         NxTouch_OtherInput();
     keys |= NxTouch_Keys();
     /* Back: never B on a board, where B would nudge (the board opens the
@@ -959,17 +1248,27 @@ static uint16_t RawKeys(void)
     return keys;
 }
 
+/* Those held now, but for the ones that wait to be let go. */
+static uint16_t HeldKeys(void)
+{
+    uint16_t keys = RawKeys();
+
+    sKeysMasked &= keys;
+    return keys & ~sKeysMasked;
+}
+
+uint16_t NxPlatform_TouchKeys(void)
+{
+    return Recording() ? 0 : NxTouch_Keys() & ~sKeysMasked;
+}
+
 uint16_t NxPlatform_Keys(void)
 {
-    uint16_t keys;
-
 #ifdef ROM_IMPORT
     if (sRecord.on) /* (the player's are ShowRecording's) */
         return sScriptHeld;
 #endif
-    keys = RawKeys();
-    sKeysMasked &= keys;
-    return keys & ~sKeysMasked;
+    return HeldKeys();
 }
 
 #ifdef __ANDROID__
@@ -1015,7 +1314,13 @@ static void OpenPad(int index)
             sPads[i] = SDL_GameControllerOpen(index);
             if (sPads[i] != NULL)
             {
-                NxLog_Write(NX_LOG_INFO, "controller %u: %s", i, SDL_GameControllerName(sPads[i]));
+                static const char *const kStyles[] = {"Nintendo", "Xbox", "PS3", "PS4", "PS5"};
+
+                sPadStyle[i] = sLeadStyle = PadStyle(sPads[i]);
+                NxLog_Write(NX_LOG_INFO, "controller %u: %s (%04x:%04x, SDL's type %d), buttons as %s's%s", i,
+                            SDL_GameControllerName(sPads[i]), SDL_GameControllerGetVendor(sPads[i]),
+                            SDL_GameControllerGetProduct(sPads[i]), (int)SDL_GameControllerGetType(sPads[i]),
+                            kStyles[sPadStyle[i]], gNxSettings.swapButtons ? ", swapped" : "");
 #ifdef __ANDROID__
                 ControllersChanged();
 #else
@@ -1040,7 +1345,8 @@ static void ClosePad(SDL_JoystickID id)
             SDL_GameControllerClose(sPads[i]);
             sPads[i] = NULL;
         }
-        left |= sPads[i] != NULL;
+        if (sPads[i] != NULL)
+            left = true, sLeadStyle = sPadStyle[i];
     }
 #ifdef __ANDROID__
     ControllersChanged();
@@ -1232,6 +1538,7 @@ static void DumpScreen(uint32_t number)
                  : Recording()                        ? "pictures"
                  : FeRom_Active()                     ? "rom"
                  : FeModels_Active()                  ? "models"
+                 : FeNews_IsOpen()                    ? "news"
                  : FeUpdate_IsOpen()                  ? "update"
                                                       : "screen",
                  (unsigned long)number);
@@ -1816,6 +2123,8 @@ static void Present(const uint16_t *frame, bool dump)
 #endif
         if (FeUnlock_Active())
             FeUnlock_Draw(sOut, sWidth, sHeight);
+        else if (FeAddon_Draw(sOut, sWidth, sHeight))
+            ;
         else if (sClassicFrame != NULL)
         {
             FeBoardState board; /* (the pause alone) */
@@ -1835,7 +2144,7 @@ static void Present(const uint16_t *frame, bool dump)
             FeBoard_Draw(sOut, sWidth, sHeight, NxFrontend_BoardState(&board) ? &board : NULL);
             FeGuide_Draw(sOut, sWidth, sHeight);
         }
-        else if (FeUpdate_IsOpen())
+        else if (FeUpdate_IsOpen() && !FeNews_IsOpen()) /* (the news go over the menu) */
             FeUpdate_Draw(sOut, sWidth, sHeight);
         else if (FeCollection_IsOpen())
             FeCollection_Draw(sOut, sWidth, sHeight);
@@ -1866,6 +2175,9 @@ static void Present(const uint16_t *frame, bool dump)
         {
             NxGfx_SetTarget(sOut, NULL);
             FeOptions_DrawOverlay(sOut, sWidth, sHeight);
+            FeAddon_DrawOver(sOut, sWidth, sHeight);
+            if (FeNews_IsOpen())
+                FeNews_Draw(sOut, sWidth, sHeight);
             NxGfx_SetTarget(sOut, NULL);
             NxTouch_Draw(sWidth, sHeight);
         }
@@ -2289,6 +2601,29 @@ static void SwitchTouch(void)
 }
 #endif
 
+#ifdef FE_ADDON
+static bool AddonEvent(const SDL_Event *e)
+{
+    float x = 0, y = 0;
+    bool moved = e->type == SDL_MOUSEMOTION, pressed = e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP;
+
+    if (FeFirstRun_Active() || Recording())
+        return false;
+    if (moved || pressed || e->type == SDL_MOUSEWHEEL)
+    {
+        int w, h, mx = moved ? e->motion.x : e->button.x, my = moved ? e->motion.y : e->button.y;
+
+        if (gNxSettings.touch && e->type != SDL_MOUSEWHEEL)
+            return false; /* (it comes as a finger) */
+        if (!moved && !pressed)
+            SDL_GetMouseState(&mx, &my);
+        SDL_GetWindowSize(sWindow, &w, &h);
+        ScreenToPicture(mx / (float)w * sScreenW, my / (float)h * sScreenH, &x, &y);
+    }
+    return FeAddon_Event(e, x, y);
+}
+#endif
+
 static bool PollEvents(void)
 {
     SDL_Event e;
@@ -2299,6 +2634,15 @@ static bool PollEvents(void)
 #endif
     while (SDL_PollEvent(&e))
     {
+        if (e.type == SDL_MOUSEWHEEL && FeNews_IsOpen())
+        {
+            FeNews_Wheel(e.wheel.preciseY != 0 ? e.wheel.preciseY : (float)e.wheel.y); /* (a touchpad's, in parts) */
+            continue;
+        }
+#ifdef FE_ADDON
+        if (AddonEvent(&e))
+            continue;
+#endif
         switch (e.type)
         {
         case SDL_QUIT:
@@ -2308,6 +2652,11 @@ static bool PollEvents(void)
             break;
         case SDL_CONTROLLERDEVICEREMOVED:
             ClosePad(e.cdevice.which);
+            break;
+        case SDL_CONTROLLERBUTTONDOWN:
+        case SDL_CONTROLLERBUTTONUP:
+        case SDL_CONTROLLERAXISMOTION:
+            PadEvent(&e);
             break;
         case SDL_FINGERDOWN:
         case SDL_FINGERMOTION:
@@ -2372,10 +2721,13 @@ static bool PollEvents(void)
             }
             break;
         case SDL_KEYUP:
+            KeyboardEvent(&e.key);
             if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK)
                 sBackHeld = false;
             break;
         case SDL_KEYDOWN:
+            if (!e.key.repeat)
+                KeyboardEvent(&e.key);
             if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat)
             {
 #ifdef ROM_IMPORT
@@ -2410,6 +2762,7 @@ static bool PollEvents(void)
             break;
         }
     }
+    ReadDevices();
     return true;
 }
 
@@ -2456,7 +2809,15 @@ static void PaceFrame(void)
         PickPacing();
         sPace.windowStart = now;
     }
-    if (++sPace.frames == 120)
+    ++sPace.frames;
+    /* And coming late when each is held for several refreshes: some drivers
+     * hold them for longer than that (X11 at 180 Hz gave 29 a second). */
+    if (sPace.frames == 30 && !sPace.timer && sPace.interval > 1 && now - sPace.windowStart > period * 30 * 5 / 4)
+    {
+        sPace.distrust = true;
+        PickPacing();
+    }
+    if (sPace.frames == 120)
     {
         /* Frames coming faster than 60 a second: the display is not
          * holding them (vsync off in the driver, an interval not kept). */
@@ -2528,6 +2889,10 @@ static bool ShowFrame(const uint16_t *frame)
         return false;
     StepSweep();
     StepInputScript();
+#ifdef ONLINE
+    OnlineHttp_Frame();
+    OnlineClient_Frame();
+#endif
 #ifdef ROM_IMPORT
     NxUpdate_Frame(frame != NULL, !sHeadless && !sNoSave && !sPlayerScript);
     if (sHeadless && FeUpdate_IsOpen()) /* what it waits for takes time, not frames */
@@ -2548,7 +2913,7 @@ static void RestartFrames(void)
     sBackHeld = false, sBackFrames = 0;
     sFrameCount = 0;
     sScriptSteps = sScriptNext = sScriptTouches = sScriptTouchNext = 0;
-    sScriptHeld = 0, sScriptLookHeld = 0;
+    sScriptHeld = 0, sScriptLookHeld = sScriptZoomHeld = 0;
     sKeysMasked = 0;
     LoadInputScript();
     StepInputScript();
@@ -2855,8 +3220,6 @@ bool NxPlatform_RecordProblem(void)
     return result == FE_STEP_DONE;
 }
 
-/* ShowFrame for a recording: the board drawn (from its first frame, as what
- * moves on it goes by the frames drawn) but not shown, as fast as it goes. */
 uint8_t *NxPlatform_RecordedRoom(size_t *size)
 {
     uint8_t *room = sRecordRoom;
@@ -2866,6 +3229,8 @@ uint8_t *NxPlatform_RecordedRoom(size_t *size)
     return room;
 }
 
+/* ShowFrame for a recording: the board drawn (from its first frame, as what
+ * moves on it goes by the frames drawn) but not shown, as fast as it goes. */
 static bool RecordFrame(void)
 {
     if (sRecord.picture != NULL && sBoardFrame != NULL && sTableState != NULL)
@@ -2915,13 +3280,17 @@ bool NxPlatform_EndFrame(const uint16_t *frame)
     if (FeOptions_Overlay())
     {
         uint16_t previous = RawKeys();
+        bool table = sTableButtons;
+
         while (FeOptions_Overlay())
         {
             /* The game's sound waits; the screen's own sounds play over
              * silence. */
             static const int32_t silence[(AUDIO_RATE / 60 + 1) * 2];
-            uint16_t keys = RawKeys();
+            uint16_t keys;
 
+            NxPlatform_SetTableButtons(FeOptions_Capturing()); /* (a button of the table's) */
+            keys = HeldKeys();
             FeOptions_Update(keys & ~previous, keys);
             previous = keys;
             sAudioHeld = true;
@@ -2930,6 +3299,7 @@ bool NxPlatform_EndFrame(const uint16_t *frame)
             if (!ShowFrame(frame))
                 return false;
         }
+        NxPlatform_SetTableButtons(table);
         sKeysMasked = RawKeys();
         NxSettings_Save();
     }
@@ -3138,6 +3508,24 @@ static void ApplyArgs(void)
     }
 }
 
+#ifdef __SWITCH__
+/* libnx reads the console's clock as the program starts, and time() goes on
+ * from there. A date put right in the console's settings with the game open
+ * counts once it is read again, as the game comes back. */
+void __libnx_init_time(void); /* (libnx's own start of it) */
+static AppletHookCookie sClockHook;
+
+static void OnApplet(AppletHookType hook, void *unused)
+{
+    (void)unused;
+    if ((hook == AppletHookType_OnFocusState || hook == AppletHookType_OnResume) && R_SUCCEEDED(timeInitialize()))
+    {
+        __libnx_init_time();
+        timeExit();
+    }
+}
+#endif
+
 bool NxPlatform_Init(void)
 {
 #ifndef __SWITCH__
@@ -3150,11 +3538,11 @@ bool NxPlatform_Init(void)
 
 #ifdef __SWITCH__
     /* Started by nxlink -s: stdout to its terminal. */
-    if (__nxlink_host.s_addr != 0 && R_SUCCEEDED(socketInitializeDefault()))
+    if (__nxlink_host.s_addr != 0 && NxSockets_Take())
     {
         sNxlinkSocket = nxlinkStdio();
         if (sNxlinkSocket < 0)
-            socketExit();
+            NxSockets_Give();
     }
     snprintf(sDataDir, sizeof(sDataDir), "sdmc:/switch/" NX_GAME_SLUG);
     snprintf(oldDir, sizeof(oldDir), "sdmc:/switch/" NX_OLD_DATA_SLUG);
@@ -3211,6 +3599,13 @@ bool NxPlatform_Init(void)
     sHeadless = env != NULL && env[0] == '1';
     env = getenv("PINBALL_KEYBOARD");
     sKeyboardLeads = env != NULL ? env[0] == '1' : !sHeadless;
+    env = getenv("PINBALL_PAD");
+    if (env != NULL)
+        sLeadStyle = strcmp(env, "xbox") == 0  ? NX_PAD_XBOX
+                     : strcmp(env, "ps3") == 0 ? NX_PAD_PS3
+                     : strcmp(env, "ps4") == 0 ? NX_PAD_PS4
+                     : strcmp(env, "ps5") == 0 ? NX_PAD_PS5
+                                               : NX_PAD_NINTENDO;
     env = getenv("PINBALL_EXIT_FRAME");
     sExitFrame = env != NULL ? (uint32_t)strtoul(env, NULL, 10) : 0;
 #endif
@@ -3234,14 +3629,21 @@ bool NxPlatform_Init(void)
                     gNxLowMemory ? ": applet mode, little memory (open the port through a game, holding R, for all"
                                    " of it); 720p, no MSAA, no HQ art, no shadows"
                                  : "");
+        appletHook(&sClockHook, OnApplet, NULL);
     }
 #endif
     NxPlatform_LogMemory("start");
     NxSettings_Load();
+#ifdef ONLINE
+    OnlineHttp_Start();
+#endif
 #ifdef ROM_IMPORT
     NxUpdate_Start(sArgc, sArgv); /* (as given: started again, it reads args.txt itself) */
 #endif
     ApplyArgs();
+#ifdef ONLINE
+    OnlineClient_Start(); /* (with save=0 it does nothing) */
+#endif
 #ifdef ROM_IMPORT
     if (sModelsUrl != NULL)
         NxModelsGet_SetUrl(sModelsUrl);
@@ -3291,7 +3693,7 @@ bool NxPlatform_Init(void)
     LoadDumpList();
     StepInputScript();
 #ifdef ROM_IMPORT
-    if (LanguageUnasked())
+    if (LanguageUnasked() && !gNxLowMemory) /* (else RomScreen only says to close) */
         LanguageScreen();
     /* Before anything reads the game's data. */
     RomScreen();
@@ -3339,6 +3741,10 @@ void NxPlatform_SystemLanguage(char *out, size_t size)
 
 void NxPlatform_Shutdown(void)
 {
+#ifdef ONLINE
+    bool __attribute__((unused)) stopped;
+#endif
+
 #ifdef ROM_IMPORT
     NxUpdate_Stop();
 #endif
@@ -3347,6 +3753,10 @@ void NxPlatform_Shutdown(void)
     FlushSave();
     NxProfile_Flush(true);
     NxSettings_Save();
+#ifdef ONLINE
+    OnlineClient_Stop();
+    stopped = OnlineHttp_Stop(); /* (it may wait a little: what is to be kept is kept by now) */
+#endif
     if (sWav != NULL)
     {
         /* RIFF header: 16-bit stereo PCM at AUDIO_RATE. */
@@ -3397,7 +3807,13 @@ void NxPlatform_Shutdown(void)
     if (sNxlinkSocket >= 0)
     {
         close(sNxlinkSocket);
-        socketExit();
+        NxSockets_Give();
     }
+#ifdef ONLINE
+    /* A thread that does not end cannot be left in memory that the loader takes
+     * back: the whole process ends here, with everything written and closed. */
+    if (!stopped)
+        svcExitProcess();
+#endif
 #endif
 }

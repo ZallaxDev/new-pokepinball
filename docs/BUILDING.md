@@ -196,6 +196,8 @@ and [Testing](#testing) describe: `release_audit.py` and `audit_rom.sh` on every
 where `models.lock` says). Beside the packages it writes `SHA256SUMS` and `RELEASE.txt`: the
 commit, the version, and each step's result, with its log in `logs/`.
 
+Each checkout needs `android_port/scripts/setup_sdk.sh` once, for SDL2's source; the script says so before it builds.
+
 The APK is signed with the key these variables name; keep the key and its passwords out of any
 repository, and keep a backup of it: an installed copy can only be updated by an APK signed with
 the same key.
@@ -226,9 +228,17 @@ switch_port/scripts/update_manifest.py --public /path/to/update.pem   # goes in 
 export UPDATE_KEY=/path/to/update.pem                                 # signs, in release.sh
 ```
 
-Without `UPDATE_KEY`, `update.txt` is not signed and `release.sh` ends with status 3. Publish
+Without `UPDATE_KEY`, `update.txt` is not signed and `release.sh` ends with status 3. An APK signed
+afterwards needs a new `update.txt`, made then: it names each package by its SHA-256.
+`update_manifest.py --check update.txt PACKAGE...` says whether one is right, without the private key. Publish
 `update.txt` and the packages under the names they have, with the tag `v<version>`, as the
 repository's *latest* release; and raise `GAME_VERSION_CODE`, the number the game compares.
+
+A new `GAME_VERSION` needs `switch_port/texts/news/<version>.txt`: the few changes a player notices,
+in every language, which the game shows the first time it starts in that version. Without it, or with
+a language missing, no build is made. A build that only raises `GAME_VERSION_CODE` shows nothing.
+`switch_port/scripts/check_news.sh` tries that window.
+
 A fork has its own `GAME_REPOSITORY` and its own key. `switch_port/scripts/check_update.sh` tries
 all of it, on Linux and under Proton, with a server and a key of its own.
 

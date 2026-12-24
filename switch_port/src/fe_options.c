@@ -14,11 +14,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fe_addon.h"
 #include "fe_credits.h"
 #include "fe_update.h"
 #include "fe_options.h"
 #include "fe_ui.h"
 #include "nx_classic.h"
+#include "nx_buttons.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
 #include "nx_table.h"
@@ -39,7 +41,6 @@
 #define KEY_Y 0x800
 #define KEY_ZL 0x1000
 #define KEY_ZR 0x2000
-#define GBA_KEYS 0x3ff
 
 extern bool NxTouch_Enabled(void);
 extern bool NxTouch_Optional(void);
@@ -47,6 +48,7 @@ extern bool NxTouch_Optional(void);
 /* ---------- the rows ---------- */
 
 enum { OPT_HEAD, OPT_SEG, OPT_STEP, OPT_TOGGLE, OPT_SLIDER, OPT_RESET, OPT_BIND, OPT_CREDITS, OPT_UPDATE };
+enum { UPDATES, NEWS }; /* what an OPT_UPDATE opens (arg) */
 enum { TAG_NONE, TAG_GBA, TAG_NEW, TAG_PC };
 enum { SPECIAL_NONE, SPECIAL_CONFIG, SPECIAL_BIND, SPECIAL_BGM, SPECIAL_SE, SPECIAL_SCREEN_MODE, SPECIAL_CLASSIC_SCALE,
        SPECIAL_LANGUAGE };
@@ -58,6 +60,11 @@ enum { SPECIAL_NONE, SPECIAL_CONFIG, SPECIAL_BIND, SPECIAL_BGM, SPECIAL_SE, SPEC
 /* The camera of a kind of board: over a 3D game, only the one being played's. */
 #define ONLY_MAIN 4u
 #define ONLY_BONUS 8u
+/* Not over a classic game. */
+#define ONLY_3D 16u
+/* While a controller plays, or while the keyboard does. */
+#define ONLY_CONTROLLER 32u
+#define ONLY_KEYS 64u
 
 /* A choice's name: a text, or what is the same in every language. */
 typedef struct
@@ -110,6 +117,8 @@ static const Choice kView[] = {{TX_OPT_VIEW_PLAYFIELD, NULL}, {TX_OPT_VIEW_MACHI
 #ifndef __SWITCH__
 static const Choice kShadows[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_SHADOWS_SOFT, NULL}, {TX_OPT_SHADOWS_FAST, NULL}, END};
 #endif
+static const Choice kShoulders[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_SHOULDERS_NUDGE, NULL}, END};
+static const Choice kShoulderKeys[] = {{TX_OPT_SHOULDERS_ZOOM, NULL}, {TX_OPT_SHOULDERS_NUDGE, NULL}, END};
 static const Choice kRumble[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_RUMBLE_LOW, NULL}, {TX_OPT_RUMBLE_MEDIUM, NULL},
                                  {TX_OPT_RUMBLE_HIGH, NULL}, END};
 #ifndef __SWITCH__
@@ -150,12 +159,14 @@ static const Opt kGame[] = {
     {OPT_TOGGLE, TX_OPT_HINTS, TX_OPT_HINTS_HELP, &gNxSettings.hints, kOffOn, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NEW,
      ONLY_PAD},
     TOGGLE(TX_OPT_MOTION, TX_OPT_MOTION_HELP, reduceMotion, TAG_NEW),
-    /* A button that opens the credits (fe_credits.c) in the screen's place. */
 #ifdef ROM_IMPORT
     TOGGLE(TX_UPDATE_AUTO, TX_UPDATE_AUTO_HELP, updates, TAG_NONE),
     /* The updates' screen (fe_update.c), over this one. */
     {OPT_UPDATE, TX_UPDATE_ROW, TX_UPDATE_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, ONLY_SCREEN},
 #endif
+    /* The last update's changes (fe_news.c), the same. */
+    {OPT_UPDATE, TX_NEWS_ROW, TX_NEWS_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, NEWS, TAG_NONE, ONLY_SCREEN},
+    /* A button that opens the credits (fe_credits.c) in the screen's place. */
     {OPT_CREDITS, TX_CREDITS_ROW, TX_CREDITS_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, 0},
 };
 
@@ -166,6 +177,14 @@ static const Opt kControls[] = {
     BIND(TX_OPT_NUDGE_LEFT, 2),
     BIND(TX_OPT_NUDGE_RIGHT, 3),
     BIND(TX_OPT_NUDGE_UP, 4),
+    {OPT_SEG, TX_OPT_SHOULDERS_FILLED, TX_OPT_SHOULDERS_HELP_FILLED, &gNxSettings.shoulders, kShoulders, 0, 0, 0, NULL,
+     SPECIAL_NONE, 0, TAG_NEW, ONLY_PAD | ONLY_3D | ONLY_CONTROLLER},
+    {OPT_SEG, TX_OPT_SHOULDERS_FILLED, TX_OPT_SHOULDERS_KEYS, &gNxSettings.shoulderKeys, kShoulderKeys, 0, 0, 0, NULL,
+     SPECIAL_NONE, 0, TAG_NEW, ONLY_PAD | ONLY_3D | ONLY_KEYS},
+#ifndef __SWITCH__ /* (its buttons are where they say) */
+    {OPT_TOGGLE, TX_OPT_SWAP, TX_OPT_SWAP_HELP_FILLED, &gNxSettings.swapButtons, kOffOn, 0, 0, 0, NULL, SPECIAL_NONE, 0,
+     TAG_NONE, ONLY_PAD},
+#endif
     TOGGLE(TX_OPT_TOUCH, TX_OPT_TOUCH_HELP, touch, TAG_NONE),
     CHOICE(OPT_SEG, TX_OPT_RUMBLE, TX_OPT_RUMBLE_HELP, rumble, kRumble, TAG_NEW),
 };
@@ -226,6 +245,7 @@ static const Opt kPicture[] = {
 static const Opt kCamera[] = {
     SEG(TX_OPT_VIEW, TX_OPT_VIEW_HELP, view, kView),
     TOGGLE(TX_OPT_LAUNCH_CAMERA, TX_OPT_LAUNCH_CAMERA_HELP, launchCamera, TAG_NEW),
+    TOGGLE(TX_OPT_FOLLOW_BALL, TX_OPT_FOLLOW_BALL_HELP, followBall, TAG_NEW),
     HEAD_IF(TX_OPT_HEAD_MAIN_TABLES, ONLY_MAIN),
     CAMERA(TX_OPT_TILT, TX_OPT_TILT_HELP, pitch, 5, 55, 1, Degrees, ONLY_MAIN),
     CAMERA(TX_OPT_ZOOM, TX_OPT_ZOOM_HELP_FILLED, zoom, NX_ZOOM_MIN, NX_ZOOM_MAX, 5, Percent, ONLY_MAIN),
@@ -258,7 +278,8 @@ static const struct
     {TX_OPTIONS_TAB_CAMERA, kCamera, sizeof(kCamera) / sizeof(kCamera[0]), ICON_CAMERA},
     {TX_OPTIONS_TAB_ROOM, kRoom, sizeof(kRoom) / sizeof(kRoom[0]), ICON_ROOM},
 };
-#define TAB_COUNT (int)(sizeof(kTabs) / sizeof(kTabs[0]))
+#define OWN_TABS (int)(sizeof(kTabs) / sizeof(kTabs[0]))
+#define TAB_COUNT (OWN_TABS + FE_ADDON_TABS) /* (fe_addon.h) */
 #define MAX_ROWS 32
 
 /* ---------- state ---------- */
@@ -267,6 +288,7 @@ static struct
 {
     bool open, overlay, built;
     bool byTouch; /* the rows are those for playing with the finger */
+    bool byKeys;  /* or with the keyboard */
     int tab, row;              /* row: index into rows[] (never a heading) */
     const Opt *rows[MAX_ROWS]; /* the tab's rows shown here */
     int count;
@@ -280,11 +302,11 @@ static struct
     int stepDir;
     int repeat;
     unsigned frame;
-    /* A binding being captured: as src/options.c's, the keys pressed in the
+    /* A binding being captured: as src/options.c's, the buttons (any of them) pressed in the
      * ten frames after the first (two at most). */
     int bind, bindWindow, bindCount;
     unsigned bindStart;
-    uint16_t bindMask, bindKeys[2];
+    uint16_t bindMask;
     bool configChanged;
     int playing; /* the sound test row playing (-1 none) */
     float playT;
@@ -426,17 +448,31 @@ static float Target(const Opt *o)
     return (float)Value(o);
 }
 
+/* Over a classic game's board. */
+static bool ClassicBoard(void)
+{
+    return S.overlay && gNxClassic && NxPlatform_InputContext() != NX_INPUT_SCREEN;
+}
+
+/* The keyboard's Tab, which opens and closes them; a controller's has nothing
+ * to do with them. */
+static uint16_t TabKey(void)
+{
+    return NxPlatform_KeyboardLeads() ? KEY_Y : 0;
+}
+
 static void BuildRows(void)
 {
     /* (A classic game's board has no camera, and the title no board.) */
     bool onBoard = S.overlay && !gNxClassic && NxPlatform_InputContext() != NX_INPUT_SCREEN;
 
     S.count = 0;
-    S.byTouch = FeUi_ByTouch();
-    for (int i = 0; i < kTabs[S.tab].count && S.count < MAX_ROWS; i++)
+    S.byTouch = FeUi_ByTouch(), S.byKeys = NxPlatform_KeyboardLeads();
+    for (int i = 0; S.tab < OWN_TABS && i < kTabs[S.tab].count && S.count < MAX_ROWS; i++)
     {
         const Opt *o = &kTabs[S.tab].rows[i];
         if (((o->flags & ONLY_SCREEN) && S.overlay) || ((o->flags & ONLY_PAD) && S.byTouch) ||
+            ((o->flags & ONLY_3D) && ClassicBoard()) || (o->flags & (S.byKeys ? ONLY_CONTROLLER : ONLY_KEYS)) ||
             (onBoard && (o->flags & (NxTable_BonusCamera() ? ONLY_MAIN : ONLY_BONUS))))
             continue;
         S.rows[S.count++] = o;
@@ -505,6 +541,7 @@ static void ResetLook(void)
     gNxSettings.pitch = keep.pitch, gNxSettings.zoom = keep.zoom;
     gNxSettings.look = keep.look, gNxSettings.bonusPitch = keep.bonusPitch;
     gNxSettings.bonusZoom = keep.bonusZoom, gNxSettings.bonusLook = keep.bonusLook;
+    gNxSettings.followBall = keep.followBall;
     gNxSettings.resolution = keep.resolution;
     gNxSettings.screenWidth = keep.screenWidth, gNxSettings.screenHeight = keep.screenHeight;
     gNxSettings.fullscreen = keep.fullscreen, gNxSettings.orientation = keep.orientation;
@@ -514,8 +551,11 @@ static void ResetLook(void)
     gNxSettings.classicMusic = keep.classicMusic;
     gNxSettings.hints = keep.hints, gNxSettings.reduceMotion = keep.reduceMotion;
     gNxSettings.launchCamera = keep.launchCamera, gNxSettings.hand = keep.hand;
-    gNxSettings.guideSeen = keep.guideSeen;
+    gNxSettings.guideSeen = keep.guideSeen, gNxSettings.swapButtons = keep.swapButtons;
+    gNxSettings.shoulders = keep.shoulders, gNxSettings.shoulderKeys = keep.shoulderKeys;
+    memcpy(gNxSettings.bind, keep.bind, sizeof(keep.bind));
     gNxSettings.updates = keep.updates, gNxSettings.updateAsked = keep.updateAsked;
+    gNxSettings.versionPlayed = keep.versionPlayed;
     NxSettings_MarkChanged();
     NxSfx_Play(NX_SFX_TOGGLE_ON);
     S.flashT = gFeUi.t; /* the rows flash */
@@ -523,21 +563,11 @@ static void ResetLook(void)
 
 static void StartBind(int input)
 {
-    if (sConfig != 4)
-    {
-        /* Your own setup starts as the one in use. */
-        uint16_t keys[5][2];
-
-        NxFrontend_ButtonKeys(keys);
-        for (int i = 0; i < 5; i++)
-            NxFrontend_SetCustomKeys(i, keys[i][0], keys[i][1]);
-        sConfig = 4;
-        NxFrontend_SetButtonConfig(4);
-    }
+    NxButtons_StartOwn(); /* (as the one in use) */
+    sConfig = NxFrontend_ButtonConfig();
     S.bind = input;
     S.bindWindow = S.bindCount = 0;
     S.bindMask = 0;
-    S.bindKeys[0] = S.bindKeys[1] = 0;
     S.bindStart = S.frame;
     S.configChanged = true;
     MenuSound(1);
@@ -551,22 +581,23 @@ static void StepBind(uint16_t pressed, uint16_t held)
         MenuSound(2);
         return;
     }
-    if (S.bindWindow == 0 && (pressed & GBA_KEYS & ~KEY_START))
+    if (S.bindWindow == 0 && (pressed & ~KEY_START))
     {
         S.bindWindow = 10;
         MenuSound(1);
     }
     if (S.bindWindow == 0)
         return;
-    for (int i = 0; i < 10 && S.bindCount < 2; i++)
+    for (int i = 0; i < 16 && S.bindCount < 2; i++)
     {
         uint16_t key = (uint16_t)(held & (1u << i));
         if (key && key != KEY_START && !(S.bindMask & key))
-            S.bindMask |= key, S.bindKeys[S.bindCount++] = key;
+            S.bindMask |= key, S.bindCount++;
     }
     if (--S.bindWindow == 0)
     {
-        NxFrontend_SetCustomKeys(S.bind, S.bindKeys[0], S.bindKeys[1]);
+        if (S.bindMask != 0)
+            NxButtons_Bind(S.bind, S.bindMask);
         S.bind = -1;
     }
 }
@@ -632,8 +663,10 @@ static void Change(int row, int d, bool viaA)
             FeCredits_Open();
         return;
     case OPT_UPDATE:
+        if (viaA && o->arg == NEWS)
+            FeNews_Open();
 #ifdef ROM_IMPORT
-        if (viaA)
+        else if (viaA)
             FeUpdate_Open();
 #endif
         return;
@@ -722,6 +755,11 @@ bool FeOptions_IsOpen(void)
     return S.open;
 }
 
+bool FeOptions_Capturing(void)
+{
+    return S.open && S.bind >= 0;
+}
+
 bool FeOptions_Overlay(void)
 {
     return S.open && S.overlay;
@@ -739,12 +777,37 @@ static void Close(void)
     S.configChanged = false;
 }
 
+/* A controller taken up, or put down: its rows come or go, before its first
+ * press is for one of them. A row that has another in its place there (L and
+ * R's) leaves the choice on it. */
+static void FollowDevice(void)
+{
+    const Opt *chosen = S.row >= 0 && S.row < S.count ? S.rows[S.row] : NULL;
+    int same = -1;
+
+    if (!S.built || S.bind >= 0 || (S.byTouch == FeUi_ByTouch() && S.byKeys == NxPlatform_KeyboardLeads()))
+        return;
+    BuildRows();
+    S.row = -1;
+    for (int i = 0; i < S.count && chosen != NULL; i++)
+    {
+        if (S.rows[i] == chosen)
+            S.row = i;
+        else if (S.rows[i]->label == chosen->label)
+            same = i;
+    }
+    if (S.row < 0)
+        S.row = same >= 0 ? same : FirstRow();
+    S.selY = -1, S.follow = true;
+}
+
 bool FeOptions_Update(uint16_t pressed, uint16_t held)
 {
     uint16_t keys = pressed;
 
     if (!S.open)
         return false;
+    FollowDevice();
     S.frame++;
     if (S.bind >= 0)
     {
@@ -755,11 +818,16 @@ bool FeOptions_Update(uint16_t pressed, uint16_t held)
     {
         /* B goes back to the options; over a game the keys that close them
          * still do. */
-        if (S.overlay && (pressed & (KEY_Y | KEY_SELECT | KEY_START)))
+        if (S.overlay && (pressed & (TabKey() | KEY_SELECT | KEY_START)))
             Close();
         else
             FeCredits_Update(pressed, held);
         return S.open;
+    }
+    if (FeAddon_IsOpen())
+    {
+        FeAddon_Update(pressed, held);
+        return true;
     }
     /* Held directions repeat after a pause. */
     if (held & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))
@@ -768,6 +836,12 @@ bool FeOptions_Update(uint16_t pressed, uint16_t held)
         S.repeat = 0;
     if (S.repeat > 18 && S.repeat % 5 == 0)
         keys |= held & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT);
+    if (S.tab >= OWN_TABS)
+    {
+        if (FeAddon_TabKeys(pressed, keys))
+            return true;
+        keys = 0;
+    }
     if (keys & KEY_UP)
         Move(-1);
     else if (keys & KEY_DOWN)
@@ -780,9 +854,9 @@ bool FeOptions_Update(uint16_t pressed, uint16_t held)
         Change(S.row, -1, false);
     else if (keys & KEY_RIGHT)
         Change(S.row, 1, false);
-    if (pressed & KEY_A)
+    if ((pressed & KEY_A) && S.count > 0)
         Change(S.row, 0, true);
-    if (pressed & (S.overlay ? (KEY_B | KEY_Y | KEY_SELECT | KEY_START) : KEY_B))
+    if (pressed & (S.overlay ? (KEY_B | TabKey() | KEY_SELECT | KEY_START) : KEY_B))
         Close();
     return S.open;
 }
@@ -939,37 +1013,6 @@ static void Tag(int tag, float x, float y, float alpha)
     FeUi_TextFit(s, FE_ID, x + w / 2, y, 16, FE_FONT_BLACK, c, .5f, alpha, w - 20);
 }
 
-/* A GBA key on a keycap, centred on (x, y); returns its width. */
-static float Keycap(uint16_t key, float x, float y, float h, FeCol edge, float alpha)
-{
-    static const struct
-    {
-        uint16_t key;
-        const char *name;
-        int arrow;
-    } kKeys[] = {{KEY_A, "A", 0},          {KEY_B, "B", 0},       {KEY_SELECT, "SELECT", 0},
-                 {KEY_START, "START", 0},  {KEY_RIGHT, NULL, 1},  {KEY_LEFT, NULL, -1},
-                 {KEY_UP, NULL, -2},       {KEY_DOWN, NULL, 2},   {KEY_R, "R", 0},
-                 {KEY_L, "L", 0}};
-    const char *name = "?";
-    int arrow = 0;
-    float size = h * .42f, w;
-
-    for (unsigned i = 0; i < sizeof(kKeys) / sizeof(kKeys[0]); i++)
-        if (kKeys[i].key == key)
-            name = kKeys[i].name, arrow = kKeys[i].arrow;
-    w = arrow ? h * 1.1f : fmaxf(h * 1.1f, FeUi_TextWidth(name, size, FE_FONT_BLACK) + h * .6f);
-    FeUi_Keycap(x, y, w, h, edge, alpha);
-    if (arrow)
-    {
-        Triangle(x, y, h * .42f, arrow, FE_NAVY);
-        FeUi_Flush(FE_ID, alpha);
-    }
-    else
-        FeUi_Text(name, FE_ID, x, y, size, FE_FONT_BLACK, FE_NAVY, .5f, alpha);
-    return w;
-}
-
 typedef struct
 {
     float x, y, w, h;
@@ -1051,6 +1094,22 @@ static float ContentHeight(const Layout *L)
     return RowTop(L, S.count);
 }
 
+static const char *TabName(int tab)
+{
+    return tab < OWN_TABS ? FeText(kTabs[tab].name) : FeAddon_TabName();
+}
+
+static void TabIcon(int tab, float x, float y, float s, FeCol c, float alpha)
+{
+    if (tab < OWN_TABS)
+        Icon(kTabs[tab].icon, x, y, s, c, alpha);
+    else
+    {
+        FeAddon_TabIcon(x, y, s, c.r, c.g, c.b);
+        FeUi_Flush(FE_ID, alpha);
+    }
+}
+
 static void Tabs(const Layout *L, float alpha)
 {
     float iconS = 36, pad = 26, gap = 6, th = 76, font = 30;
@@ -1059,7 +1118,7 @@ static void Tabs(const Layout *L, float alpha)
     float x, cy = L->tabs.y + L->tabs.h / 2;
 
     for (int i = 0; i < TAB_COUNT; i++)
-        total += widths[i] = pad * 2 + iconS + 12 + FeUi_TextWidth(FeText(kTabs[i].name), font, FE_FONT_BLACK);
+        total += widths[i] = pad * 2 + iconS + 12 + FeUi_TextWidth(TabName(i), font, FE_FONT_BLACK);
     total += gap * (TAB_COUNT - 1) + 20;
     if (total > room)
     {
@@ -1096,11 +1155,11 @@ static void Tabs(const Layout *L, float alpha)
         FeCol c = FeUi_Mix(FE_NAVY, FE_WHITE, on);
 
         if (compact && i != S.tab)
-            Icon(kTabs[i].icon, x + widths[i] / 2, cy, iconS, c, alpha);
+            TabIcon(i, x + widths[i] / 2, cy, iconS, c, alpha);
         else
         {
-            Icon(kTabs[i].icon, x + pad + iconS / 2, cy, iconS, c, alpha);
-            FeUi_Text(FeText(kTabs[i].name), FE_ID, x + pad + iconS + 12, cy, font, FE_FONT_BLACK, c, 0, alpha);
+            TabIcon(i, x + pad + iconS / 2, cy, iconS, c, alpha);
+            FeUi_Text(TabName(i), FE_ID, x + pad + iconS + 12, cy, font, FE_FONT_BLACK, c, 0, alpha);
         }
         Hit(HIT_TAB, -1, i, x + widths[i] / 2, cy, widths[i] + gap, th + 20);
         x += widths[i] + gap;
@@ -1239,9 +1298,36 @@ static void ResetButton(int row, float rx, float cy, bool sel, const char *word,
     Hit(HIT_RESET, row, 0, cx, cy, w + 10, h + 10);
 }
 
-static void Binding(int row, const Opt *o, float rx, float cy, float alpha)
+/* The buttons that press one of the board's inputs now, as they are set and by
+ * themselves, as a text of glyphs. */
+static const char *ActsText(int input)
 {
-    uint16_t keys[5][2];
+    static char text[96];
+    bool keyboard = gFeUi.glyphs == FE_GLYPHS_KEYBOARD;
+    NxButtons now;
+    size_t n = 0;
+
+    NxButtons_Now(&now, ClassicBoard());
+    text[0] = 0;
+    for (int i = 0; i < 3; i++)
+    {
+        uint16_t keys = now.acts[input][i];
+        const char *between = n > 0 ? " / " : "";
+
+        if (keys == 0 || (keyboard && (keys & (NX_KEY_STICK_LEFT | NX_KEY_STICK_RIGHT)))) /* (it has no stick) */
+            continue;
+        for (int j = 0; j < 16; j++)
+            if (keys & NxButtons_Nth(j))
+            {
+                n += (size_t)snprintf(text + n, sizeof(text) - n, "%s%s", between, FeUi_KeyIcon(NxButtons_Nth(j)));
+                between = "+";
+            }
+    }
+    return n > 0 ? text : "-";
+}
+
+static void Binding(int row, const Opt *o, float rx, float cy, float room, float alpha)
+{
     float x = rx, h = 64;
 
     if (S.bind == o->arg)
@@ -1256,21 +1342,17 @@ static void Binding(int row, const Opt *o, float rx, float cy, float alpha)
         Hit(HIT_BIND, row, 0, x - w / 2, cy, w, h + 20);
         return;
     }
-    NxFrontend_ButtonKeys(keys);
-    for (int j = 1; j >= 0; j--)
     {
-        if (keys[o->arg][j] == 0)
-            continue;
-        {
-            /* Measured first, drawn at its place. */
-            float w = keys[o->arg][j] & (KEY_SELECT | KEY_START) ? FeUi_TextWidth("SELECT", h * .42f, FE_FONT_BLACK) + h * .6f
-                                                                  : h * 1.1f;
-            Keycap(keys[o->arg][j], x - w / 2, cy, h, FE_NAVY, alpha);
-            x -= w + 12;
-        }
+        const char *s = ActsText(o->arg);
+        float size = FeUi_FitSize(s, room, 40, FE_FONT_BLACK);
+
+        FeUi_Text(s, FE_ID, rx - 8, cy, size, FE_FONT_BLACK, FE_NAVY, 1, alpha);
+        x = rx - 8 - fmaxf(80, FeUi_TextWidth(s, size, FE_FONT_BLACK));
     }
     Hit(HIT_BIND, row, 0, (x + rx) / 2, cy, rx - x + 20, h + 20);
 }
+
+static const char *KeysText(int id);
 
 static void Row(const Layout *L, int row, float ry, float alpha)
 {
@@ -1279,8 +1361,10 @@ static void Row(const Layout *L, int row, float ry, float alpha)
     float labelY = L->stacked ? ry + 44 : cy, ctlY = L->stacked ? ry + rh - 58 : cy;
     float rx = x + w - (L->stacked ? 24 : 14), lw;
     bool sel = row == S.row;
-    const char *label = FeText(o->label);
+    char label[128];
     float size = 32;
+
+    snprintf(label, sizeof(label), "%s", KeysText(o->label));
 
     if (o->type == OPT_HEAD)
     {
@@ -1301,7 +1385,7 @@ static void Row(const Layout *L, int row, float ry, float alpha)
     {
         /* Room the control leaves the label (side by side); choices and steps
          * keep at least 360 of it, whatever a language's label. */
-        float ctlW = o->type == OPT_TOGGLE ? 140 : o->type == OPT_SLIDER ? 520 : o->type == OPT_BIND ? 200 : 360;
+        float ctlW = o->type == OPT_TOGGLE ? 140 : o->type == OPT_SLIDER ? 520 : o->type == OPT_BIND ? 300 : 360;
         float room = w - 40 - 30 - ctlW - TagRoom(o->tag);
         if (!L->stacked && lw > room)
             size *= room / lw, lw = room;
@@ -1336,10 +1420,10 @@ static void Row(const Layout *L, int row, float ry, float alpha)
             ResetButton(row, rx, ctlY, sel, FeText(TX_CREDITS_OPEN), alpha);
             break;
         case OPT_UPDATE:
-            ResetButton(row, rx, ctlY, sel, FeText(TX_UPDATE_CHECK), alpha);
+            ResetButton(row, rx, ctlY, sel, FeText(o->arg == NEWS ? TX_CREDITS_OPEN : TX_UPDATE_CHECK), alpha);
             break;
         case OPT_BIND:
-            Binding(row, o, rx, L->stacked ? labelY : ctlY, alpha);
+            Binding(row, o, rx, L->stacked ? labelY : ctlY, rx - labelEnd, alpha);
             break;
         default:
             break;
@@ -1424,33 +1508,61 @@ static void List(const Layout *L, float alpha)
 static const char *KeysText(int id)
 {
     static char text[512];
-    char pair[24];
+    char pair[24], sticks[24];
+    NxButtons now;
     bool keys = gFeUi.glyphs == FE_GLYPHS_KEYBOARD;
-    const char *a = keys ? NxPlatform_KeyLabel('X') : "A";
 
     switch (id)
     {
     case TX_OPTIONS_CARD_PAD_FILLED:
-        FeTextf(TX_OPTIONS_CARD_PAD, text, sizeof(text), keys ? "Tab" : "Y");
+        NxButtons_Now(&now, false);
+        if (!keys || (now.used & KEY_Y)) /* (it does what the player set) */
+            return FeText(TX_OPTIONS_CARD_TOUCH);
+        FeTextf(TX_OPTIONS_CARD_PAD, text, sizeof(text), FeUi_ButtonIcon(FE_BTN_Y));
         return text;
     case TX_OPT_SETUP_HELP_FILLED:
-        snprintf(pair, sizeof(pair), "%s/%s", NxPlatform_KeyLabel('A'), NxPlatform_KeyLabel('S'));
-        FeTextf(TX_OPT_SETUP_HELP, text, sizeof(text), keys ? pair : "ZL/ZR", keys ? NxPlatform_KeyLabel('Z') : "B");
+        snprintf(pair, sizeof(pair), "%s%s", FeUi_KeyIcon(KEY_ZL), FeUi_KeyIcon(KEY_ZR));
+        FeTextf(TX_OPT_SETUP_HELP, text, sizeof(text), pair, FeUi_KeyIcon(KEY_B));
         return text;
     case TX_OPT_BIND_HELP_FILLED:
-        FeTextf(TX_OPT_BIND_HELP, text, sizeof(text), a, keys ? "Enter" : "START");
+        FeTextf(TX_OPT_BIND_HELP, text, sizeof(text), FeUi_ButtonIcon(FE_BTN_A), FeUi_ButtonIcon(FE_BTN_START));
+        return text;
+    case TX_OPT_SWAP_HELP_FILLED:
+        FeTextf(TX_OPT_SWAP_HELP, text, sizeof(text), FeUi_ButtonIcon(FE_BTN_A), FeUi_ButtonIcon(FE_BTN_B));
         return text;
     case TX_OPT_MUSIC_TEST_HELP_FILLED:
-        FeTextf(TX_OPT_MUSIC_TEST_HELP, text, sizeof(text), a);
+        FeTextf(TX_OPT_MUSIC_TEST_HELP, text, sizeof(text), FeUi_ButtonIcon(FE_BTN_A));
         return text;
     case TX_OPT_SOUND_TEST_HELP_FILLED:
-        FeTextf(TX_OPT_SOUND_TEST_HELP, text, sizeof(text), a);
+        FeTextf(TX_OPT_SOUND_TEST_HELP, text, sizeof(text), FeUi_ButtonIcon(FE_BTN_A));
+        return text;
+    case TX_OPT_SHOULDERS_FILLED:
+        snprintf(pair, sizeof(pair), "%s%s", FeUi_KeyIcon(KEY_L), FeUi_KeyIcon(KEY_R));
+        FeTextf(TX_OPT_SHOULDERS, text, sizeof(text), pair);
+        return text;
+    case TX_OPT_SHOULDERS_HELP_FILLED:
+        snprintf(pair, sizeof(pair), "%s%s", FeUi_KeyIcon(KEY_L), FeUi_KeyIcon(KEY_R));
+        snprintf(sticks, sizeof(sticks), "%s%s", FeUi_ButtonIcon(FE_BTN_L3), FeUi_ButtonIcon(FE_BTN_R3));
+        FeTextf(TX_OPT_SHOULDERS_HELP, text, sizeof(text), pair, sticks);
         return text;
     case TX_OPT_ZOOM_HELP_FILLED:
-        snprintf(pair, sizeof(pair), "%s/%s", NxPlatform_KeyLabel('Q'), NxPlatform_KeyLabel('W'));
-        FeTextf(TX_OPT_ZOOM_HELP, text, sizeof(text), keys ? pair : "L/R");
+        NxButtons_Now(&now, false);
+        if (!keys)
+        {
+            snprintf(pair, sizeof(pair), "%s%s", FeUi_ButtonIcon(FE_BTN_L3), FeUi_ButtonIcon(FE_BTN_R3));
+            FeTextf(TX_OPT_ZOOM_HELP, text, sizeof(text), pair);
+            return text;
+        }
+        if (now.zoom == 0) /* (all set to something else) */
+            return FeText(TX_OPT_ZOOM_PLAIN);
+        snprintf(pair, sizeof(pair), "%s%s", now.zoom & KEY_L ? FeUi_KeyIcon(KEY_L) : "",
+                 now.zoom & KEY_R ? FeUi_KeyIcon(KEY_R) : "");
+        FeTextf(TX_OPT_ZOOM_HELP, text, sizeof(text), pair);
         return text;
     case TX_OPT_TILT_HELP:
+        NxButtons_Now(&now, false);
+        if (now.tilt != (KEY_UP | KEY_DOWN))
+            return FeText(TX_OPT_TILT_PLAIN);
         return FeText(keys ? TX_OPT_TILT_KEYS : TX_OPT_TILT_HELP);
     case TX_OPT_HEIGHT_HELP:
         if (!keys)
@@ -1496,7 +1608,7 @@ static void Help(const Layout *L, float alpha)
 {
     const Opt *o = S.row >= 0 && S.row < S.count ? S.rows[S.row] : NULL;
     float k = gNxSettings.reduceMotion ? 1 : FeUi_OutCubic(FeUi_Tw(gFeUi.t, S.helpT, .25f));
-    float size = L->stacked ? 28 : 28;
+    float size = 28;
 
     FeUi_Box(FeUi_T(L->help.x + L->help.w / 2, L->help.y + L->help.h / 2), L->help.w, L->help.h, 34, FE_NAVY, FE_NAVY,
              FE_WHITE, 0, alpha);
@@ -1537,15 +1649,15 @@ static void Preview(const Layout *L, float alpha)
     {
         static const int kInputs[] = {TX_CONTROLS_LEFT_FLIPPER, TX_CONTROLS_RIGHT_FLIPPER, TX_CONTROLS_NUDGE_LEFT,
                                       TX_CONTROLS_NUDGE_RIGHT, TX_CONTROLS_NUDGE_UP};
-        static const struct
+        char title[96];
+        NxButtons now;
+        struct
         {
-            const char *button;
+            uint16_t keys;
             int text;
-        } kPort[] = {{"ZL / ZR", TX_CONTROLS_FLIPPERS}, {"B", TX_CONTROLS_NUDGE}, {"L / R", TX_CONTROLS_ZOOM},
-                     {"Y", TX_CONTROLS_OPTIONS}};
-        uint16_t keys[5][2];
-        char title[96], flippers[16], zoom[16];
-        const char *port[4];
+            bool sticks; /* pressed in */
+        } port[4] = {{0}};
+        int count = 0;
 
         if (FeUi_ByTouch())
         {
@@ -1567,37 +1679,43 @@ static void Preview(const Layout *L, float alpha)
         }
         FeTextf(TX_CONTROLS_GBA_BUTTONS, title, sizeof(title), sConfig < 4 ? kConfig[sConfig].as : FeText(TX_CONTROLS_OWN));
         FeUi_TextFit(title, FE_ID, x, y, 24, FE_FONT_BLACK, C_GREY, 0, alpha, b->w - 80);
-        NxFrontend_ButtonKeys(keys);
         for (int i = 0; i < 5; i++)
         {
-            float ry = y + 62 + i * 62, kx = b->x + b->w - 40;
-            /* (Room for two keycaps at the right.) */
-            FeUi_TextFit(FeText(kInputs[i]), FE_ID, x, ry, 28, FE_FONT_BLACK, FE_NAVY, 0, alpha, b->w - 80 - 140);
-            for (int j = 1; j >= 0; j--)
-                if (keys[i][j])
-                {
-                    float w = keys[i][j] & (KEY_SELECT | KEY_START) ? FeUi_TextWidth("SELECT", 22, FE_FONT_BLACK) + 32 : 58;
-                    Keycap(keys[i][j], kx - w / 2, ry, 52, FE_NAVY, alpha);
-                    kx -= w + 10;
-                }
+            const char *s = ActsText(i), *name = FeText(kInputs[i]);
+            float ry = y + 62 + i * 62, half = (b->w - 80) * .5f, size = FeUi_FitSize(s, half, 34, FE_FONT_BLACK);
+
+            FeUi_Text(s, FE_ID, b->x + b->w - 40, ry, size, FE_FONT_BLACK, FE_NAVY, 1, alpha);
+            FeUi_TextFit(name, FE_ID, x, ry, 28, FE_FONT_BLACK, FE_NAVY, 0, alpha,
+                         b->w - 80 - 16 - FeUi_TextWidth(s, size, FE_FONT_BLACK));
         }
         y += 62 + 5 * 62 - 10;
         FeUi_Rect(x, y, b->w - 80, 3, C_LINE);
         FeUi_Flush(FE_ID, alpha);
         FeUi_TextFit(FeText(TX_CONTROLS_ON_THIS_PORT), FE_ID, x, y + 36, 24, FE_FONT_BLACK, C_GREY, 0, alpha, b->w - 80);
-        for (int i = 0; i < 4; i++)
-            port[i] = kPort[i].button;
-        if (gFeUi.glyphs == FE_GLYPHS_KEYBOARD) /* (nx_platform.c's KeyboardKeys) */
+        NxButtons_Now(&now, ClassicBoard());
+        if (!S.byKeys && !ClassicBoard())
+            port[count].sticks = true, port[count++].text = TX_CONTROLS_ZOOM;
+        else if (now.zoom != 0)
+            port[count].keys = now.zoom, port[count++].text = TX_CONTROLS_ZOOM;
+        if (now.tilt != 0)
+            port[count].keys = now.tilt, port[count++].text = TX_CONTROLS_TILT;
+        if (S.byKeys && !(now.used & KEY_Y))
+            port[count].keys = KEY_Y, port[count++].text = TX_CONTROLS_OPTIONS;
+        for (int i = 0; i < count && y + 84 + i * 48 < b->y + b->h - 24; i++)
         {
-            snprintf(flippers, sizeof(flippers), "%s / %s", NxPlatform_KeyLabel('A'), NxPlatform_KeyLabel('S'));
-            snprintf(zoom, sizeof(zoom), "%s / %s", NxPlatform_KeyLabel('Q'), NxPlatform_KeyLabel('W'));
-            port[0] = flippers, port[1] = NxPlatform_KeyLabel('Z'), port[2] = zoom, port[3] = "Tab";
-        }
-        for (int i = 0; i < 4 && y + 80 + i * 42 < b->y + b->h - 24; i++)
-        {
-            FeUi_Text(port[i], FE_ID, x, y + 80 + i * 42, 26, FE_FONT_BLACK, FE_BLUE_BOTTOM, 0, alpha);
-            FeUi_TextFit(FeText(kPort[i].text), FE_ID, x + 150, y + 80 + i * 42, 26, FE_FONT_BOLD, FE_NAVY, 0, alpha,
-                         b->w - 80 - 150);
+            float kx = x, ky = y + 84 + i * 48;
+
+            if (port[i].sticks)
+                for (int j = 0; j < 2; j++, kx += 48)
+                    FeUi_Glyph(j ? FE_BTN_R3 : FE_BTN_L3, kx + 20, ky, 40, alpha);
+            else if (port[i].keys == (KEY_UP | KEY_DOWN))
+                FeUi_Glyph(FE_BTN_UPDOWN, kx + FeUi_GlyphWidth(FE_BTN_UPDOWN, 40) / 2, ky, 40, alpha);
+            else
+                for (int j = 0; j < 16; j++)
+                    if (port[i].keys & NxButtons_Nth(j))
+                        kx += FeUi_KeyGlyph(NxButtons_Nth(j), kx + FeUi_KeyGlyphWidth(NxButtons_Nth(j), 40) / 2, ky, 40,
+                                            alpha) + 8;
+            FeUi_TextFit(FeText(port[i].text), FE_ID, x + 150, ky, 26, FE_FONT_BOLD, FE_NAVY, 0, alpha, b->w - 80 - 150);
         }
         return;
     }
@@ -1667,7 +1785,7 @@ static void Prompts(float alpha)
             b[n] = buttons[2], words[n++] = o->type == OPT_BIND      ? FeText(TX_OPTIONS_SET)
                                           : o->type == OPT_RESET   ? FeText(TX_OPTIONS_RESTORE)
                                           : o->type == OPT_CREDITS ? FeText(TX_CREDITS_OPEN)
-                                          : o->type == OPT_UPDATE  ? FeText(TX_UPDATE_CHECK)
+                                          : o->type == OPT_UPDATE  ? FeText(o->arg == NEWS ? TX_CREDITS_OPEN : TX_UPDATE_CHECK)
                                                                    : FeText(TX_OPTIONS_PLAY);
         if (FeUi_ByTouch())
             n = 0; /* the rows are tapped where they are */
@@ -1680,18 +1798,7 @@ static void DrawBody(const Layout *L, float alpha)
 {
     if (!S.built)
         SetTab(S.tab, false);
-    if (S.byTouch != FeUi_ByTouch() && S.bind < 0)
-    {
-        /* A controller taken up, or put down: its rows come or go. */
-        const Opt *chosen = S.row >= 0 && S.row < S.count ? S.rows[S.row] : NULL;
-
-        BuildRows();
-        S.row = FirstRow();
-        for (int i = 0; i < S.count; i++)
-            if (S.rows[i] == chosen)
-                S.row = i;
-        S.selY = -1;
-    }
+    FollowDevice();
     if (S.row < 0)
         S.row = FirstRow();
     if (FeCredits_IsOpen())
@@ -1701,6 +1808,13 @@ static void DrawBody(const Layout *L, float alpha)
         return;
     }
     Tabs(L, alpha);
+    if (S.tab >= OWN_TABS)
+    {
+        FeAddon_TabDraw((FeAddonBox){L->list.x, L->list.y, L->list.w, L->list.h},
+                        (FeAddonBox){L->help.x, L->help.y, L->help.w, L->help.h},
+                        (FeAddonBox){L->preview.x, L->preview.y, L->preview.w, L->preview.h}, S.tabT, S.overlay, alpha);
+        return;
+    }
     List(L, alpha);
     Help(L, alpha);
     Preview(L, alpha);
@@ -1758,7 +1872,7 @@ void FeOptions_DrawOverlay(NxGfxTexture *out, int width, int height)
     float unit = fminf((float)width, (float)height) / 1080.0f, appear;
     Layout L;
 
-    if (!S.open || !S.overlay)
+    if (!S.open || !S.overlay || FeAddon_Covers())
         return;
     t = sOverlayT += 1 / 60.0f;
     FeDraw_BeginOver(out, width, height, width / unit, height / unit);
@@ -1794,8 +1908,8 @@ void FeOptions_DrawOverlay(NxGfxTexture *out, int width, int height)
 
 static struct
 {
-    bool down, moved, inside;
-    float x, y, startX, startY, startScroll;
+    bool down, moved;
+    float startX, startY, startScroll;
     int hit;        /* sHits index at the start, -1 none */
     int sliderRow;  /* a slider being dragged */
     float sliderX0, sliderW;
@@ -1825,10 +1939,9 @@ void FeOptions_Touch(int phase, float px, float py)
     if (phase == 0)
     {
         sTouch.down = true, sTouch.moved = false;
-        sTouch.x = sTouch.startX = x, sTouch.y = sTouch.startY = y;
+        sTouch.startX = x, sTouch.startY = y;
         sTouch.startScroll = S.scrollGoal;
         sTouch.hit = HitAt(x, y, -1);
-        sTouch.inside = !S.overlay || HitAt(x, y, -1) >= 0;
         sTouch.sliderRow = -1;
         if (S.bind >= 0)
             return;
@@ -1848,7 +1961,6 @@ void FeOptions_Touch(int phase, float px, float py)
         return;
     if (phase == 1)
     {
-        sTouch.x = x, sTouch.y = y;
         if (hypotf(x - sTouch.startX, y - sTouch.startY) > 24)
             sTouch.moved = true;
         if (sTouch.sliderRow >= 0 && sTouch.sliderRow < S.count)
@@ -1872,7 +1984,7 @@ void FeOptions_Touch(int phase, float px, float py)
         {
             if (prompt.index == FE_BTN_B)
                 Close();
-            else if (prompt.index == FE_BTN_A)
+            else if (prompt.index == FE_BTN_A && S.count > 0)
                 Change(S.row, 0, true);
             else if (prompt.index == FE_BTN_START)
                 S.bind = -1;

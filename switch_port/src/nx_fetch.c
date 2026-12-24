@@ -156,6 +156,11 @@ static bool Bring(NxFetch *f)
         result = NxHttp_Get(f->url, f->at, f->test, &sink);
         if (NxFetch_Stopped(f) || SDL_AtomicGet(&f->error) != NX_GET_NO_ERROR)
             return false;
+        if (result == NX_HTTP_DATE) /* (trying again changes nothing) */
+        {
+            Say(f, NX_GET_DATE);
+            return false;
+        }
         if (result == NX_HTTP_STOPPED && f->at < 0)
         {
             fclose(f->file);

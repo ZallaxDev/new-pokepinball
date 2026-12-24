@@ -12,6 +12,11 @@
 # KEEP=FOLDER keeps the screens (update_*.bmp). NOBUILD=1 takes the packages of
 # the last run (KEEP_PACKAGES=1 leaves them).
 # ROM, MODELS_PACK: as in check_windows.sh.
+# OLD, NEW: the two versions (1.0.0 and 1.1.0; their numbers are 1 and 2).
+# PLAYER=FOLDER: more files that the player has in the data folder, kept too.
+# BUILD_ENV=FILE: read before each system's builds ($SYSTEM), for other builds than
+# the plain ones: what they take from the environment, and BUILD_SUFFIX, what that
+# adds to their folder's name.
 set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT="$REPO/switch_port"
@@ -19,7 +24,8 @@ ROM="$(realpath "${ROM:-$REPO/pokepinballrs.gba}")"
 MODELS="${MODELS_PACK:-$PORT/build/models/models.pack}"
 SYSTEMS="${*:-linux windows}"
 WORK="${PORT:?}/build/check_update"
-SERVER=8768
+OLD="${OLD:-1.0.0}" NEW="${NEW:-1.1.0}"
+SERVER="${SERVER:-8768}" # (its port: another one, for two of these at once)
 URL="http://127.0.0.1:$SERVER"
 mkdir -p "$WORK"
 export LANG=C
@@ -86,20 +92,26 @@ OTHER="$(python3 "$PORT/scripts/update_manifest.py" --public "$WORK/other.pem")"
 { grep '^url ' "$PORT/models.lock"; echo "size $(stat -c %s "$MODELS")"; echo "sha256 $(sha256sum "$MODELS" | cut -d' ' -f1)"; } >"$WORK/models.lock.new"
 cmp -s "$WORK/models.lock.new" "$WORK/models.lock" || cp "$WORK/models.lock.new" "$WORK/models.lock"
 
-# build: packages/SYSTEM/{1,2,none}/PACKAGE, versions 1.0.0 (1) and 1.1.0 (2),
+# What each version changed (texts/news/), for versions that are only of this test.
+rm -rf "${WORK:?}/news" && mkdir "$WORK/news"
+for v in "$OLD" "$NEW"; do cp "$PORT/texts/news/$(sed -n 's/^GAME_VERSION := //p' "$PORT/product.mk").txt" "$WORK/news/$v.txt"; done
+number() { echo "$1" | awk -F. '{ print $1 * 1000000 + $2 * 1000 + $3 }'; } # as the settings keep a version
+
+# build: packages/SYSTEM/{1,2,none}/PACKAGE, versions OLD (1) and NEW (2),
 # and the first without a key.
 build() {
-    local out="${WORK:?}/packages/${SYSTEM:?}" made folder what image=pinballnx-build
+    local out="${WORK:?}/packages/${SYSTEM:?}" made folder what image=pinballnx-build BUILD_SUFFIX=""
     case $SYSTEM in
     linux) folder=linux-import what="PLATFORM=linux ROM_DATA=import appimage" image=pinballnx-linux ;;
     windows) folder=win-import what="PLATFORM=win ROM_DATA=import zip" ;;
     esac
-    made="$PORT/build/$folder/$NAME"
+    [ -z "${BUILD_ENV:-}" ] || . "$BUILD_ENV"
+    made="$PORT/build/$folder$BUILD_SUFFIX/$NAME"
     rm -rf "${out:?}"
     for v in none 1 2; do
         mkdir -p "$out/$v"
         PINBALLNX_IMAGE=$image "$PORT/docker/dk.sh" "make -C switch_port $what -j$(nproc) \
-            MODELS_LOCK=build/check_update/models.lock GAME_VERSION=1.$([ $v = 2 ] && echo 1 || echo 0).0 \
+            MODELS_LOCK=build/check_update/models.lock NEWS_DIR=build/check_update/news GAME_VERSION=$([ $v = 2 ] && echo "$NEW" || echo "$OLD") \
             GAME_VERSION_CODE=$([ $v = 2 ] && echo 2 || echo 1) GAME_UPDATE_KEY=$([ $v = none ] && echo none || echo "$KEY")" \
             >"$WORK/build-$SYSTEM-$v.log" 2>&1 \
             || { grep -nE 'error|Error' "$WORK/build-$SYSTEM-$v.log" | cut -c1-300 | tail; echo "FAILED: the $SYSTEM build"; exit 1; }
@@ -115,10 +127,10 @@ releases() {
     ln "$p/2/$NAME" "$r/new/"; ln "$p/1/$NAME" "$r/same/"
     for t in unsigned others tampered torn extra; do ln "$p/2/$NAME" "$r/$t/"; done
     t=(--key "$WORK/test.pem" --public-key "$KEY")
-    manifest "$r/new/update.txt" "$r/new/$NAME" "${t[@]}" --version 1.1.0 --code 2
-    manifest "$r/same/update.txt" "$r/same/$NAME" "${t[@]}" --version 1.0.0 --code 1
-    manifest "$r/unsigned/update.txt" "$r/new/$NAME" --version 1.1.0 --code 2
-    manifest "$r/others/update.txt" "$r/new/$NAME" --key "$WORK/other.pem" --public-key "$OTHER" --version 1.1.0 --code 2
+    manifest "$r/new/update.txt" "$r/new/$NAME" "${t[@]}" --version "$NEW" --code 2
+    manifest "$r/same/update.txt" "$r/same/$NAME" "${t[@]}" --version "$OLD" --code 1
+    manifest "$r/unsigned/update.txt" "$r/new/$NAME" --version "$NEW" --code 2
+    manifest "$r/others/update.txt" "$r/new/$NAME" --key "$WORK/other.pem" --public-key "$OTHER" --version "$NEW" --code 2
     sed 's/^code 2/code 3/' "$r/new/update.txt" >"$r/tampered/update.txt"
     head -c 200 "$r/new/update.txt" >"$r/torn/update.txt"
     # (A later version of the file may say more.)
@@ -127,7 +139,7 @@ releases() {
         >"$r/extra/update.txt"
     # One for other systems alone.
     echo x >"$r/none/new-pokepinball-android.apk"
-    manifest "$r/none/update.txt" "$r/none/new-pokepinball-android.apk" "${t[@]}" --version 1.1.0 --code 2
+    manifest "$r/none/update.txt" "$r/none/new-pokepinball-android.apk" "${t[@]}" --version "$NEW" --code 2
     # One that is well signed and does not start.
     if [ $SYSTEM = linux ]; then
         printf '#!/bin/sh\necho started >>"$HOME/started"\nexit 7\n' >"$r/broken/$NAME"
@@ -139,7 +151,7 @@ with zipfile.ZipFile(sys.argv[1]) as a, zipfile.ZipFile(sys.argv[2], 'w', zipfil
         b.writestr(e, b'MZ this is no library' * 100 if e.filename.endswith('/SDL2.dll') else a.read(e))
 PY
     fi
-    manifest "$r/broken/update.txt" "$r/broken/$NAME" "${t[@]}" --version 1.1.0 --code 2
+    manifest "$r/broken/update.txt" "$r/broken/$NAME" "${t[@]}" --version "$NEW" --code 2
 }
 
 # How a player has it: PROGRAM alone in a folder (with a file of theirs), DATA.
@@ -157,7 +169,7 @@ fresh() { # [1|2|none]
     FOLDER="$(dirname "$PROGRAM")"
     echo mine >"$FOLDER/notes.txt"
     ln "$MODELS" "$DATA/" 2>/dev/null || cp "$MODELS" "$DATA/"
-    for f in "$WORK"/import/*; do [ ! -f "$f" ] || cp "$f" "$DATA/"; done
+    [ ! -d "$WORK/import" ] || cp -r "$WORK/import/." "$DATA/"
     before="$(installed)"
 }
 # The program's folder, by its files' sums.
@@ -196,7 +208,7 @@ run() {
     done
 }
 shot() { # NAME: the screens of the last run, kept
-    [ -z "${KEEP:-}" ] || { mkdir -p "$KEEP"; for f in "$DATA"/{update,screen}_*.bmp; do [ ! -f "$f" ] || cp "$f" "$KEEP/$SYSTEM-$1-$(basename "$f")"; done; }
+    [ -z "${KEEP:-}" ] || { mkdir -p "$KEEP"; for f in "$DATA"/{update,news,screen}_*.bmp; do [ ! -f "$f" ] || cp "$f" "$KEEP/$SYSTEM-$1-$(basename "$f")"; done; }
 }
 version() { sed -n '1s/.* \([0-9.]* ([0-9]*)\), data in.*/\1/p' "$DATA/log.txt"; }
 is() { [ "$(version)" = "$1" ]; }
@@ -207,10 +219,10 @@ untouched() { [ "$(installed)" = "$before" ]; }
 kept() { # the player's files: the ROM's data, the models, the save, the settings
     local f
     cmp -s "$MODELS" "$DATA/models.pack" || return 1
-    for f in "$WORK"/import/*; do
-        case "$f" in */settings.txt) ;; *) cmp -s "$f" "$DATA/$(basename "$f")" || { echo "       changed: $f"; return 1; } ;; esac
+    for f in $(cd "$WORK/import" && find . -type f); do # (none has a space)
+        case "$f" in */settings.txt) ;; *) cmp -s "$WORK/import/$f" "$DATA/$f" || { echo "       changed: $f"; return 1; } ;; esac
     done
-    [ -z "$(grep -vE '^(update_asked|updates) ' "$WORK/import/settings.txt" | tr -d '\r' | grep -vxFf <(tr -d '\r' <"$DATA/settings.txt"))" ] \
+    [ -z "$(grep -vE '^(update_asked|updates|version_played) ' "$WORK/import/settings.txt" | tr -d '\r' | grep -vxFf <(tr -d '\r' <"$DATA/settings.txt"))" ] \
         && [ "$(cat "$FOLDER/notes.txt")" = mine ]
 }
 leftovers() { find "$WORK/game" "$DATA" \( -name '*.new' -o -name '*.previous' -o -name '*.update' -o -name 'update-*' \) | grep -v bmp; }
@@ -230,7 +242,7 @@ try() {
     EXIT=1420 STATUS=0
     fresh; run ok/new '' dump=700,970
     shot found
-    check "a newer version: its screen opens by itself, once asked" 'opened && [ $(asked update.txt) = 1 ] && log "the latest is 1.1.0 (2)"'
+    check "a newer version: its screen opens by itself, once asked" 'opened && [ $(asked update.txt) = 1 ] && log "the latest is $NEW (2)"'
     check "   nothing is downloaded until the player says so" 'untouched && [ $(asked "$NAME") = 0 ] && [ -z "$(leftovers)" ]'
     check "   the request says nothing of the player: $(sed 's/.*\[/[/' "$WORK/server" | head -1)" '! grep -qiE "$(id -un)|$(uname -n)|cookie|referer" "$WORK/server"'
     run ok/new '' dump=970,1120
@@ -243,7 +255,9 @@ try() {
 
     EXIT=2050
     fresh; run ok/new "$DOIT" dump=970,990,1320
-    check "updated: the new version runs, from the same place" 'is "1.1.0 (2)" && [ $STATUS = 0 ] && log "this version runs"'
+    check "updated: the new version runs, from the same place" 'is "$NEW (2)" && [ $STATUS = 0 ] && log "this version runs"'
+    shot news
+    check "   and says once what it changes, until a press" '[ -f "$DATA/news_00970.bmp" ] && [ ! -e "$DATA/news_00990.bmp" ] && grep -q "^version_played $(number "$NEW")" "$DATA/settings.txt"'
     if [ $SYSTEM = linux ]; then
         check "   the program is the package, whole, and can be run" 'cmp -s "$PROGRAM" "$WORK/release/new/$NAME" && [ -x "$PROGRAM" ]'
     else
@@ -254,29 +268,29 @@ try() {
     check "   the save, the settings, the ROM's data and the models are the same" kept
     check "   nothing is left of the update" '[ -z "$(leftovers)" ]'
     before="$(installed)"
-    run ok/new '' dump=970; check "   the same version: nothing to say" '! opened && log "the latest is 1.1.0 (2)" && untouched'
-    run ok/same '' dump=970; check "an older version: nothing to say" '! opened && log "the latest is 1.0.0 (1)" && untouched && is "1.1.0 (2)"'
+    run ok/new '' dump=970; check "   the same version: nothing to say" '! opened && [ ! -e "$DATA/news_00970.bmp" ] && log "the latest is $NEW (2)" && untouched'
+    run ok/same '' dump=970; check "an older version: nothing to say" '! opened && log "the latest is $OLD (1)" && untouched && is "$NEW (2)"'
 
     fresh; run ok/new "$GET"'1420 B\n1424 -' dump=1320,1620
     shot ready
-    check "downloaded and left for later: this version goes on" 'is "1.0.0 (1)" && untouched && [ -f "$DATA/update-2.package" ]'
+    check "downloaded and left for later: this version goes on" 'is "$OLD (1)" && untouched && [ -f "$DATA/update-2.package" ]'
     echo "update_asked 0" >>"$DATA/settings.txt"
     run ok/new "$DOIT" dump=970
-    check "   and installed at the next run, not downloaded again" 'is "1.1.0 (2)" && [ $(asked "$NAME") = 0 ] && kept && [ -z "$(leftovers)" ]'
+    check "   and installed at the next run, not downloaded again" 'is "$NEW (2)" && [ $(asked "$NAME") = 0 ] && kept && [ -z "$(leftovers)" ]'
 
     fresh; run ok/extra "$DOIT" dump=970
-    check "an update.txt that says more than this version knows" 'is "1.1.0 (2)" && kept'
+    check "an update.txt that says more than this version knows" 'is "$NEW (2)" && kept'
     EXIT=2720
     fresh; run cut/new "$GET"'2220 A\n2224 -' dump=970
-    check "the connection lost again and again: gone on with" 'is "1.1.0 (2)" && [ $(asked "$NAME") -ge 3 ] && kept'
+    check "the connection lost again and again: gone on with" 'is "$NEW (2)" && [ $(asked "$NAME") -ge 3 ] && kept'
     EXIT=1420
     fresh; run slow/new "$GET"'1060 B\n1064 -' dump=1050,1320
     shot coming
-    check "stopped half way: kept, and this version goes on" 'is "1.0.0 (1)" && untouched && [ -s "$DATA/update-2.package.part" ]'
+    check "stopped half way: kept, and this version goes on" 'is "$OLD (1)" && untouched && [ -s "$DATA/update-2.package.part" ]'
     echo "update_asked 0" >>"$DATA/settings.txt"
     EXIT=2050
     run ok/new "$DOIT" dump=970
-    check "   and finished the next time, from there" 'is "1.1.0 (2)" && grep -qE "$NAME [1-9]" "$WORK/server" && kept && [ -z "$(leftovers)" ]'
+    check "   and finished the next time, from there" 'is "$NEW (2)" && grep -qE "$NAME [1-9]" "$WORK/server" && kept && [ -z "$(leftovers)" ]'
     EXIT=1120
     fresh; run stall/new "$GET" dump=970
     check "closed while it comes: it ends at once, and this version is whole" '[ $STATUS = 0 ] && untouched && [ -s "$DATA/update-2.package.part" ]'
@@ -284,11 +298,11 @@ try() {
     EXIT=1620
     fresh; run wrong/new "$DOIT" dump=1320
     shot wrong
-    check "a changed byte: refused and thrown away" 'is "1.0.0 (1)" && untouched && kept && [ -z "$(leftovers)" ]'
+    check "a changed byte: refused and thrown away" 'is "$OLD (1)" && untouched && kept && [ -z "$(leftovers)" ]'
     fresh; run short/new "$DOIT" dump=1320
-    check "a package of another size: refused" 'is "1.0.0 (1)" && untouched && [ ! -e "$DATA/update-2.package" ]'
+    check "a package of another size: refused" 'is "$OLD (1)" && untouched && [ ! -e "$DATA/update-2.package" ]'
     fresh; run gone/new "$DOIT" dump=1320
-    check "the package is not there: said" 'is "1.0.0 (1)" && untouched && opened'
+    check "the package is not there: said" 'is "$OLD (1)" && untouched && opened'
 
     EXIT=1120
     for how in missing broken limit drop html endless; do
@@ -319,17 +333,17 @@ try() {
         (ulimit -f 8000; trap '' XFSZ; run ok/new "$DOIT" dump=1320)
         STATUS=0
         shot room
-        check "no room: said, and this version goes on" 'is "1.0.0 (1)" && untouched && log "ended by error 3"'
+        check "no room: said, and this version goes on" 'is "$OLD (1)" && untouched && log "ended by error 3"'
     fi
 
     EXIT=2050
     fresh; run ok/broken "$DOIT" dump=970,1120
     shot back
-    check "a new version that does not start: this one is put back and says so" 'is "1.0.0 (1)" && untouched && kept && opened && log "is back"'
+    check "a new version that does not start: this one is put back and says so" 'is "$OLD (1)" && untouched && kept && opened && log "is back"'
     check "   nothing is left of it" '[ -z "$(leftovers)" ]'
     [ $SYSTEM != linux ] || check "   it was tried once" '[ "$(wc -l <"$WORK/data/started")" = 1 ]'
     run ok/broken '' dump=970
-    check "   and it is not offered by itself again" '! opened && is "1.0.0 (1)"'
+    check "   and it is not offered by itself again" '! opened && is "$OLD (1)"'
 
     # The power cut between the renames.
     fresh
@@ -345,13 +359,13 @@ try() {
         cp "$d/update-state.txt" "$WORK/state"
     fi
     EXIT=1120; run ok/same '' dump=970
-    check "cut off half way through the renames: the old one is whole again" 'is "1.0.0 (1)" && log "is back" && { [ $SYSTEM = windows ] || untouched; }'
+    check "cut off half way through the renames: the old one is whole again" 'is "$OLD (1)" && log "is back" && { [ $SYSTEM = windows ] || untouched; }'
     if [ $SYSTEM = windows ]; then
         cp "$WORK/state" "$FOLDER/update-state.txt" # (as if cut off while it was put back)
         run ok/same '' dump=970
     fi
     run ok/same '' dump=970
-    check "   and stays so at the next starts, with nothing left" 'is "1.0.0 (1)" && untouched && [ -z "$(leftovers)" ]'
+    check "   and stays so at the next starts, with nothing left" 'is "$OLD (1)" && untouched && [ -z "$(leftovers)" ]'
 }
 
 for SYSTEM in $SYSTEMS; do
@@ -386,10 +400,11 @@ for SYSTEM in $SYSTEMS; do
     EXIT=1 start save=0 language=0 "rom=$([ $SYSTEM = windows ] && echo Z:)$ROM" >"$WORK/out" 2>"$WORK/err"
     [ -f "$DATA/game.pack" ] || { tail "$DATA/log.txt" "$WORK/err"; echo "FAILED: the import"; exit 1; }
     [ ! -f "$DATA/settings.txt" ] || sed -i -e '/^language /d' -e '/^volume /d' "$DATA/settings.txt"
-    printf 'language 0\nvolume 70\n' >>"$DATA/settings.txt"
+    printf 'language 0\nvolume 70\nversion_played %d\n' "$(number "$OLD")" >>"$DATA/settings.txt"
     EXIT=900 start >"$WORK/out" 2>"$WORK/err"
     echo "a player has: $(ls "$DATA" | tr '\n' ' ')"
-    for f in "$DATA"/*; do case "$f" in */models.pack | */log.txt | *.bmp | */input_script.txt) ;; *) cp "$f" "$WORK/import/" ;; esac; done
+    for f in "$DATA"/*; do case "$f" in */models.pack | */log.txt | *.bmp | */input_script.txt) ;; *) [ ! -f "$f" ] || cp "$f" "$WORK/import/" ;; esac; done
+    [ -z "${PLAYER:-}" ] || cp -r "$PLAYER/." "$WORK/import/"
     try
     kill $SERVER_PID 2>/dev/null
     wait $SERVER_PID 2>/dev/null

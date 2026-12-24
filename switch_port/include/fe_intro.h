@@ -3,7 +3,8 @@
 /*
  * The remastered intro (fe_intro.c): the original's animation frame for
  * frame (src/intro.c's timeline ported, the GBA's 60 Hz steps kept), drawn
- * with hand-drawn vector art at any resolution and shape of screen. It
+ * with the original's pictures smoothed, and a few of vector art, at any
+ * resolution and shape of screen. It
  * starts with "Zallax Presents" where the Game Boy Player screen was and
  * ends where the original hands over to the title screen.
  *

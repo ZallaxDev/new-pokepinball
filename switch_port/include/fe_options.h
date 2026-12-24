@@ -22,6 +22,8 @@ void FeOptions_Open(bool overlay);
 bool FeOptions_IsOpen(void);
 /* Open as the overlay. */
 bool FeOptions_Overlay(void);
+/* It waits for a button to set: the table's (NxPlatform_SetTableButtons). */
+bool FeOptions_Capturing(void);
 /* The part of the picture its panel will hide, whole, in the overlay's next
  * frame (left, top, right, bottom, 0 .. 1); false: none. */
 bool FeOptions_Covers(int width, int height, float part[4]);
@@ -46,11 +48,6 @@ int NxFrontend_OptionsSubState(void);
 /* Button configuration: type 0..3 the GBA's A..D, 4 the player's own. */
 int NxFrontend_ButtonConfig(void);
 void NxFrontend_SetButtonConfig(int type);
-/* The GBA keys of each of the board's inputs (left flipper, right flipper,
- * nudge left, right, up) as the configuration now has them (0: none). */
-void NxFrontend_ButtonKeys(uint16_t keys[5][2]);
-/* The player's own configuration's keys for one input. */
-void NxFrontend_SetCustomKeys(int input, uint16_t a, uint16_t b);
 /* Writes the save (the configuration changed over a game or the title). */
 void NxFrontend_SaveOptions(void);
 /* Sound test: the game's lists (34 songs, 184 sounds); index < 0 stops. */

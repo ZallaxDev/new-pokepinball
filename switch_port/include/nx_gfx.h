@@ -185,7 +185,7 @@ void NxGfx_DrawQuad(void);
 
 /* ── Passes ─────────────────────────────────────────────────────────────── */
 
-/* Draws go to colour (or the screen with NULL and screen true) and depth
+/* Draws go to colour (or the screen, with NxGfx_SetScreenTarget) and depth
  * (either may be NULL, not both); the viewport is set to the whole target
  * and the scissor turned off. Pixels drawn are visible to textures bound
  * afterwards (the backend orders that). */

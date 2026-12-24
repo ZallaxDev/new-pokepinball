@@ -104,6 +104,12 @@ def main():
                       ('android_port/app/build.gradle', 'versionName product.GAME_VERSION\n')):
         want(rel, text, "product.mk's version")
 
+    # The game's page, which the title menu shows: the site, never the repository.
+    if not re.fullmatch(r'https://[a-z0-9-]+(\.[a-z0-9-]+)+', p.get('GAME_SITE', '')):
+        PROBLEMS.append('product.mk: GAME_SITE is https://NAME, with nothing after it')
+    want('switch_port/Makefile', '#define NX_GAME_SITE "$(GAME_SITE)"', "product.mk's page")
+    want('switch_port/src/fe_menu.c', 'strstr(NX_GAME_SITE, "://")', 'the page in the title menu')
+
     # The updates: where the game looks for them, and the key it believes.
     if not re.fullmatch(r'https://github\.com/[\w.-]+/[\w.-]+', p['GAME_REPOSITORY']):
         PROBLEMS.append('product.mk: GAME_REPOSITORY is https://github.com/OWNER/NAME')

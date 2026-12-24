@@ -21,7 +21,6 @@ $(error no SDL2 in $(SDL2_LINUX): build in the pinballnx-linux image (docker/lin
 endif
 CC := gcc
 OBJCOPY := objcopy
-NM := nm
 ARCH :=
 PIC := -fno-pie
 # NX_XDG_DATA: the data in ~/.local/share (nx_platform.c); NX_FIND_CA: the
@@ -33,7 +32,6 @@ LDFLAGS := -no-pie -g -static-libgcc
 LIBS := $(SDL_LIBS) -l:libz.a -lm
 CURL_LIBS := $(CURL_LINUX)/lib/libcurl.a -l:libssl.a -l:libcrypto.a -ldl -lpthread
 TARGET := $(BUILD)/pinballnx
-GFX_BACKEND := gl
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c
 DATA64_ARRAY_ALIGN := 16

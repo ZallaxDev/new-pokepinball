@@ -6,7 +6,7 @@
 # (SDL_GetBasePath, nx_platform.c). LINUX_DIR has the .desktop file, the icon
 # and the README; LICENSES_DIR the licences of what is linked in. Every file has
 # the same date and owner, so that the same files make the same AppImage, byte
-# for byte (H5 hashes the packages).
+# for byte (a release names its packages' sums).
 #
 #   AppRun -> usr/bin/pinballnx     the runtime runs it (a link: /proc/self/exe
 #                                   is then the program, and its folder the packs')

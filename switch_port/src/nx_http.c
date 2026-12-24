@@ -9,15 +9,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <curl/curl.h>
-#ifdef NX_FIND_CA
 #include <unistd.h>
-#endif
-#ifdef __SWITCH__
-#include <switch.h>
-#endif
 
 #include "nx_http.h"
 #include "nx_platform.h"
+#include "nx_sockets.h"
 
 typedef struct
 {
@@ -105,11 +101,63 @@ static const char *SystemCertificates(void)
 }
 #endif
 
+/* The Date of the same host's answer over plain HTTP, -1 if there is none. A
+ * test's port is kept: its server answers both on one. */
+static size_t OnDate(char *line, size_t one, size_t count, void *context)
+{
+    char text[128];
+    size_t n = count < sizeof(text) - 1 ? count : sizeof(text) - 1;
+
+    (void)one;
+    memcpy(text, line, n);
+    text[n] = 0;
+    if (strncasecmp(text, "Date:", 5) == 0)
+        *(int64_t *)context = (int64_t)curl_getdate(text + 5, NULL);
+    return count;
+}
+
+static int64_t ServerTime(const char *url, bool test, const NxHttpSink *sink)
+{
+    Request r = {.sink = sink};
+    const char *host = strstr(url, "://");
+    char plain[300];
+    int64_t said = -1;
+    size_t n;
+
+    if (host == NULL)
+        return -1;
+    host += 3;
+    n = strcspn(host, test ? "/?#" : "/?#:");
+    snprintf(plain, sizeof(plain), "http://%.*s/", (int)n, host);
+    r.curl = curl_easy_init();
+    if (r.curl == NULL)
+        return -1;
+    curl_easy_setopt(r.curl, CURLOPT_URL, plain);
+    curl_easy_setopt(r.curl, CURLOPT_NOBODY, 1L);
+    curl_easy_setopt(r.curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(r.curl, CURLOPT_CONNECTTIMEOUT, 10L);
+    curl_easy_setopt(r.curl, CURLOPT_TIMEOUT, 15L);
+#if LIBCURL_VERSION_NUM >= 0x075700
+    curl_easy_setopt(r.curl, CURLOPT_QUICK_EXIT, 1L);
+#endif
+    curl_easy_setopt(r.curl, CURLOPT_USERAGENT, "models-download/1");
+    curl_easy_setopt(r.curl, CURLOPT_HEADERFUNCTION, OnDate);
+    curl_easy_setopt(r.curl, CURLOPT_HEADERDATA, &said);
+    curl_easy_setopt(r.curl, CURLOPT_XFERINFOFUNCTION, OnProgress);
+    curl_easy_setopt(r.curl, CURLOPT_XFERINFODATA, &r);
+    curl_easy_setopt(r.curl, CURLOPT_NOPROGRESS, 0L);
+    if (curl_easy_perform(r.curl) != CURLE_OK)
+        said = -1;
+    curl_easy_cleanup(r.curl);
+    return said;
+}
+
 static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *sink)
 {
     Request r = {.sink = sink, .size = -1};
     char range[32], error[CURL_ERROR_SIZE] = "";
     CURLcode result;
+    long verified = 0;
 
     r.curl = curl_easy_init();
     if (r.curl == NULL)
@@ -119,6 +167,15 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
     if (SystemCertificates() != NULL)
         curl_easy_setopt(r.curl, CURLOPT_CAINFO, SystemCertificates());
 #endif
+    /* A test's own authority, in its data folder. */
+    if (test)
+    {
+        char authority[700];
+
+        snprintf(authority, sizeof(authority), "%s/test_ca.crt", NxPlatform_DataDir());
+        if (access(authority, R_OK) == 0)
+            curl_easy_setopt(r.curl, CURLOPT_CAINFO, authority);
+    }
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(r.curl, CURLOPT_PROTOCOLS_STR, test ? "https,http" : "https");
     curl_easy_setopt(r.curl, CURLOPT_REDIR_PROTOCOLS_STR, test ? "https,http" : "https");
@@ -154,6 +211,8 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
     result = curl_easy_perform(r.curl);
     if (result == CURLE_OK)
         Tell(&r); /* (an answer without data) */
+    if (result != CURLE_OK)
+        curl_easy_getinfo(r.curl, CURLINFO_SSL_VERIFYRESULT, &verified);
     curl_easy_cleanup(r.curl);
     if (r.stopped)
         return NX_HTTP_STOPPED;
@@ -161,6 +220,14 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
     {
         NxLog_Write(NX_LOG_INFO, "download: %s (curl %d)", error[0] != 0 ? error : curl_easy_strerror(result),
                     (int)result);
+        /* (OpenSSL's 9 and 10: not valid yet, expired. The Switch's does not
+         * say why.) */
+        if (result == CURLE_PEER_FAILED_VERIFICATION
+            && NxHttp_BlameClock(ServerTime(url, test, sink), verified == 9 || verified == 10))
+        {
+            NxLog_Write(NX_LOG_INFO, "download: this device's date or time is wrong");
+            return NX_HTTP_DATE;
+        }
         return NX_HTTP_CONNECTION;
     }
     return NX_HTTP_DONE;
@@ -169,23 +236,16 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
 int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
 {
     int result;
-#ifdef __SWITCH__
-    /* The log by nxlink may have them started already: then they are its own. */
-    Result rc = socketInitializeDefault();
-    bool ours = R_SUCCEEDED(rc);
 
-    if (!ours && rc != MAKERESULT(Module_Libnx, LibnxError_AlreadyInitialized))
-    {
-        NxLog_Write(NX_LOG_INFO, "download: no sockets (0x%x)", rc);
+#ifdef __SWITCH__
+    if (!NxSockets_Take())
         return NX_HTTP_CONNECTION;
-    }
 #endif
     curl_global_init(CURL_GLOBAL_DEFAULT);
     result = Perform(url, from, test, sink);
     curl_global_cleanup();
 #ifdef __SWITCH__
-    if (ours)
-        socketExit();
+    NxSockets_Give();
 #endif
     return result;
 }

@@ -20,7 +20,7 @@ void FeUi_BeginFrame(float w, float h, float unit, float t, int field)
     lastT = t;
     gFeUi.w = w, gFeUi.h = h, gFeUi.land = w >= h, gFeUi.unit = unit, gFeUi.t = t;
     gFeUi.field = field & 1;
-    gFeUi.glyphs = NxPlatform_KeyboardLeads() ? FE_GLYPHS_KEYBOARD : FE_GLYPHS_NINTENDO;
+    gFeUi.glyphs = NxPlatform_KeyboardLeads() ? FE_GLYPHS_KEYBOARD : FE_GLYPHS_PAD;
     FeUi_ClearHits();
 }
 
@@ -450,8 +450,35 @@ float FeUi_Lines(const char *text, float cx, float y, float width, float size, F
 void FeUi_Text(const char *s, FeMat m, float x, float y, float size, int font, FeCol c, float align, float alpha)
 {
     FeTextStyle st = {font, size, {c.r, c.g, c.b, c.a}, {0}, 0, {0}, {0}, 0, align, 0};
+    const char *icon = FeUi_FindIcon(s);
 
-    FeDraw_Text(s, m.m, x, y, &st, alpha);
+    if (icon == NULL)
+    {
+        FeDraw_Text(s, m.m, x, y, &st, alpha);
+        return;
+    }
+    /* Buttons among the words: piece by piece from the left. */
+    x -= FeUi_TextWidth(s, size, font) * align;
+    st.align = 0;
+    for (; *s != 0; icon = FeUi_FindIcon(s))
+    {
+        char piece[512];
+        size_t n = icon != NULL ? (size_t)(icon - s) : strlen(s);
+
+        n = n < sizeof(piece) - 1 ? n : sizeof(piece) - 1;
+        memcpy(piece, s, n), piece[n] = 0;
+        if (n > 0)
+            FeDraw_Text(piece, m.m, x, y, &st, alpha), x += FeUi_TextWidth(piece, size, font);
+        s += n;
+        if (s == icon)
+        {
+            float w = FeUi_IconWidth(icon, size), at = x + w / 2;
+
+            FeUi_Icon(icon, m.m[0] * at + m.m[2] * y + m.m[4], m.m[1] * at + m.m[3] * y + m.m[5],
+                      size * hypotf(m.m[0], m.m[1]), c.r + c.g + c.b > 1.8f, alpha * c.a);
+            x += w, s += 3;
+        }
+    }
 }
 
 void FeUi_Title(const char *s, FeMat m, float x, float y, float size, float align, float alpha)
@@ -466,8 +493,19 @@ void FeUi_Title(const char *s, FeMat m, float x, float y, float size, float alig
 float FeUi_TextWidth(const char *s, float size, int font)
 {
     FeTextStyle st = {font, size, {0}, {0}, 0, {0}, {0}, 0, 0, 0};
+    const char *icon = FeUi_FindIcon(s);
+    float w = 0;
 
-    return FeDraw_TextWidth(s, &st);
+    for (; icon != NULL; icon = FeUi_FindIcon(s))
+    {
+        char piece[512];
+        size_t n = (size_t)(icon - s) < sizeof(piece) - 1 ? (size_t)(icon - s) : sizeof(piece) - 1;
+
+        memcpy(piece, s, n), piece[n] = 0;
+        w += (n > 0 ? FeDraw_TextWidth(piece, &st) : 0) + FeUi_IconWidth(icon, size);
+        s = icon + 3;
+    }
+    return w + (*s != 0 ? FeDraw_TextWidth(s, &st) : 0);
 }
 
 float FeUi_FitSize(const char *s, float width, float size, int font)
@@ -522,127 +560,7 @@ void FeUi_Pokeball(FeMat m, float r, float alpha)
     FeDraw_EndGroup(alpha);
 }
 
-/* ---------- buttons ---------- */
-
-static bool sGlyphLight;
-
-void FeUi_GlyphLight(bool light)
-{
-    sGlyphLight = light;
-}
-
-bool FeUi_ByTouch(void)
-{
-    return NxTouch_Leads();
-}
-
-void FeUi_Keycap(float x, float y, float w, float h, FeCol edge, float alpha)
-{
-    FeUi_Box(FeUi_T(x, y + h * .07f), w, h, h * .26f, edge, edge, edge, 0, alpha);
-    FeUi_Box(FeUi_T(x, y), w, h, h * .26f, FE_WHITE, FE_WHITE, edge, h * .06f, alpha);
-}
-
-/* The key that does a button's work (nx_platform.c's KeyboardKeys: A is X,
- * as Enter is Start, which some screens take for A and others do not; Esc
- * quits); NULL: shown as the controller's. */
-static const char *KeyName(int button)
-{
-    if (gFeUi.glyphs != FE_GLYPHS_KEYBOARD)
-        return NULL;
-    switch (button)
-    {
-    case FE_BTN_A:
-        return NxPlatform_KeyLabel('X');
-    case FE_BTN_B:
-        return NxPlatform_KeyLabel('Z');
-    case FE_BTN_X:
-        return NxPlatform_KeyLabel('E');
-    case FE_BTN_Y:
-        return "Tab";
-    case FE_BTN_L:
-        return NxPlatform_KeyLabel('Q');
-    case FE_BTN_R:
-        return NxPlatform_KeyLabel('W');
-    case FE_BTN_START:
-        return "Enter";
-    case FE_BTN_UPDOWN:
-        return "";
-    default:
-        return NULL;
-    }
-}
-
-float FeUi_GlyphWidth(int button, float s)
-{
-    const char *key = KeyName(button);
-
-    if (FeUi_ByTouch())
-        return 0;
-    if (key != NULL)
-        return fmaxf(s * 1.1f, key[0] != 0 ? FeUi_TextWidth(key, s * .44f, FE_FONT_BLACK) + s * .6f : 0);
-    return button == FE_BTN_L || button == FE_BTN_R || button == FE_BTN_START ? s * 1.35f : s;
-}
-
-static void Key(const char *name, float x, float y, float w, float s, float alpha)
-{
-    FeUi_Keycap(x, y, w, s, FE_HEX(0x9fb0cf, 1), alpha);
-    if (name[0] != 0)
-    {
-        FeUi_Text(name, FE_ID, x, y, s * .44f, FE_FONT_BLACK, FE_NAVY, .5f, alpha);
-        return;
-    }
-    for (int d = -1; d <= 1; d += 2)
-        FeUi_V(x - s * .16f, y + d * s * .07f, FE_NAVY), FeUi_V(x, y + d * s * .28f, FE_NAVY),
-            FeUi_V(x + s * .16f, y + d * s * .07f, FE_NAVY);
-    FeUi_Flush(FE_ID, alpha);
-}
-
-float FeUi_Glyph(int button, float x, float y, float s, float alpha)
-{
-    static const char *const kLetters[] = {"A", "B", "X", "Y", "L", "R", "+"};
-    FeCol n = sGlyphLight ? FE_WHITE : FeUi_A(FE_NAVY, .9f), letter = sGlyphLight ? FE_NAVY : FE_WHITE;
-    float w = FeUi_GlyphWidth(button, s);
-
-    if (FeUi_ByTouch())
-        return 0;
-    if (KeyName(button) != NULL)
-    {
-        Key(KeyName(button), x, y, w, s, alpha);
-        return w;
-    }
-    switch (button)
-    {
-    case FE_BTN_A:
-    case FE_BTN_B:
-    case FE_BTN_X:
-    case FE_BTN_Y:
-        FeUi_Disc(x, y, s / 2, n);
-        FeUi_Flush(FE_ID, alpha);
-        FeUi_Text(kLetters[button], FE_ID, x, y, s * .62f, FE_FONT_BLACK, letter, .5f, alpha);
-        break;
-    case FE_BTN_L:
-    case FE_BTN_R:
-    case FE_BTN_START:
-        FeUi_Box(FeUi_T(x, y), w, s * .86f, s * .3f, n, n, n, 0, alpha);
-        FeUi_Text(kLetters[button], FE_ID, x, y, s * .6f, FE_FONT_BLACK, letter, .5f, alpha);
-        break;
-    default:
-    {
-        /* A cross; the arms the button uses darker. */
-        float a = s * .34f, l = s / 2;
-        bool v = button != FE_BTN_LEFTRIGHT, h = button != FE_BTN_UPDOWN;
-
-        FeCol c = sGlyphLight ? FE_WHITE : FE_NAVY;
-
-        FeUi_Rect(x - a / 2, y - l, a, 2 * l, FeUi_A(c, v ? .9f : .3f));
-        FeUi_Rect(x - l, y - a / 2, l - a / 2, a, FeUi_A(c, h ? .9f : .3f));
-        FeUi_Rect(x + a / 2, y - a / 2, l - a / 2, a, FeUi_A(c, h ? .9f : .3f));
-        FeUi_Flush(FE_ID, alpha);
-        break;
-    }
-    }
-    return w;
-}
+/* ---------- buttons (their glyphs: fe_buttons.c) ---------- */
 
 void FeUi_TapButtons(const int *buttons, const char *const *words, int count, float alpha)
 {

@@ -57,9 +57,8 @@
 #define POOL_RANGES 256
 #define MAX_POOLS 32
 #define BUFFER_ALIGN 256
-/* Tiled caching (the binner) for the whole frame: on by default; 0 turns it
- * off if hardware shows artefacts. */
-/* Diagnostics (NxGfx_Option). */
+/* Diagnostics (NxGfx_Option). Tiled caching (the binner) for the whole
+ * frame: on by default; 0 turns it off if hardware shows artefacts. */
 static bool sSyncMarks, sCompress = true, sTiledCache = true;
 static int sAnisotropy = 8;
 

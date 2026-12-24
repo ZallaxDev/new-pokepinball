@@ -22,3 +22,8 @@ export PATH="$JAVA_HOME/bin:$GRADLE_HOME/bin:$ANDROID_HOME/platform-tools:$ANDRO
 if [ -z "${ANDROID_AVD_HOME:-}" ] && [ -d "${XDG_CONFIG_HOME:-$HOME/.config}/.android/avd" ]; then
     export ANDROID_AVD_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/.android/avd"
 fi
+
+# Whether all that build.sh needs is there (SDL2's source is in each checkout).
+toolchain_ready() {
+    [ -x "$JAVA_HOME/bin/java" ] && [ -d "$ANDROID_NDK_HOME" ] && [ -f "$SDL_DIR/include/SDL.h" ]
+}

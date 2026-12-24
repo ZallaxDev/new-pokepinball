@@ -13,7 +13,6 @@
 MINGW := x86_64-w64-mingw32
 CC := $(MINGW)-gcc
 OBJCOPY := $(MINGW)-objcopy
-NM := $(MINGW)-nm
 WINDRES := $(MINGW)-windres
 ARCH :=
 PIC :=
@@ -30,7 +29,6 @@ LDFLAGS := -g -mwindows -static-libgcc
 # program. Windows' own HTTPS for the models' download (nx_http_win.c).
 LIBS := $(SDL_LIBS) -l:libz.a -l:libwinpthread.a -lm $(if $(IMPORT),-lwinhttp -lcomdlg32 -lole32)
 TARGET := $(BUILD)/pinballnx.exe
-GFX_BACKEND := gl
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c
 # x86-64 compilers may assume large extern arrays are 16-byte aligned.

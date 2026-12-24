@@ -3,6 +3,7 @@
 there is a newer version (include/nx_update.h says what is in it).
 
     update_manifest.py OUT/update.txt PACKAGE... [--key FILE]
+    update_manifest.py --check OUT/update.txt PACKAGE...
     update_manifest.py --public FILE
 
 The packages are known by their names (release.sh's). The version, its code
@@ -14,10 +15,14 @@ tests), or no game would believe it. Without it the file is not signed: the
 games that carry a key ignore it, and those without one only open the
 release's page.
 
+--check makes nothing: it says whether a file already made is the one these
+packages would have, all of them and no other, signed with GAME_UPDATE_KEY's
+other half. It needs no private key.
+
 --public prints the public half of a private key, as GAME_UPDATE_KEY wants it.
 The private one never goes in a repository.
 
-Exit status: 0 made, 1 something is wrong.
+Exit status: 0 made (or right), 1 something is wrong.
 """
 import argparse
 import hashlib
@@ -66,12 +71,26 @@ def sign(key, text):
     return signature.hex()
 
 
+def signed(public, text, signature):
+    der = bytes.fromhex('302a300506032b6570032100' + public)
+    with tempfile.TemporaryDirectory() as folder:
+        names = [str(Path(folder, n)) for n in ('key', 'text', 'signature')]
+        for name, data in zip(names, (der, text, signature)):
+            Path(name).write_bytes(data)
+        try:
+            return subprocess.run(['openssl', 'pkeyutl', '-verify', '-rawin', '-pubin', '-keyform', 'DER', '-inkey', names[0],
+                                   '-in', names[1], '-sigfile', names[2]], capture_output=True).returncode == 0
+        except FileNotFoundError:
+            sys.exit('update_manifest: openssl is not installed')
+
+
 def main():
     values = product()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('out', nargs='?')
     parser.add_argument('packages', nargs='*')
     parser.add_argument('--key')
+    parser.add_argument('--check', action='store_true')
     parser.add_argument('--public', metavar='FILE')
     parser.add_argument('--public-key', default=values['GAME_UPDATE_KEY'])
     parser.add_argument('--version', default=values['GAME_VERSION'])
@@ -95,6 +114,17 @@ def main():
         known[system] = f'{system} {len(data)} {hashlib.sha256(data).hexdigest()} {package.name}'
     lines += [known[s] for s, _ in SYSTEMS if s in known]
     text = ('\n'.join(lines) + '\n').encode()
+    if args.check:
+        said = Path(args.out).read_bytes()
+        end = re.search(rb'signature ([0-9a-f]{128})\n\Z', said)
+        if (said[:end.start()] if end else said) != text:
+            sys.exit(f'update_manifest: {args.out} is not of these packages and this version')
+        if not end:
+            sys.exit(f'update_manifest: {args.out} is not signed')
+        if not re.fullmatch('[0-9a-f]{64}', args.public_key) or not signed(args.public_key, text, bytes.fromhex(end[1].decode())):
+            sys.exit(f"update_manifest: {args.out} is not signed with the key the game carries (product.mk's GAME_UPDATE_KEY)")
+        print(f'{args.out}: version {args.version} ({args.code}), {", ".join(known)}, signed: right')
+        return
     if args.key:
         if public_half(args.key) != args.public_key:
             sys.exit("update_manifest: the key is not the one the game carries (product.mk's GAME_UPDATE_KEY)")

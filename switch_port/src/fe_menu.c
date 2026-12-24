@@ -373,8 +373,6 @@ FeMenuHit FeMenu_HitTest(float x, float y)
     return (FeMenuHit){FE_HIT_NONE, 0};
 }
 
-static float sTime; /* seconds on this file's clock */
-
 /* Sprite p over (x, y, w, h) in m's space. */
 static void Sprite(int p, Mat m, float x, float y, float w, float h, FeTint tint)
 {
@@ -496,13 +494,16 @@ static void Shadow(Mat m, float w, float h, float radius, float blur, Col c)
     FeDraw_BoxShadow(m.m, w, h, radius, blur, col);
 }
 
-/* A face button (FE_BTN_A or B) as a disc of colour c, its letter ink; with
- * the keyboard, the key that does its work. */
+/* A face button (FE_BTN_A or B) as a disc of colour c, its letter ink, as on
+ * Nintendo's; with another controller or the keyboard, its own (light: on a
+ * dark box). */
 static void Button(int button, float x, float y, float s, Col c, Col ink, float alpha)
 {
-    if (gFeUi.glyphs == FE_GLYPHS_KEYBOARD)
+    if (gFeUi.glyphs == FE_GLYPHS_KEYBOARD || NxPlatform_PadStyle() != NX_PAD_NINTENDO)
     {
-        FeUi_Glyph(button, x, y, s * 1.2f, alpha);
+        FeUi_GlyphLight(ink.r < .5f);
+        FeUi_Glyph(button, x, y, s * 1.24f, alpha);
+        FeUi_GlyphLight(false);
         return;
     }
     Disc(x, y, s * .62f, c);
@@ -1012,7 +1013,7 @@ static float CornerText(const char *text, float x, float y, float alpha)
     return x + w;
 }
 
-/* The version and the build's number, where the game's page is (without its
+/* The version and the build's number, the game's page (without its
  * "https://") and whether a newer version is out: small, from the bottom left
  * corner, clear of the phones' rounded corners. All in a line where it fits
  * beside the menu's hints; if not (in portrait), the news go above, and the
@@ -1021,13 +1022,13 @@ static void DrawVersion(float alpha)
 {
     const float left = 48, y = sH - 60, bar = HintBarWidth();
     const float room = (sLand ? sW - bar - 40 : (sW - bar) / 2) - 24; /* to here */
-    const char *address = strstr(NX_GAME_REPOSITORY, "://");
+    const char *address = strstr(NX_GAME_SITE, "://");
     char page[128], news[80] = " · ";
     float x, end;
 
     if (alpha <= 0)
         return;
-    snprintf(page, sizeof(page), " · %s", address != NULL ? address + 3 : NX_GAME_REPOSITORY);
+    snprintf(page, sizeof(page), " · %s", address != NULL ? address + 3 : NX_GAME_SITE);
     x = CornerText("v" NX_GAME_VERSION_TEXT, left, y, alpha);
     end = CornerText(page, x, y, 0);
     CornerText(page, x, y, end <= room ? alpha : alpha * (1 - Clamp01(S.menuK / .5f)));
@@ -1552,6 +1553,10 @@ static void Follow(const FeMenuState *st, float t)
             S.drawerK = Clamp01(S.drawerK - dt / .25f);
         if (st->fieldState == FE_FIELD_CONFIRMED && S.goT < -99)
             S.goT = t, S.chosenT = t;
+#ifdef FE_ADDON
+        else if (st->fieldState != FE_FIELD_CONFIRMED) /* (called off: the card comes back) */
+            S.goT = -1000;
+#endif
         /* Back to the title (B): it fades out as the title fades in. */
         if (st->toTitle && st->white > 0 && !S.wipe)
         {
@@ -1577,7 +1582,6 @@ void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *st
     while (!FeMenu_Preload(1000000)) /* what the frames before did not read */
         ;
     t = frames++ / 60.0f;
-    sTime = t;
     Follow(st, t);
     sW = width / unit, sH = height / unit;
     sLand = sW >= sH;

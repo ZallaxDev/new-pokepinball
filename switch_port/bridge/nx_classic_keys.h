@@ -97,20 +97,7 @@ static u16 ClassicButtons(void)
 // the flippers' are the D-pad's left and A.
 static u16 ClassicKeys(u16 keys, u16 buttons)
 {
-    u16 out = keys & KEYS_MASK;
-
     if (buttons & (DPAD_ANY | B_BUTTON))
-        return out;
-    out &= ~B_BUTTON;
-    if (keys & NX_KEY_ZL)
-        out |= InputKeys(PINBALL_INPUT_LEFT_FLIPPER);
-    if (keys & NX_KEY_ZR)
-        out |= InputKeys(PINBALL_INPUT_RIGHT_FLIPPER);
-    if (keys & B_BUTTON)
-        out |= InputKeys(PINBALL_INPUT_TILT_UP);
-    if (keys & NX_KEY_STICK_LEFT)
-        out |= InputKeys(PINBALL_INPUT_TILT_LEFT);
-    if (keys & NX_KEY_STICK_RIGHT)
-        out |= InputKeys(PINBALL_INPUT_TILT_RIGHT);
-    return out;
+        return keys & KEYS_MASK;
+    return NxButtons_Board(keys, NxPlatform_TouchKeys(), true) | (buttons & keys);
 }

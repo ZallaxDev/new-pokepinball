@@ -471,7 +471,6 @@ pieces.append(('saver', [('rect', (100, 360, 45, 27))],
 
 
 def write(path):
-    xs = []
     body = '<g id="bands">\n'
     for name, shapes, states in pieces:
         body += '<!-- %s -->\n' % name + band(shapes)

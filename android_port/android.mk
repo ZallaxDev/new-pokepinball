@@ -30,9 +30,8 @@ $(error no NDK at $(ANDROID_NDK_HOME): run android_port/scripts/setup_sdk.sh)
 endif
 
 CC := $(NDK_BIN)/clang --target=$(NDK_TRIPLE)$(ANDROID_API)
-NM := $(NDK_BIN)/llvm-nm
 OBJCOPY := $(NDK_BIN)/llvm-objcopy
-BUILD := build/android-$(ANDROID_ABI)$(IMPORT:%=-%)
+BUILD := build/android-$(ANDROID_ABI)$(IMPORT:%=-%)$(ONLINE_SUFFIX)
 PIC := -fPIC
 
 SDL_DIR := $(ANDROID_PORT)/deps/SDL2
@@ -49,7 +48,6 @@ LDFLAGS := -shared -Wl,-soname,libmain.so -Wl,--no-undefined -Wl,-z,max-page-siz
 LIBS := $(SDL_LIBS) -lGLESv3 -lEGL -llog -landroid -lz -lm
 TARGET := $(BUILD)/libmain.so
 
-GFX_BACKEND := gl
 SHADER_LANG := gles
 GFX_EXCLUDE := src/nx_gfx_dk.c
 

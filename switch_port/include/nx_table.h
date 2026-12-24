@@ -237,7 +237,7 @@ typedef struct NxTableState
     int16_t skyScroll, towerShift; /* Sky Pillar background and rooftop */
     int16_t canopyX;      /* Kecleon tree hit displacement */
     int16_t cloudScroll;   /* Kecleon BG3 relative to the shore */
-    float followY;        /* the GBA camera's row (middle of its picture) */
+    float followY;        /* the board's row to look at when it does not all fit: the ball's, or where the game looks */
     /* The board's opening wait, 1 at its start .. 0 when play begins (0
      * outside it): the camera's flight over the table runs on it. */
     float intro;
@@ -300,8 +300,11 @@ void NxVideo_SetBlank(bool blank);
  * bridge's choosing). The main tables keep one, the bonus boards another. */
 void NxTable_AdjustPitch(float degrees);
 /* Looking up or down the table (the right stick), by amount of the range
- * (-1 up .. 1 down): it stays where it is left. */
+ * (-1 up .. 1 down): it stays where it is left; when the view follows the
+ * ball, it comes back to it a moment after the last. HoldLook: not yet (a
+ * finger resting on the table). */
 void NxTable_AdjustLook(float amount);
+void NxTable_HoldLook(void);
 void NxTable_AdjustZoom(float factor);
 /* Whether the machine's backglass was whole in the last picture, and can show
  * what happens on the table. */
@@ -400,7 +403,6 @@ void NxGba_DrawSprites(const uint8_t *vram, const uint16_t *objPalette, bool map
  * between Begin and End. They leave their own target set.
  * A target is left as it is, and false returned, when nothing it is drawn
  * from changed since it was last drawn into that texture. */
-struct NxGfxTexture;
 bool NxGpuGba_Init(void);
 void NxGpuGba_Shutdown(void);
 void NxGpuGba_Upload(const NxBoardFrame *frame);

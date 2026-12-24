@@ -7,7 +7,7 @@
 /*
  * The port's own options (not the game's): how the 3D table looks, kept in
  * settings.txt in the data folder and changed in the options menu
- * (nx_menu.c). Every effect can be turned off.
+ * (fe_options.c). Every effect can be turned off.
  */
 
 /* The picture is always the whole screen (no window, no display modes to
@@ -50,6 +50,9 @@ typedef struct
      * degrees, the zoom in percent, and looking up (-100) or down (100). */
     int pitch, zoom, look;
     int bonusPitch, bonusZoom, bonusLook;
+    /* The view goes up and down with the ball when the zoom leaves part of
+     * the board out of the picture. */
+    int followBall;
     /* Lighting */
     int lights, bloom, shadows, occlusion;
     /* Ball */
@@ -59,6 +62,16 @@ typedef struct
     /* Touch controls (nx_touch.c): on by default on Android; on a PC the
      * mouse then acts as a finger. */
     int touch;
+    /* A controller whose A and B, X and Y come the other way round: a console
+     * laid out as Nintendo's that names its buttons by their letters. */
+    int swapButtons;
+    /* L and R on a table: 1 nudges to their side, both together upwards; 0
+     * nothing on a controller, the camera's zoom on the keyboard, which has a
+     * setting of its own (nx_buttons.h; a classic game's always nudge). */
+    int shoulders, shoulderKeys;
+    /* The player's own button setup, each input's buttons (NX_KEY_*): 0 what
+     * the game's save has, 0x10000 none. */
+    int bind[5];
     /* Rumble on the controllers, or the phone with the finger (nx_rumble.c),
      * as the original's on the Game Boy Player: NX_RUMBLE_*, how strong. */
     int rumble;
@@ -79,8 +92,10 @@ typedef struct
      * back to show it (nx_table.c). Off, only the plunger moves. */
     int launchCamera;
     int hand; /* the one that pulls the plunger (NX_HAND_*, nx_profile.h) */
-    /* The first game's guide (fe_guide.c) seen to its end on a table: a bit
-     * for each, Ruby's 1, Sapphire's 2. */
+    /* The first game's guide (fe_guide.c) seen to its end, or skipped, on
+     * either table: 0 not yet. (A bit for each once, Ruby's 1, Sapphire's 2:
+     * a file with only one of them counts as seen.) */
+#define NX_GUIDE_SEEN 3
     int guideSeen;
     /* The collection (fe_collection.c): a bit per item already looked at,
      * backgrounds and hands; -1 until it is first opened. */
@@ -89,6 +104,9 @@ typedef struct
      * starts, and the version code last told of, which does not open the
      * screen by itself again. */
     int updates, updateAsked;
+    /* The last version played, as NxSettings_ThisVersion writes it, for the news of
+     * the next (fe_news.h); 0: settings from before it was kept (0.9.0). */
+    int versionPlayed;
 } NxSettings;
 
 /* The zooms' range, in percent: the least shows a portrait phone a whole
@@ -136,6 +154,10 @@ void NxSettings_LanguageKnown(void);
 /* The player has chosen it: to the file, also in a run with arguments, whose
  * other settings are not saved. */
 void NxSettings_KeepLanguage(void);
+/* This program's version as a number that grows: 1.2.3 is 1002003. */
+int NxSettings_ThisVersion(void);
+/* This version has been played: to the file, also in a run with arguments. */
+void NxSettings_KeepVersion(void);
 /* Bumped on every change: users compare it to rebuild what depends on it. */
 unsigned NxSettings_Generation(void);
 

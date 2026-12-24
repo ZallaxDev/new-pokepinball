@@ -9,7 +9,8 @@
  * menus, and draws what can be touched.
  *
  * On a board: a finger in the lower left or lower right of the screen holds
- * that flipper; a tap elsewhere nudges the table (B); dragging one finger
+ * that flipper; a tap elsewhere nudges the table: to the side it is on, or
+ * upwards (B) from the middle, by where it went down; dragging one finger
  * looks up or down the table, pinching zooms, two fingers dragged up or
  * down tilt the camera. A small button at the bottom centre pauses the
  * game (START), shown while the finger leads; the options are in the pause
@@ -20,6 +21,17 @@
  */
 #include <stdbool.h>
 #include <stdint.h>
+
+/* A board under the finger. The width has three parts: NX_TOUCH_SIDE of it at
+ * each edge, and the middle. The flippers' zones are the sides below
+ * NxTouch_FlipperTop, where the thumbs rest; a phone on its side is short,
+ * so there they take a little more of the height. */
+#define NX_TOUCH_SIDE 0.35f
+
+static inline float NxTouch_FlipperTop(float width, float height)
+{
+    return height * (height > width ? 0.70f : 0.60f);
+}
 
 enum
 {

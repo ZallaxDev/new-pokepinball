@@ -21,9 +21,12 @@ JOBS="${JOBS:-$(nproc)}"
 export ROM_DATA="${ROM_DATA:-embed}" # (app/build.gradle reads it too)
 SUFFIX=""
 [ "$ROM_DATA" = embed ] || SUFFIX="-$ROM_DATA"
+# (ONLINE: as in switch_port/Makefile, which has it from here too.)
+export ONLINE="${ONLINE:-}"
+[ -z "$ONLINE" ] || SUFFIX="$SUFFIX-online"
+case "$ONLINE" in "" | 1) ;; *) SUFFIX="$SUFFIX-$ONLINE" ;; esac
 
-[ -x "$JAVA_HOME/bin/java" ] && [ -d "$ANDROID_NDK_HOME" ] && [ -f "$SDL_DIR/include/SDL.h" ] \
-    || { echo "toolchain missing: run android_port/scripts/setup_sdk.sh" >&2; exit 1; }
+toolchain_ready || { echo "toolchain missing: run android_port/scripts/setup_sdk.sh" >&2; exit 1; }
 
 # SDL2, once per set of ABIs, and again when build_sdl.sh changes.
 for abi in $ABIS; do
@@ -38,6 +41,8 @@ if [ "$ROM_DATA" = embed ] && [ ! -f "$ROOT/switch_port/build/host/boards.pack" 
     echo "note: no switch_port/build/host/boards.pack (make -C switch_port PLATFORM=host): plain cards" >&2
 fi
 
+APK_OUT="$ANDROID_PORT/build/new-pokepinball$SUFFIX-$VARIANT.apk"
+rm -f "$APK_OUT" # (never an earlier build's, if this one fails)
 rm -rf "$ANDROID_PORT/build/jniLibs"
 for abi in $ABIS; do
     make -C "$ROOT/switch_port" PLATFORM=android ANDROID_ABI="$abi" ROM_DATA="$ROM_DATA" -j"$JOBS"
@@ -60,5 +65,5 @@ TASK="assemble${VARIANT^}"
 rm -rf "$ANDROID_PORT/app/build/outputs/apk/$VARIANT"
 gradle --no-daemon -q "$TASK"
 APK="$(ls "$ANDROID_PORT/app/build/outputs/apk/$VARIANT/"*.apk | head -1)"
-cp "$APK" "$ANDROID_PORT/build/new-pokepinball$SUFFIX-$VARIANT.apk"
-ls -l "$ANDROID_PORT/build/new-pokepinball$SUFFIX-$VARIANT.apk"
+cp "$APK" "$APK_OUT"
+ls -l "$APK_OUT"

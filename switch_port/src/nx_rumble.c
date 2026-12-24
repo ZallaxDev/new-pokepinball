@@ -9,14 +9,15 @@
  * The original's motor is on or off, nothing between, in steps of two frames
  * (100 ms for a bumper's pattern 7). The setting chooses how strong it is
  * (off, low, medium, high; low by default); each machine has its own
- * strengths for the three, medium being the one chosen first so that a
- * two-frame pulse is felt and a long one is not harsh (kLevels):
+ * strengths for the three (kLevels):
  *   PC, and controllers on Android (SDL_GameControllerRumble): the heavy
  *     motor and the light one.
  *   Switch (hid, both Joy-Cons, handheld included, and the Pro Controller):
- *     the low band at 160 Hz and the high one at 320 Hz, the usual
- *     frequencies of the two. SDL's own Switch rumble is not used: it gives
- *     amplitudes past their range and only one Joy-Con of a pair.
+ *     the low band at 100 Hz and the high one at 200 Hz, with strengths
+ *     chosen by hand on the console. At 160 and 320 Hz, the usual ones, the
+ *     motors answer most, and even a little was too strong. SDL's own Switch
+ *     rumble is not used: it gives amplitudes past their range and only one
+ *     Joy-Con of a pair.
  *   Android with the finger (no controller): the phone's vibrator, through
  *     Java (Rumble.java), as a game's vibration: a knock when the motor
  *     starts and every 100 ms while it runs. The vibrator's own "thud" (or
@@ -55,10 +56,13 @@ static const struct
     int phone; /* the phone's vibrator, of 255 */
 } kLevels[LEVELS] = {
     {"off", 0, 0, 0, 0, 0},
-    {"low", 0x6666, 0x3D71, 0.30f, 0.18f, 100},     /* 40 % and 24 % */
-    {"medium", 0xA000, 0x6000, 0.50f, 0.30f, 170},  /* 62 % and 37 % */
-    {"high", 0xFFFF, 0x999A, 0.80f, 0.48f, 255},    /* 100 % and 60 % */
+    {"low", 0x6666, 0x3D71, 0.015f, 0.009f, 100},    /* 40 % and 24 % */
+    {"medium", 0xA000, 0x6000, 0.045f, 0.027f, 170}, /* 62 % and 37 % */
+    {"high", 0xFFFF, 0x999A, 0.100f, 0.060f, 255},   /* 100 % and 60 % */
 };
+
+#define SWITCH_LOW_HZ 100
+#define SWITCH_HIGH_HZ 200
 
 #define SDL_MS 100 /* renewed every frame it is on: a stalled game stops it */
 /* The phone: a knock (a one-shot lasts PHONE_MS), again every PHONE_RENEW
@@ -94,8 +98,8 @@ static const char *Strengths(int level)
     static char text[96];
 
 #if defined(__SWITCH__)
-    snprintf(text, sizeof(text), "%s: hid %.2f at 160 Hz, %.2f at 320 Hz", kLevels[level].name,
-             (double)kLevels[level].switchLow, (double)kLevels[level].switchHigh);
+    snprintf(text, sizeof(text), "%s: hid %.3f at %d Hz, %.3f at %d Hz", kLevels[level].name,
+             (double)kLevels[level].switchLow, SWITCH_LOW_HZ, (double)kLevels[level].switchHigh, SWITCH_HIGH_HZ);
 #elif defined(__ANDROID__)
     snprintf(text, sizeof(text), "%s: controllers 0x%04X and 0x%04X, the phone %d of 255", kLevels[level].name,
              kLevels[level].sdlLow, kLevels[level].sdlHigh, kLevels[level].phone);
@@ -190,9 +194,9 @@ static void SendNpad(int i, bool on, int level)
     for (int k = 0; k < 2; k++)
     {
         v[k].amp_low = on ? kLevels[level].switchLow : 0;
-        v[k].freq_low = 160;
+        v[k].freq_low = SWITCH_LOW_HZ;
         v[k].amp_high = on ? kLevels[level].switchHigh : 0;
-        v[k].freq_high = 320;
+        v[k].freq_high = SWITCH_HIGH_HZ;
     }
     hidSendVibrationValues(sNpad[i].handles, v, sNpad[i].count);
 }

@@ -3,8 +3,9 @@
  * agree with it. Its version is in nx_version.h, which the build makes from
  * the same file: NX_GAME_VERSION ("1.2.3") and NX_GAME_VERSION_CODE (a number
  * that only goes up: the one to compare two builds by), and both as they are
- * shown, NX_GAME_VERSION_TEXT ("1.2.3 (4)"); and where its updates come
- * from, NX_GAME_REPOSITORY and NX_GAME_UPDATE_KEY (nx_update.h). */
+ * shown, NX_GAME_VERSION_TEXT ("1.2.3 (4)"); the game's page, NX_GAME_SITE;
+ * and where its updates come from, NX_GAME_REPOSITORY and NX_GAME_UPDATE_KEY
+ * (nx_update.h). */
 #ifndef NX_PRODUCT_H
 #define NX_PRODUCT_H
 

@@ -44,7 +44,13 @@ In a package, also:
   carries the address the game downloads the models from (models.lock), a build
   with the game's data does not. Every program is judged so but the libraries
   LIBRARIES names and the AppImage's runtime. An embed build's programs and packs are never
-  public.
+  public;
+* a program built for tests: it says so (TEST_BUILD).
+
+Where this tree has a module of its own for the official packages
+(switch_port/online/, which not every tree has), its audit_rules.py adds what may
+not be seen of it, in a tree and in a package. --official: the packages are those
+of an official release, and have to have it, whole.
 
 Exit status: 0 clean, 1 findings (or warnings with --strict), 2 a target that
 cannot be read or a check that could not run. --json FILE writes every finding
@@ -58,6 +64,7 @@ import dataclasses
 import fnmatch
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -237,8 +244,30 @@ class Finding:
     detail: str = ""
 
 
+def module_rules():
+    """The rules of the official packages' module, or None in a tree without it. The
+    repository that has the export's rules has it: there, not finding them is an error."""
+    path = PORT / "online/scripts/audit_rules.py"
+    if not path.is_file():
+        if (ROOT / "public-manifest.toml").exists() or path.parent.parent.is_dir():
+            raise PackageError("no %s: the module's rules cannot be applied" % path.relative_to(ROOT))
+        return None
+    spec = importlib.util.spec_from_file_location("audit_rules", path)
+    rules = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rules)
+    return rules
+
+
+def game_version() -> str:
+    return re.search(r"^GAME_VERSION := (\S+)$", (PORT / "product.mk").read_text(encoding="utf-8"), re.M)[1]
+
+
 class Audit:
-    def __init__(self, rom: Path | None, deep: bool):
+    def __init__(self, rom: Path | None, deep: bool, official: bool = False):
+        self.rules = module_rules()
+        self.official = official
+        if official and self.rules is None:
+            raise PackageError("--official: this tree does not have the official packages' module")
         self.findings: list[Finding] = []
         self.warnings: list[Finding] = []
         self.checked = 0
@@ -365,6 +394,11 @@ class Audit:
             if suffix in MEDIA and not any(match(p, name) for p in declared):
                 self.add(target, name, "media-origin", "%s does not declare where it comes from" % PROVENANCE)
             self.file(target, name, data, package=False)
+            if self.rules is not None:
+                shown = blend_bytes(data) or data if name.endswith(".blend") else data
+                for where, rule, what in self.rules.leaks(name, shown):
+                    if rule != "module-hook":  # (the export's: a clone may be behind this tree)
+                        self.add(target, where, rule, what)
 
     # A package.
     def package(self, path: Path) -> None:
@@ -373,6 +407,13 @@ class Audit:
             with tempfile.TemporaryDirectory(prefix="release_audit.") as work:
                 members = open_package(path, Path(work))
                 programs = 0
+                if self.rules is not None:
+                    ours = [n for n, d in members if is_program(d) and is_ours(n, d)]
+                    found, says = self.rules.package(target, members, ours, self.official, game_version())
+                    for name, rule, what in found:
+                        self.add(target, name, rule, what)
+                    for line in says:
+                        print("release_audit: official: %s: %s" % (path.name, line), flush=True)
                 for name, data in members:
                     self.file(target, name, data, package=True)
                     if never_in_package(name):
@@ -397,6 +438,8 @@ class Audit:
         """A program of ours must be an import build; the known libraries beside it are not judged."""
         if not is_ours(name, data):
             return
+        if TEST_BUILD in data:
+            self.add(target, name, "test-build", "built for tests")
         if self.models_url is None:
             self.warn(target, name, "program", "no models.lock here: import build not checked")
         elif self.models_url not in data:
@@ -525,6 +568,10 @@ def is_program(data: bytes) -> bool:
 LIBRARIES = {"SDL2.dll", "libSDL2.so", "libhidapi.so", "libc++_shared.so"}
 
 
+# What a build made for tests has in it, and nothing else: such a build takes orders from files.
+TEST_BUILD = b"test build: never released"
+
+
 def is_ours(name: str, data: bytes) -> bool:
     return PurePosixPath(name).name not in LIBRARIES and not name.endswith(":runtime")
 
@@ -637,17 +684,26 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--strict", action="store_true", help="fail on warnings too")
     ap.add_argument("--rom", type=Path, help="also fail on any run of this ROM's bytes (local use only)")
     ap.add_argument("--deep", action="store_true", help="also run audit_rom.sh on the packages' programs and packs")
+    ap.add_argument("--official", action="store_true",
+                    help="the packages are an official release's: its module has to be in each one, whole")
+    ap.add_argument("--own", action="store_true",
+                    help="the packages have the game's data, for their owner's devices (ROM_DATA=embed): "
+                         "having it is not told, all the rest is. Never for one to publish")
     ap.add_argument("--json", type=Path, help="write the findings and warnings here")
     args = ap.parse_args(argv)
     if not args.repo and not args.packages:
         ap.error("give --repo DIR or a package")
+    if (args.official or args.own) and args.repo:
+        ap.error("--official and --own are for packages")
+    if args.own and args.rom:
+        ap.error("--own has the ROM's bytes: not with --rom")
     if args.deep and not args.rom:
         ap.error("--deep needs --rom")
 
     if args.json and args.json.exists():
         args.json.unlink()  # never an earlier run's
     try:
-        audit = Audit(args.rom, args.deep)
+        audit = Audit(args.rom, args.deep, args.official)
         for root in args.repo:
             if not root.is_dir():
                 raise PackageError("%s is not a folder" % root)
@@ -663,6 +719,9 @@ def main(argv: list[str] | None = None) -> int:
                                  encoding="utf-8")
         return 2
 
+    if args.own:
+        audit.findings = [f for f in audit.findings if f.rule not in ("game-pack", "embed-build")]
+        print("release_audit: --own: with the game's data, never to be published")
     for f in audit.warnings:
         print("release_audit: warning: %-18s %s: %s%s" % (f.rule, f.target, f.path, " - " + f.detail if f.detail else ""))
     for f in audit.findings:

@@ -1,7 +1,10 @@
 # Installing
 
-Every build carries none of the original game. On the first run each one asks for your ROM and
-downloads the 3D models; after that it plays offline. Builds are on the repository's
+No build carries anything of the original game. On the first run each one asks for your language and
+your ROM and downloads the 3D models; after that the game can be played offline.
+
+<!-- RELEASE DAY: "Builds are on the repository's releases page.", and nothing more. -->
+Builds are on the repository's
 [releases page](../../../releases) once there is a release; until then,
 [build them yourself](BUILDING.md).
 
@@ -12,8 +15,9 @@ downloads the 3D models; after that it plays offline. Builds are on the reposito
   European or Japanese copy, a translation, a patched or trimmed ROM, or a `.zip` is refused, and
   the screen says why. Take the `.gba` out of any archive first.
 - **A connection the first time**, for the 3D models (`models.pack`, downloaded once and checked).
-  Without one, on PC and Switch, copy the `models.pack` of the release that
-  `switch_port/models.lock` names into the game's data folder (below).
+  Without one, on PC and Switch, download `models.pack` on another device, from the address in
+  [`switch_port/models.lock`](../switch_port/models.lock), and copy it into the game's data folder
+  (below). A version of the game takes only its own.
 - **Graphics with OpenGL 4.3** on PC.
 
 ## Windows
@@ -21,7 +25,8 @@ downloads the 3D models; after that it plays offline. Builds are on the reposito
 1. Unpack `new-pokepinball-windows.zip` anywhere and run `new-pokepinball.exe`.
 2. The program is not signed: if Windows warns about it, choose **More info**, then
    **Run anyway**.
-3. Choose your ROM in the game's list, or drop the `.gba` file on its window.
+3. Choose your language, then press **Choose the file** and pick your ROM, or drop the `.gba` file
+   on the game's window.
 
 Data folder: `%APPDATA%\new-pokepinball`.
 
@@ -31,6 +36,9 @@ Data folder: `%APPDATA%\new-pokepinball`.
 chmod +x new-pokepinball-linux-x86_64.AppImage
 ./new-pokepinball-linux-x86_64.AppImage
 ```
+
+Choose your language, then press **Choose the file** and pick your ROM, or drop the `.gba` file on
+the game's window.
 
 Nothing has to be installed. It needs an x86-64 Linux with glibc 2.35 or later (Ubuntu 22.04,
 Debian 12, Fedora 36, SteamOS 3 or newer). Where FUSE is missing, run it with
@@ -43,26 +51,52 @@ Data folder: `~/.local/share/new-pokepinball` (or `$XDG_DATA_HOME/new-pokepinbal
 1. Copy the APK to the phone and open it; allow installing from that source when Android asks.
 2. On the first run, pick your ROM in the system's file picker.
 
-Android 8.0 or later. The data is the app's own: uninstalling removes it, saves included. On
+Android 8.0 or later, with OpenGL ES 3.1. The data is the app's own: uninstalling removes it, saves included. On
 Android the models can only be downloaded for now: there is no way yet to give the game a
 `models.pack` copied by hand.
 
 ## Nintendo Switch
 
-1. Copy `new-pokepinball-import.nro` into `/switch/` on the SD card. Putting your ROM in `/roms/`
-   makes it easy to find: the game's file list starts there.
-2. **The first time, open it through a game**, not the album: hold **R** while you start any game
-   and open it from the homebrew menu that appears. Preparing the tables needs all of the
-   console's memory; afterwards the album will do too.
+1. Copy `new-pokepinball-import.nro` into `/switch/` on the SD card. Put your ROM
+   on it too, in `/roms/` for example: the game looks for `.gba` files on the card and offers them.
+2. **Always open it through a game**, not the album: hold **R** while you start any game and open
+   it from the homebrew menu that appears. From the album it does not get all of the console's
+   memory, which the game needs.
 
 Data folder: `sdmc:/switch/new-pokepinball`. Without a connection, copy `models.pack` there.
+
+## Controls
+
+As the game comes. In **Options > Controls** there are the GBA's four button setups and your own, with
+any button. The first game has a short guide.
+
+| | Controller | Keyboard | Finger |
+| :--- | :--- | :--- | :--- |
+| Left flipper | ZL (LT, L2) or left on the D-pad | A or left arrow | bottom left |
+| Right flipper | ZR (RT, R2) or the right face button | S or X | bottom right |
+| Launch the ball | any right flipper button: hold and let go | S or X: hold and let go | hold the bottom right and let go |
+| Nudge the table | L and R (LB/RB, L1/R1), both at once upwards | Z, upwards; Q and W to each side, once **Q W on a table** is set to nudge | a quick tap outside the flippers' corners: on the left or the right, to that side; in the middle, upwards |
+| Zoom | right stick pressed in: closer; left one: further | W: closer; Q: further | pinch |
+| Look up or down the table | right stick | R, F | drag the middle |
+| Tilt the camera | D-pad up or down | up or down arrow | two fingers up or down |
+| Pause | Start (+, Menu, Options) | Enter | the button on the screen |
+
+- The touch controls are on from the start on Android. On the Switch, in handheld mode, turn them on
+  in Options > Controls.
+- The letters are a QWERTY keyboard's. On another layout the keys are the ones in the same places, and
+  the game shows their letters.
+- On a handheld PC or Android console with A on the right, if A and B answer the wrong way round,
+  turn on **Swap A/B and X/Y** in Options > Controls.
+- On PC, F11 changes between full screen and a window, and Tab opens the options. **Esc closes the
+  game at once**, without asking: to keep a game, use **Save and quit** in the pause menu.
 
 ## Updates
 
 Once at each start the game asks the [releases page](../../../releases) whether there is a newer
 version, and tells you on the title menu. Nothing happens until you say so. The request carries
 nothing about you or your console; as with any visit to a site, GitHub sees your IP address.
-**Options > Game > Look for updates** turns it off, and **Updates**, below it, looks when you want.
+In the main menu, **Options > Game > Look for updates** turns it off, and **Updates**, below it, looks
+when you want.
 
 - **Windows, Linux (the AppImage) and Switch**: the game downloads the new version, checks it,
   puts it in its own place and starts again. The old one is kept until the new one runs; if it
@@ -73,14 +107,16 @@ nothing about you or your console; as with any visit to a site, GitHub sees your
 - **Where it cannot** (a folder that cannot be written, an AppImage unpacked by hand, a build of
   your own), it only says that there is a new version: download it and put it over the old one.
 
-Your saves, settings, `game.pack` and models are in the data folder, which an update does not
-touch. An update is only installed if the release's own key signed it.
+The first time a new version starts, a window says what has changed; **What's new**, in the same
+options, shows it again. Your saves, settings, `game.pack` and models are in the data folder, which
+an update keeps. An update is only installed if the release's own key signed it.
 
 ## Your data
 
 The data folder holds your saves, settings and scores, `game.pack` (what the game took from your
 ROM), `models.pack` and `log.txt`. `game.pack` is made from the game: keep it to yourself, like the
-ROM. To start over, delete the folder; the game asks for the ROM again.
+ROM. To start over, delete the folder (on Android, clear the app's storage in the system's settings): your
+saves go with it, and the game asks for the ROM again.
 
 ## Common problems
 
@@ -90,6 +126,7 @@ ROM. To start over, delete the folder; the game asks for the ROM again.
 | *It is not an exact copy* / *The file is too long* | The ROM was patched, translated or changed: dump it again from the cartridge. |
 | *The file is compressed* | Take the `.gba` out of the archive and choose that. |
 | *Open it through a game* (Switch) | See the Switch section: hold R while starting a game. |
-| *The server does not have the file right now* | The models' release is not reachable: try later, or copy `models.pack` by hand. |
+| *The date or time of this device is wrong* | Set the device's date and time right and try again: with them wrong, no secure connection can be made. |
+| *The server does not have the file right now* | The models' server does not answer: try later, or copy `models.pack` by hand. |
 | Black window, or the game closes at start (PC) | Update the graphics driver: OpenGL 4.3 is needed. |
-| Anything else | `log.txt` in the data folder says what happened. Attach it to a [bug report](../../../issues/new/choose). |
+| Anything else | `log.txt` in the data folder says what happened. Copy it before you open the game again, which starts a new one, and attach it to a [bug report](../../../issues/new/choose). |

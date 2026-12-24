@@ -40,7 +40,7 @@ body:
     id: build
     attributes:
       label: Build
-      description: The release's version and file name, or the commit you built from.
+      description: The version (the title screen shows it) and the file's name, or the commit you built from.
       placeholder: e.g. 1.0.0, new-pokepinball-windows.zip / commit 1a2b3c4
     validations:
       required: true
@@ -67,7 +67,10 @@ body:
         - A bonus board
         - Classic mode
         - First run (ROM or models)
-        - Menus, options, Pokédex or scores
+        - Menus, options, Pokédex, collection or scores
+        - Music or sound
+        - A text or a translation
+        - Updating the game
         - Other / everywhere
     validations:
       required: true
@@ -75,6 +78,7 @@ body:
     id: control
     attributes:
       label: Control and orientation
+      description: With a controller, say which one in the steps below.
       multiple: true
       options:
         - Controller
@@ -116,9 +120,9 @@ body:
     attributes:
       label: Log
       description: |
-        Attach `log.txt` from the game's data folder (reproduce the problem first):
+        Attach `log.txt` from the game's data folder. Copy it right after the problem, before opening the game again: each start writes it anew.
         Windows `%APPDATA%\new-pokepinball`, Linux AppImage `~/.local/share/new-pokepinball`, Switch `sdmc:/switch/new-pokepinball`.
-        On Android, `adb logcat` output if you can get it.
+        On Android, if you can use adb: `adb pull /sdcard/Android/data/dev.zallax.newpokepinball/files/log.txt`.
     validations:
       required: false
   - type: textarea

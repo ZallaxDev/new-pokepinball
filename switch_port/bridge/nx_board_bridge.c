@@ -89,9 +89,6 @@ bool8 gPortSandbox;
 void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void);
 void UpdateRubyBoardEntityRendering(void);
 void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void);
-void UpdateSapphireBoardEntityRendering(void);
-void DrawCatchMonBoardSprite(void);
-void UpdateEvolutionItemAnimation(void);
 
 // Per board: the sprite groups drawn in screen space (banners, texts, shop,
 // portraits), the groups shown as sprites on the 3D table (the Pokémon,
@@ -202,8 +199,6 @@ static const BoardSprites *CurrentBoardSprites(void)
     return &sBoardSprites[gMain.selectedField < ARRAY_COUNT(sBoardSprites) ? gMain.selectedField : 0];
 }
 
-static bool8 InList(const u8 *list, int count, int value);
-
 // Groups the 3D table draws itself: the ball (and on the main boards its
 // trails and the flippers), whatever the board calls them.
 static bool8 TableDrawsGroup(int group)
@@ -258,8 +253,6 @@ static NxBoardFrame sBoardFrame;
 static NxTableState sTable;
 static bool sBoardShown;
 
-// The 3D table draws the boards it knows; renderer.txt "board" picks the
-// flat split-table experiment (M1) instead.
 // The board's fade-in (FadeInScreen, the last step of its setup) lightens
 // the whole picture from white.
 static bool8 BoardFadingIn(void)
@@ -2012,7 +2005,7 @@ static void CaptureWholeBoardActors(void)
     memcpy(&savedGame, gCurrentPinballGame, sizeof(savedGame));
     memcpy(&savedMain, &gMain, sizeof(savedMain));
     memcpy(&savedConfig, &gBoardConfig, sizeof(savedConfig));
-    // gOamBuffer and the IntrMain_Buffer after it (ram_symbols.s); the
+    // gOamBuffer and the IntrMain_Buffer after it (ram_bss.s); the
     // compiler is not told where the pointer comes from.
     u8 *oamArea;
 
@@ -2354,6 +2347,27 @@ static int FillBackglass(const struct PinballGame *game)
     return shown;
 }
 
+// The board's row the 3D view goes after when it does not hold the whole board.
+// As the game's own camera, which looks ahead of the ball by its speed and goes
+// elsewhere at times (a banner's place, a legendary's arrival), but not held to
+// the GBA's screen; the renderer smooths it. Without its shakes.
+static float FollowRow(const struct PinballGame *game)
+{
+    const struct FieldBoardLayout *layout = &gBoardConfig.fieldLayout;
+    float away = game->cameraScrollOffset + game->cameraYAdjust;
+    float ahead = game->cameraLookAhead / 256.0f;
+    // (Further still as it falls: the flippers have to be seen in time.)
+    float row = game->cameraBall->positionQ8.y / 256.0f + ahead + max(ahead - 16, 0) * .5f;
+
+    if (IntroLeft(game) > 0)
+        return row; // the renderer's own flight, which lands on the ball
+    if (game->cameraLocked)
+        row = (s32)game->cameraYQ8 / 256.0f + 80;
+    else if (away != 0)
+        row = min(max(row, layout->cameraScrollMinY), layout->cameraScrollMaxY);
+    return row + away;
+}
+
 // The table as the game's state has it this frame (nx_table.c).
 static void FillTableState(void)
 {
@@ -2558,8 +2572,7 @@ static void FillTableState(void)
     sTable.flipperOriginY = gBoardConfig.fieldLayout.flipperOriginY;
     sTable.shakeX = -(s16)game->tiltXOffset - (s16)game->screenShakeX; // u16, -2 is 65534
     sTable.shakeY = -(s16)game->tiltYOffset;
-    // The GBA's camera: the middle of the picture above its HUD.
-    sTable.followY = (s16)game->cameraYOffset + 72;
+    sTable.followY = FollowRow(game);
     // Brightness effects on the playfield's layers (BG3, its first target).
     sTable.fade = 0;
     sTable.hideScreen = NxFrontend_BoardHidesScreen();
@@ -2737,9 +2750,6 @@ static bool8 OnBoard(void)
     return OnBoardState() && gMain.selectedField <= FIELD_SPHEAL;
 }
 
-/* Called at the frame boundary, before the VBlank handler: hands the table
- * to the next present, or the GBA picture (black while a board loads or
- * closes: a board is never shown as the GBA draws it). */
 /* The 3D table is drawn this frame, in place of the GBA picture. */
 bool8 NxBoard_Active(void)
 {
@@ -2755,6 +2765,9 @@ bool8 NxBoard_ClassicTable(u32 *out)
     return TRUE;
 }
 
+/* Called at the frame boundary, before the VBlank handler: hands the table
+ * to the next present, or the GBA picture (black while a board loads or
+ * closes: a board is never shown as the GBA draws it). */
 void NxBoard_Update(void)
 {
     if (BoardRendererActive() && gNxClassic)

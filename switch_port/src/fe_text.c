@@ -19,11 +19,16 @@ static void Add(char *out, int size, int *at, const char *s, int n)
 
 void FeText_Fill(char *out, int size, int id, const char *const *values)
 {
+    FeText_FillIn(out, size, FeText(id), values);
+}
+
+void FeText_FillIn(char *out, int size, const char *text, const char *const *values)
+{
     int at = 0;
 
     if (size <= 0)
         return;
-    for (const char *s = FeText(id); *s != 0;)
+    for (const char *s = text; *s != 0;)
     {
         int n = (int)strcspn(s, "\1\2\3\4\5\6\7\10");
 

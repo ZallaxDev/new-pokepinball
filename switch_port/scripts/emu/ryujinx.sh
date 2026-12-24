@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Drive Ryujinx on Linux (Hyprland) for testing the port. Same interface as
-# 3ds_port/scripts/emu/azahar.sh.
+# Drive Ryujinx on Linux (Hyprland) for testing the port.
 #   ryujinx.sh run [FILE.nro]   close any running Ryujinx and launch the build
 #   ryujinx.sh wait [SECONDS]   wait until the game window is up (default 30 s; the
 #                               game may still be loading: use waitfile for readiness)

@@ -222,6 +222,8 @@ static int LookWork(void *unused)
     U.text[U.length] = 0;
     if (result != NX_HTTP_DONE)
     {
+        if (result == NX_HTTP_DATE) /* (the screen says it, if the player asked) */
+            SDL_AtomicSet(&U.fetch.error, NX_GET_DATE);
         Set(NX_UPDATE_UNKNOWN);
         return 0;
     }

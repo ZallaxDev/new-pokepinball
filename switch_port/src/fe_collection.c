@@ -76,7 +76,7 @@ static struct
 static struct
 {
     bool down, moved;
-    float x, y, startX, startStrip;
+    float startX, startStrip;
 } sTouch;
 
 static int Kind(int tab)
@@ -641,7 +641,7 @@ const char *FeCollection_ItemName(int kind, int item, char *out, size_t size)
     return out;
 }
 
-/* A capsule at the right of (x, y): green IN USE, dark LOCKED, pale UNLOCKED. */
+/* A capsule at the right of (x, y): green IN USE, dark LOCKED, dark green UNLOCKED. */
 static void Chip(const char *word, float rx, float y, int kind, float alpha)
 {
     float size = 22, w = FeUi_TextWidth(word, size, FE_FONT_BLACK) + size * 1.5f + (kind != 2 ? size * 1.1f : 0);
@@ -791,7 +791,7 @@ void FeCollection_Touch(int phase, float px, float py)
     if (phase == 0)
     {
         sTouch.down = true, sTouch.moved = false;
-        sTouch.x = sTouch.startX = x;
+        sTouch.startX = x;
         sTouch.startStrip = S.strip[S.tab];
         return;
     }
@@ -802,7 +802,6 @@ void FeCollection_Touch(int phase, float px, float py)
     {
         float step = gFeUi.land ? 232 : 206;
 
-        sTouch.x = x;
         if (fabsf(x - sTouch.startX) > 24)
             sTouch.moved = true;
         if (sTouch.moved)

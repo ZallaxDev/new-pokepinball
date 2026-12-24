@@ -48,7 +48,7 @@ static void FillDrain(void)
     float t = sDrain.tick, y = sDrain.y + sDrain.vy * t + .15f * t * t;
     float x = min(max(sDrain.x + sDrain.vx * t, 106.5f), 133.5f);
     if (ball->lostTick >= DRAIN_LOST_BACK && !gNxSettings.reduceMotion)
-        return; // it rises where the game has it (LostRise)
+        return; // it rises where the game has it (LostLift)
     ball->fallX = x - ball->x;
     ball->fallY = y - ball->y;
     if (ball->fallY > DRAIN_HIDDEN)

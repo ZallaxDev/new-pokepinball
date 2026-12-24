@@ -33,7 +33,7 @@ set -uo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 PORT="$REPO/switch_port"
 PLATFORM="${1:-}"
-case "$PLATFORM" in windows | switch | android) shift ;; *) sed -n 2,26p "$0"; exit 1 ;; esac
+case "$PLATFORM" in windows | switch | android) shift ;; *) sed -n 2,31p "$0"; exit 1 ;; esac
 ONLY=" $* "
 ROM="$(realpath "${ROM:-$REPO/pokepinballrs.gba}")"
 # The names the builds give their files, folders and app.

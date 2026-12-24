@@ -16,6 +16,9 @@ first run the game asks for the player's own dump of the American cartridge (`PO
 SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`), copies what it needs from it into a
 `game.pack` in its data folder, and does not keep the ROM.
 
+The README's pictures (`docs/images/`) show the port being played, and so the game's art and
+characters, which stay their owners'; the two of classic mode, the original's own graphics. `LICENSE-PORT.md` does not cover what they show of them.
+
 ## The decompilation
 
 - **pret/pokepinballrs** — <https://github.com/pret/pokepinballrs>, at commit `33ad42e`

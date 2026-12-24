@@ -40,7 +40,7 @@ bool FeUpdate_Offer(void)
     static bool told;
     NxUpdateStatus status = NxUpdate_Status();
 
-    if (S.open)
+    if (S.open || FeNews_Offer())
         return true;
     if (!told && NxUpdate_WentBack())
     {
@@ -57,7 +57,7 @@ bool FeUpdate_Offer(void)
 
 bool FeUpdate_IsOpen(void)
 {
-    return S.open;
+    return S.open || FeNews_IsOpen();
 }
 
 static bool Close(void)
@@ -97,11 +97,13 @@ static int Action(const NxUpdateStatus *s)
     }
 }
 
-bool FeUpdate_Update(uint16_t pressed)
+bool FeUpdate_Update(uint16_t pressed, uint16_t held)
 {
     NxUpdateStatus status = NxUpdate_Status();
     int action = Action(&status);
 
+    if (FeNews_IsOpen())
+        return FeNews_Update(pressed, held);
     if (!S.open)
         return false;
     S.asked = status.state == NX_UPDATE_ASKED ? S.asked + 1 : 0;
@@ -152,6 +154,7 @@ static const char *Megabytes(char out[24], uint64_t bytes)
 static int ErrorText(NxGetError error)
 {
     return error == NX_GET_NO_CONNECTION ? TX_MODELS_NO_CONNECTION
+           : error == NX_GET_DATE        ? TX_MODELS_DATE
            : error == NX_GET_SERVER      ? TX_UPDATE_SERVER
            : error == NX_GET_DISK        ? TX_MODELS_DISK
                                          : TX_UPDATE_WRONG;
@@ -198,7 +201,7 @@ static void Draw(void)
     {
         head = FE_HEAD_WARNING;
         snprintf(title, sizeof(title), "%s", FeText(TX_UPDATE_UNKNOWN));
-        snprintf(text, sizeof(text), "%s", FeText(TX_UPDATE_UNKNOWN_WHY));
+        snprintf(text, sizeof(text), "%s", FeText(s.error == NX_GET_DATE ? TX_MODELS_DATE : TX_UPDATE_UNKNOWN_WHY));
     }
     else if (coming)
         snprintf(title, sizeof(title), "%s",

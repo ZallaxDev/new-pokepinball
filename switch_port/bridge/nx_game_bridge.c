@@ -29,6 +29,7 @@
 #include "constants/pinball_inputs.h"
 #include "platform/dma.h"
 #include "platform/framedraw.h"
+#include "fe_addon.h"
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
@@ -38,7 +39,11 @@
 #include "fe_guide.h"
 #include "fe_unlock.h"
 #include "nx_classic.h"
+#ifdef ONLINE
+#include "online_run.h"
+#endif
 #include "nx_music.h"
+#include "nx_buttons.h"
 #include "nx_platform.h"
 #include "nx_profile.h"
 #include "nx_rom.h"
@@ -94,16 +99,11 @@ bool8 NxBoard_Active(void);
 void NxIntroRef_Frame(void);
 void NxProfileBridge_Frame(void);
 
-#define NX_KEY_X (1 << 10)
-#define NX_KEY_Y (1 << 11)
-#define NX_KEY_ZL (1 << 12)
-#define NX_KEY_ZR (1 << 13)
-#define NX_KEY_STICK_LEFT (1 << 14)
-#define NX_KEY_STICK_RIGHT (1 << 15)
-
-// The keys the game sees. Y opens the port's options anywhere. On a board:
+// The keys the game sees. The keyboard's Tab opens the port's options anywhere.
+// On a board, unless the player set them to something else (nx_buttons.h):
 // ZL and ZR are the flippers (as the GBA's Left and A in type A, which still flip),
-// L and R zoom the 3D table's camera and the D-pad's up/down tilt it, both
+// a controller's sticks pressed in, or the keyboard's L and R, zoom the 3D
+// table's camera and the D-pad's up/down tilt it, both
 // smoothly for as long as they are held; B nudges the table up (the GBA's
 // L+R) and the right stick left or right (the GBA's L and R); the right
 // stick up or down moves the view up or down the table, where it stays.
@@ -143,11 +143,13 @@ static u16 ShopKeys(u16 keys)
 static u16 OptionsScreenKeys(u16 keys, u16 pressed)
 {
     static int sLeaving; // frames B is still held for the game
+    static bool8 sOpen;  // the frontend's screen was opened for this one
 
     NxPlatform_SetInputContext(NX_INPUT_SCREEN);
     if (NxFrontend_OptionsSubState() != 1) // Options_HandleInput
     {
         sLeaving = 0;
+        sOpen = FALSE;
         return 0;
     }
     if (sLeaving > 0)
@@ -155,12 +157,15 @@ static u16 OptionsScreenKeys(u16 keys, u16 pressed)
         sLeaving--;
         return B_BUTTON;
     }
-    if (!FeOptions_IsOpen())
+    if (!sOpen)
         FeOptions_Open(false);
+    sOpen = TRUE;
     if (FeOptions_Overlay())
         return 0;
+    // (A finger on Back has closed it already: false too.)
     if (!FeOptions_Update(pressed, keys))
     {
+        sOpen = FALSE;
         sLeaving = 2;
         return B_BUTTON;
     }
@@ -250,13 +255,36 @@ static u16 DemoKeys(u16 keys, u16 pressed)
     return (keys & KEYS_MASK) | (sLeave ? START_BUTTON : 0);
 }
 
+// The controllers' buttons are the table's, by their place, while the ball is
+// played; the menus' (A accepts, B goes back, as the controller has them)
+// everywhere else, and for what a board asks or shows: its pause, its
+// questions, the shop, the bonuses' count.
+static bool8 TableButtons(void)
+{
+    const struct PinballGame *g = gCurrentPinballGame;
+
+    if (FeOptions_Capturing()) // (one to set)
+        return TRUE;
+    return gMain.mainState == STATE_GAME_MAIN && g != NULL
+           && !(gMain.modeChangeFlags & (MODE_CHANGE_PAUSE | MODE_CHANGE_END_OF_BALL | MODE_CHANGE_END_OF_GAME))
+           && g->portraitDisplayState != PORTRAIT_DISPLAY_MODE_SHOP && !OnQuestion(g) && !OnSphealResults(g)
+           && !FeUpdate_IsOpen() && !FeUnlock_Active() && !FeCollection_IsOpen() && !FeAddon_IsOpen();
+}
+
 static u16 GameKeys(void)
 {
     static u16 sPrevious;
     static int sQuitFrames;
-    u16 keys = NxPlatform_Keys(), pressed = keys & ~sPrevious, out;
+    u16 keys, pressed;
+    bool8 table;
+    NxButtons buttons;
     float look = sRecording ? 0 : NxPlatform_RightStickY(); // (an import's pictures: not the player's)
+    int sticks = sRecording ? 0 : NxPlatform_SticksIn();
 
+    NxButtons_Follow();
+    table = TableButtons();
+    NxPlatform_SetTableButtons(table && !sRecording); // (an import's pictures: the player is on its screen)
+    keys = NxPlatform_Keys(), pressed = keys & ~sPrevious;
     sPrevious = keys;
     // From a board to the title's menu: keys still held (the quit's A+B+START+
     // SELECT among them, which the menu takes as a restart) are kept from it.
@@ -275,7 +303,7 @@ static u16 GameKeys(void)
     if (FeUpdate_IsOpen())
     {
         NxPlatform_SetInputContext(NX_INPUT_SCREEN);
-        if (!FeUpdate_Update(pressed))
+        if (!FeUpdate_Update(pressed, keys))
             NxFrontend_HoldBack(keys & KEYS_MASK);
         return 0;
     }
@@ -298,6 +326,11 @@ static u16 GameKeys(void)
             NxFrontend_HoldBack(keys & KEYS_MASK);
         return 0;
     }
+    if (!sRecording && FeAddon_Keys(&keys, &pressed)) // (fe_addon.h: nothing in a build without one)
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        return 0;
+    }
     if (gMain.mainState == STATE_TITLE)
     {
         u16 game;
@@ -314,7 +347,10 @@ static u16 GameKeys(void)
         NxPlatform_SetInputContext(NX_INPUT_SCREEN);
         return DemoKeys(keys, pressed);
     }
-    if (pressed & NX_KEY_Y)
+    NxButtons_Now(&buttons, gNxClassic);
+    // The keyboard's Tab. (Never a controller's button, which is that key too:
+    // it has the pause's line and the title menu's.)
+    if ((pressed & NX_KEY_Y) && NxPlatform_KeyboardLeads() && !(table && (buttons.used & NX_KEY_Y)))
         FeOptions_Open(true);
     // The touch controls follow this (nx_touch.c): flippers on a board, a pad
     // on paused boards and the game's own screens.
@@ -345,28 +381,16 @@ static u16 GameKeys(void)
         return ShopKeys(keys) & KEYS_MASK & ~(L_BUTTON | R_BUTTON);
     // Faster the further the stick is pushed: the whole range in about a second.
     NxTable_AdjustLook((look != 0 ? look : sDebugLook) * (1.0f / 45));
-    if (keys & DPAD_UP)
+    if (keys & buttons.tilt & DPAD_UP)
         NxTable_AdjustPitch(-0.5f);
-    if (keys & DPAD_DOWN)
+    if (keys & buttons.tilt & DPAD_DOWN)
         NxTable_AdjustPitch(0.5f);
-    if (keys & R_BUTTON)
+    if ((keys & buttons.zoom & R_BUTTON) || sticks > 0)
         NxTable_AdjustZoom(1.008f);
-    if (keys & L_BUTTON)
+    if ((keys & buttons.zoom & L_BUTTON) || sticks < 0)
         NxTable_AdjustZoom(1 / 1.008f);
-    out = keys & KEYS_MASK & ~(L_BUTTON | R_BUTTON | B_BUTTON | DPAD_UP | DPAD_DOWN);
-    // Through the button setup, so that they keep their meaning in any (in
-    // the GBA's type A, the default: Left, A, L+R, L and R).
-    if (keys & NX_KEY_ZL)
-        out |= InputKeys(PINBALL_INPUT_LEFT_FLIPPER);
-    if (keys & NX_KEY_ZR)
-        out |= InputKeys(PINBALL_INPUT_RIGHT_FLIPPER);
-    if (keys & B_BUTTON)
-        out |= InputKeys(PINBALL_INPUT_TILT_UP);
-    if (keys & NX_KEY_STICK_LEFT)
-        out |= InputKeys(PINBALL_INPUT_TILT_LEFT);
-    if (keys & NX_KEY_STICK_RIGHT)
-        out |= InputKeys(PINBALL_INPUT_TILT_RIGHT);
-    return out;
+    // (A goes on from what a board shows, whatever the setup.)
+    return NxButtons_Board(keys, NxPlatform_TouchKeys(), false) | (table ? 0 : keys & A_BUTTON);
 }
 
 /* The collection's items a game won (fe_unlock.h), shown as it leaves its
@@ -569,6 +593,9 @@ static void RunDebugAction(const char *name, size_t length)
     int catchSpecies = DebugCatchSpecies(name, length);
     int hatchling = length > 7 && length < 11 && memcmp(name, "hatchid", 7) == 0 ? DebugSpecies(name + 7, length - 7) : -1;
 
+#ifdef ONLINE
+    OnlineRun_Debugged();
+#endif
 #define IS(s) (length == sizeof(s) - 1 && memcmp(name, s, length) == 0)
     const char *equals = memchr(name, '=', length);
 
@@ -1156,9 +1183,6 @@ static void GuideGame(FeGuideGame *out)
     static s16 sLastX, sLastY;
     const struct PinballGame *g = gCurrentPinballGame;
     const struct BallState *ball;
-    // The keys a board takes from the button setup as they are (the rest
-    // are the port's own there: GameKeys, ClassicKeys).
-    u16 taken = gNxClassic ? B_BUTTON : L_BUTTON | R_BUTTON | B_BUTTON | DPAD_UP | DPAD_DOWN;
     bool8 moved, waiting;
 
     memset(out, 0, sizeof(*out));
@@ -1184,13 +1208,7 @@ static void GuideGame(FeGuideGame *out)
     out->flipperX[0] = gBoardConfig.fieldLayout.leftFlipperOriginX;
     out->flipperX[1] = gBoardConfig.fieldLayout.rightFlipperOriginX;
     out->flipperY = gBoardConfig.fieldLayout.flipperOriginY;
-    for (int i = 0; i < NUM_PINBALL_INPUTS && i < 5; i++)
-    {
-        u16 a = gMain.buttonConfigs[i][0] & KEYS_MASK, b = gMain.buttonConfigs[i][1] & KEYS_MASK;
-
-        if (((a | b) & taken) == 0 && (a | b) != 0)
-            out->setup[i][0] = a ? a : b, out->setup[i][1] = a && b != a ? b : 0;
-    }
+    NxButtons_Now(&out->buttons, gNxClassic);
 }
 
 // The board's inputs the game would see pressed with these keys.
@@ -1211,11 +1229,28 @@ static unsigned GuideInputs(u16 keys)
 }
 
 // What the guide reads of this frame's keys: the board's inputs, Start (the
-// game's pause) and X, which the game never sees (the guide's skip).
+// game's pause) and the guide's skip (X, unless it is set to play with).
 static unsigned GuideKeys(u16 keys)
 {
+    NxButtons buttons;
+
+    NxButtons_Now(&buttons, gNxClassic);
     return GuideInputs(keys) | (keys & START_BUTTON ? FE_GUIDE_PAUSE : 0)
-           | (NxPlatform_Keys() & NX_KEY_X ? FE_GUIDE_SKIP : 0);
+           | (NxPlatform_Keys() & buttons.skip ? FE_GUIDE_SKIP : 0);
+}
+
+// For the checks (check_touch.sh): what an input script's presses give the
+// game on a board, a line as each key goes down.
+static void LogBoardKeys(u16 keys)
+{
+    static u16 sLast;
+    u16 pressed = keys & KEYS_MASK & ~sLast;
+
+    sLast = keys;
+    if (pressed != 0 && NxPlatform_Scripted() && gMain.mainState == STATE_GAME_MAIN
+        && !(gMain.modeChangeFlags & MODE_CHANGE_PAUSE))
+        NxLog_Write(NX_LOG_GAME, "board keys 0x%03X at frame %lu%s", pressed, (unsigned long)NxPlatform_FrameCount(),
+                    gNxClassic ? " classic" : "");
 }
 
 // The GBA picture is what this frame shows (or a frame dump wants it): not
@@ -1286,13 +1321,14 @@ void VBlankIntrWait(void)
                 longjmp(sExit, 1);
             keys = GameKeys();
             GuideGame(&guide);
-            FeGuide_Setup(guide.setup);
+            FeGuide_Buttons(&guide.buttons);
             FeGuide_Pressed(GuideKeys(keys));
         }
     }
     REG_KEYINPUT = ~keys & KEYS_MASK;
     if (sRecording)
         return;
+    LogBoardKeys(keys);
     PlayTestSongs();
     RunDebugActions();
 }

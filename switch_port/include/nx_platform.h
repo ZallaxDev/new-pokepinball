@@ -61,9 +61,50 @@ FILE *NxPlatform_OpenBundled(const char *name);
 /* The same, but never from the data folder. */
 FILE *NxPlatform_OpenCarried(const char *name);
 
-/* GBA keys (KEYINPUT bit order, 1 = pressed) for the frame about to run;
- * bits 10 and 11 are the controller's X and Y (top and left face buttons). */
+/* The keys: the GBA's (KEYINPUT bit order) and the port's own above them. The
+ * face buttons by their place, as Nintendo names them. */
+enum
+{
+    NX_KEY_A = 1 << 0, /* the right one */
+    NX_KEY_B = 1 << 1, /* the bottom one */
+    NX_KEY_SELECT = 1 << 2,
+    NX_KEY_START = 1 << 3,
+    NX_KEY_RIGHT = 1 << 4,
+    NX_KEY_LEFT = 1 << 5,
+    NX_KEY_UP = 1 << 6,
+    NX_KEY_DOWN = 1 << 7,
+    NX_KEY_R = 1 << 8,
+    NX_KEY_L = 1 << 9,
+    NX_KEY_X = 1 << 10, /* the top one */
+    NX_KEY_Y = 1 << 11, /* the left one */
+    NX_KEY_ZL = 1 << 12,
+    NX_KEY_ZR = 1 << 13,
+    NX_KEY_STICK_LEFT = 1 << 14, /* the right stick, pushed left or right */
+    NX_KEY_STICK_RIGHT = 1 << 15,
+};
+
+/* The keys (1 = pressed) for the frame about to run: the same however many
+ * times they are asked for in it. */
 uint16_t NxPlatform_Keys(void);
+/* Those of them a finger's zones give (nx_touch.h). */
+uint16_t NxPlatform_TouchKeys(void);
+/* What the controllers' face buttons are from now on. The table's: by their
+ * place, whatever the controller. The menus' (at first, and for whatever
+ * asks something): A accepts and B goes back, the bottom and the right
+ * buttons but on Nintendo's controllers. A button held whose meaning changes
+ * is not given until it is let go. */
+void NxPlatform_SetTableButtons(bool table);
+/* Whose buttons has the controller that plays, for their names. */
+enum
+{
+    NX_PAD_NINTENDO,
+    NX_PAD_XBOX,
+    NX_PAD_PS3,
+    NX_PAD_PS4,
+    NX_PAD_PS5,
+};
+int NxPlatform_PadStyle(void);
+bool NxPlatform_PadAcceptsRight(void); /* the menus' A is the right button, not the bottom one */
 
 /* The keyboard is what plays, not a controller (the buttons' names). */
 bool NxPlatform_KeyboardLeads(void);
@@ -87,6 +128,9 @@ int NxPlatform_InputContext(void);
 /* The controllers' right stick up or down, -1 (up) .. 1, past a dead zone;
  * 0 without one (its left and right are keys: NX_KEY_STICK_*). */
 float NxPlatform_RightStickY(void);
+/* A stick pressed in, held: the right one 1, the left one -1 (a controller's
+ * zoom on a table); 0 none, or both. */
+int NxPlatform_SticksIn(void);
 /* The first game's guide may show (fe_guide.c): not in the recorded games. */
 bool NxPlatform_GuideAllowed(void);
 /* The frame shown again with the game waiting (the guide holds it): its

@@ -1,7 +1,7 @@
 /*
  * The Pokédex drawn anew from src/pokedex.c's state (the game runs the
  * screen: list, cursor keys, the entry window, its cry, link and delete
- * popups). The mockup's "Pokédex" screen.
+ * popups).
  *
  * A viewer (number, name, status, the Pokémon on a stage, height, weight,
  * category, the entry's text when it is opened) and the list beside it,
@@ -94,7 +94,7 @@ static struct
 {
     bool on;
     float enterT, swapT, detailK, popupK, scroll;
-    int selected, prev, popup;
+    int selected, popup;
     /* The portrait shown (and the one leaving, for the swap), smoothed. */
     NxGfxTexture *picture[2];
     int portrait[2];
@@ -577,14 +577,14 @@ static void Follow(const FeMenuState *st)
         S.enterT = gFeUi.t;
         S.swapT = gFeUi.t - 1;
         S.scroll = ScrollGoal(st);
-        S.selected = sel, S.prev = -1;
+        S.selected = sel;
         S.detailK = S.popupK = 0;
         S.popup = -1;
         FreePortrait(1);
     }
     if (sel != S.selected)
     {
-        S.prev = S.selected, S.selected = sel;
+        S.selected = sel;
         S.swapT = gFeUi.t;
     }
     if (st->dex.flags[sel] != DEX_UNSEEN)
@@ -642,9 +642,9 @@ void FeDex_Draw(const FeMenuState *st)
     }
     if (S.detailK > .5f)
     {
-        static const int kButtons[] = {FE_BTN_A, FE_BTN_B};
-        const char *words[] = {FeText(TX_HINT_CLOSE), FeText(TX_HINT_BACK)};
-        FeUi_Prompts(kButtons + 1, words + 1, 1, 1);
+        static const int kButton = FE_BTN_B;
+        const char *word = FeText(TX_HINT_BACK);
+        FeUi_Prompts(&kButton, &word, 1, 1);
     }
     else
     {

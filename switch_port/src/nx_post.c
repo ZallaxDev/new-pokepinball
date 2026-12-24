@@ -28,6 +28,10 @@
  * targets wrongly. */
 static NxGfxTexture *sSceneColour, *sSceneDepth, *sResolved;
 static int sSceneWidth, sSceneHeight, sSceneSamples = -1;
+/* The part of the scene's targets this frame's scene is drawn to, from their
+ * first corner: all of it, or less where the camera makes the table dear
+ * (nx_table.c). The bloom's chain keeps its size, so its glow does too. */
+static int sPartWidth, sPartHeight;
 static NxGfxTexture *sBloom[BLOOM_LEVELS];
 static int sBloomWidth[BLOOM_LEVELS], sBloomHeight[BLOOM_LEVELS];
 
@@ -205,11 +209,14 @@ NxGfxTexture *NxPost_CacheDepth(int width, int height)
     return sSceneSamples == 0 && width == sSceneWidth && height == sSceneHeight ? sSceneDepth : NULL;
 }
 
-void NxPost_BeginScene(int width, int height, int samples)
+void NxPost_BeginScene(int width, int height, int samples, int partWidth, int partHeight)
 {
     if (!MakeTargets(width, height, samples))
         MakeTargets(width, height, 0);
+    sPartWidth = partWidth < width ? partWidth : width, sPartHeight = partHeight < height ? partHeight : height;
     NxGfx_SetTarget(sSceneColour ? sSceneColour : sResolved, sSceneDepth);
+    if (sPartWidth < width || sPartHeight < height)
+        NxGfx_Viewport(0, 0, sPartWidth, sPartHeight);
 }
 
 void NxPost_PrepareScene(int width, int height, int samples)
@@ -223,13 +230,23 @@ bool NxPost_PrepareFinish(int outWidth, int outHeight)
     return MakeFinishMapPart(outWidth, outHeight, gNxSettings.vignette != 0, (outHeight + 7) / 8);
 }
 
+/* The scene's part for the shaders that read it. What is past it is not the
+ * picture's: nothing is read beyond the middle of its last pixels. */
+static void ScenePart(float part[4])
+{
+    bool whole = sPartWidth == sSceneWidth && sPartHeight == sSceneHeight;
+
+    part[0] = (float)sPartWidth / sSceneWidth, part[1] = (float)sPartHeight / sSceneHeight;
+    part[2] = whole ? 1 : (sPartWidth - 0.5f) / sSceneWidth, part[3] = whole ? 1 : (sPartHeight - 0.5f) / sSceneHeight;
+}
+
 void NxPost_EndScene(NxGfxTexture *target)
 {
     static const float kBloom[NX_BLOOM_COUNT] = {0, 0.55f, 1.0f};
     float strength = kBloom[gNxSettings.bloom];
     struct
     {
-        float texel[2], threshold, scale;
+        float texel[2], threshold, scale, part[4];
     } down;
     struct
     {
@@ -237,8 +254,8 @@ void NxPost_EndScene(NxGfxTexture *target)
     } up;
     struct
     {
-        float bloomStrength, pad[3];
-    } compose = {strength, {0, 0, 0}};
+        float bloomStrength, pad[3], part[4];
+    } compose = {.bloomStrength = strength};
     NxGfxState opaque = NXG_STATE(NXG_BLEND_NONE, NXG_DEPTH_OFF), add = NXG_STATE(NXG_BLEND_ADD, NXG_DEPTH_OFF);
 
     /* Nothing reads the scene's depth after this. */
@@ -259,6 +276,10 @@ void NxPost_EndScene(NxGfxTexture *target)
             down.texel[0] = (i == 0 ? 2.0f : 1.0f) / sw, down.texel[1] = (i == 0 ? 2.0f : 1.0f) / sh;
             down.threshold = i == 0 ? 1.0f : 0;
             down.scale = i == 0 ? 1 / NX_SCENE_SCALE : 1;
+            if (i == 0)
+                ScenePart(down.part);
+            else
+                down.part[0] = down.part[1] = down.part[2] = down.part[3] = 1;
             NxGfx_SetUniforms(&down, sizeof(down));
             NxGfx_DrawQuad();
         }
@@ -283,6 +304,7 @@ void NxPost_EndScene(NxGfxTexture *target)
     NxGfx_BindTexture(0, sResolved);
     NxGfx_BindTexture(1, sBloom[0]);
     NxGfx_BindTexture(2, sFinish);
+    ScenePart(compose.part);
     NxGfx_SetUniforms(&compose, sizeof(compose));
     NxGfx_DrawQuad();
 }

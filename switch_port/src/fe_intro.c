@@ -123,7 +123,6 @@ static int sArtSwap[A_COUNT];        /* NAME_swap: scene 3's palette swap */
 #define REF_FACTOR 4
 static NxGfxTexture *sArtRef[A_COUNT];    /* palette indices (NXG_R8) */
 static NxGfxTexture *sArtRefPal[A_COUNT]; /* their palette, 256 x 1 */
-static bool sArtRefOwner[A_COUNT];   /* this name made the texture */
 static float sArtRefOrigin[A_COUNT][2];
 static int sArtRefSize[A_COUNT][2];  /* the whole picture (a map's period) */
 static int sArtRefCrop[A_COUNT][4];  /* the part kept: x, y, w, h */
@@ -266,7 +265,6 @@ static void LoadRefs(void)
                 }
                 NxGfx_Upload(sArtRef[art], 0, 0, 0, cw * REF_FACTOR, ch * REF_FACTOR, big, 0);
                 NxGfx_Upload(sArtRefPal[art], 0, 0, 0, 256, 1, palette, 0);
-                sArtRefOwner[art] = true;
                 first[p] = art;
             }
             sArtRefOrigin[art][0] = (int16_t)Le(info, 2), sArtRefOrigin[art][1] = (int16_t)Le(info + 2, 2);
@@ -995,7 +993,7 @@ static void RenderScaledTitle(void)
     ClearObjs();
     if (s.ent[0].visible && (o = AddObj(A_TITLE0 + 36, s.ent[0].posX, s.ent[0].posY, 0, false, PAL_OBJ)) != NULL)
     {
-        /* Each 32x16 piece (at kTorchicScaleOffsets) scaled about its
+        /* Each 32x16 piece (at gIntroScene1Torchic_ScaleOffsets) scaled about its
          * centre and placed at its offset scaled: the whole is scaled about
          * base + (16, 8). */
         o->scale = s.scaleX / 256.0f;
@@ -1553,14 +1551,9 @@ static void IntroScene5_34_MoveMudkipBallTextScroll(void)
     }
 }
 
-static void FlashClearSprites(void)
-{
-    Block(BLOCK_FLASH_OUT, FlashDone);
-}
-
 static void IntroScene5_36_FlashWhite(void)
 {
-    FlashClearSprites();
+    FlashWhite();
 }
 
 /* ── Scene 6: Chinchou ───────────────────────────────────────────────── */
@@ -1702,7 +1695,7 @@ static void RenderWailmer7(void)
     ClearObjs();
     if ((o = AddObj(A_S7_WAILMER, s.ent[0].posX, s.ent[0].posY, 1, false, PAL_OBJ)) != NULL)
     {
-        /* Four 64x64 pieces (at kWailmerQuadOffsets), as the title's: the
+        /* Four 64x64 pieces (at gIntroScene7Parade_WailmerQuadOffsets), as the title's: the
          * whole scaled about base + (32, 32). */
         o->scale = s.wailmerScaleX / 256.0f;
         o->pivotX = 32, o->pivotY = 32;
@@ -2126,7 +2119,7 @@ static void (*const kSceneFuncs[])(void) = {
     IntroScene8_54_MoveStarsAndWailmer,
     Nothing,
     Nothing,
-    FlashClearSprites,
+    FlashWhite,
     IntroScene8_58_ResetTilemap,
     IntroScene9_59_Load,
     IntroScene9_60_MoveBallAndSky,

@@ -54,7 +54,6 @@ struct NxGfxTexture
 struct NxGfxBuffer
 {
     GLuint name;
-    size_t size;
 };
 
 typedef struct
@@ -615,7 +614,6 @@ NxGfxBuffer *NxGfx_CreateBuffer(const void *data, size_t size)
 
     if (b == NULL)
         return NULL;
-    b->size = size;
     glGenBuffers(1, &b->name);
     BindArrayBuffer(b->name);
     glBufferData(GL_ARRAY_BUFFER, size ? size : 4, data, GL_STATIC_DRAW);
@@ -1526,7 +1524,6 @@ bool NxGfx_Init(void *window)
     if (!StreamInit(&sVertices) || !StreamInit(&sBlocks))
         return false;
     glGenBuffers(1, &sQuad.name);
-    sQuad.size = sizeof(quad);
     BindArrayBuffer(sQuad.name);
     glBufferData(GL_ARRAY_BUFFER, sizeof(quad), quad, GL_STATIC_DRAW);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -1588,7 +1585,6 @@ void NxGfx_BeginFrame(int *width, int *height)
     StreamBegin(&sVertices, slot, busy);
     StreamBegin(&sBlocks, slot, busy);
     sTransientRing.name = sVertices.name[slot];
-    sTransientRing.size = sVertices.max;
     sBlockAt = (size_t)-1;
     sUniformsDirty = sUniformSize > 0;
     sTargetValid = false;

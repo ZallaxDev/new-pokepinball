@@ -32,6 +32,9 @@ static inline const char *FeText(int id) { return kFeTexts[gNxSettings.language]
  * order of the English text, checked by the compiler. */
 #define FeTextf(id, out, size, ...) id##_F(out, size, __VA_ARGS__)
 
+/* What a text with values is filled by (its own bytes from 1 are their places). */
+void FeText_FillIn(char *out, int size, const char *text, const char *const *values);
+
 /* The Pokédex in the language (texts/dex/): a species' name, category or
  * text, or game's (the ROM's English) where the language has none. */
 enum

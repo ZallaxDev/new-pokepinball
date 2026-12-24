@@ -6,11 +6,12 @@ layout(std140, binding = 0) uniform Block {
     vec2 uTexel;
     float uThreshold;
     float uScale;
+    vec4 uPart; // the part of uTex drawn to: its size, and its last pixels' middle (1: whole)
 };
 layout(binding = 0) uniform MED sampler2D uTex;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out MED vec4 fragColour;
-MED vec3 S(vec2 o) { return texture(uTex, vUv + o * uTexel).rgb; }
+MED vec3 S(vec2 o) { return texture(uTex, min((vUv + o * uTexel) * uPart.xy, uPart.zw)).rgb; }
 void main() {
     // No early return here: with one, deko3d's level 0 kept what the up
     // passes had added to it, frame after frame (white in Ryujinx).

@@ -11,9 +11,6 @@
 #include "constants/board/kyogre_states.h"
 #include "constants/board/rayquaza_states.h"
 
-bool NxTable_HasBoss(unsigned boss);
-void NxTable_Expect(int species, unsigned boss);
-
 extern const u16 gKecleonAnimFramesetTable[][3], gKyogreAnimFramesetTable[][3], gRayquazaAnimFramesetTable[][3];
 extern const u16 gGroudonAnimFramesetTable[][2], gSealeoFramesetData[][2];
 extern const u16 DuskullFramesetData[][3], gSphealFramesetData[][3], gSphealWhiscashAnimFrameset[][4];

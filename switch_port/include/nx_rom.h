@@ -98,13 +98,10 @@ bool NxRom_Import(const char *romPath);
 float NxRom_Progress(void); /* 0..1; up to NX_ROM_CHECKED it is the file's */
 #define NX_ROM_CHECKED .12f
 void NxRom_AskStop(bool stop); /* false: before the next one starts */
-/* The pictures' part: NxRom_Importing until NxRom_Finish. */
+/* The pictures' part, before NxRom_Finish. */
 bool NxRom_AddPictures(void);
 void NxRom_DropPictures(void); /* they did not go well: NxRom_Problem */
 
-/* An import is going on: game.pack is being written and what else is made
- * from the game has to be added before NxRom_Finish. */
-bool NxRom_Importing(void);
 /* The ROM's data at its offsets (NX_ROM_SIZE bytes, zeros where the game's
  * code and the gaps were) during an import; NULL with none. */
 const uint8_t *NxRom_Data(void);

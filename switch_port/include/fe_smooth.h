@@ -6,7 +6,8 @@
  * colour's region is interpolated smoothly and every new pixel takes the
  * colour whose region weighs most there, so outlines become curves and
  * one-pixel lines keep their width. Then drawn filtered. Run at build time
- * by tools/intro_pack (intro.pack), never on the device.
+ * by tools/intro_pack (intro.pack), at the import of a ROM for the same
+ * pictures, and by the Pokédex and the board's menu for their portraits.
  */
 #include <stdbool.h>
 #include <stdint.h>

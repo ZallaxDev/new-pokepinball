@@ -100,13 +100,21 @@ into the series by topic when porting it back.
   keeps everything.
 - Keep paths of your computer out of the build, and build outputs out of git.
 
+### Translations
+
+The game's texts are in `switch_port/texts/`, one file for each language beside `en.txt`, the
+reference; the Pokédex's entries are in `texts/dex/` and what each version changed in `texts/news/`.
+The comments in `en.txt` say what each text is for and which have to be short. Corrections from
+native speakers are very welcome: look at the screen you changed, upright too, since a longer word
+may not fit. `languages.txt` says how to add a language.
+
 ### 3D Pokémon and tables
 
 The 3D Pokémon are not in this repository: the game downloads them as one `models.pack`, made by
 the maintainer from [Pokemon-3D-api/assets](https://github.com/Pokemon-3D-api/assets) and
-published as a release that `switch_port/models.lock` pins. Their poses and settings
+published at the address that `switch_port/models.lock` pins. Their poses and settings
 (`switch_port/assets/**/*.json`) are here. So a new Pokémon, or a change to a model, starts with an
-issue: it needs a new release of `models.pack`, which the maintainer makes.
+issue: it needs a new `models.pack`, which the maintainer makes.
 
 Read [switch_port/RUBY_3D.md](switch_port/RUBY_3D.md) before adding a Pokémon, changing a pose,
 editing a table or extending a shader. Keep the game's timing and collisions, the original sprite

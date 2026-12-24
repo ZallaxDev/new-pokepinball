@@ -18,8 +18,10 @@ GAME_AUTHOR := ZallaxDev
 # versionCode): raise that one with every build given out. The title screen
 # shows both.
 GAME_VERSION := 1.0.0
-GAME_VERSION_CODE := 1
+GAME_VERSION_CODE := 2
 ANDROID_ID := dev.zallax.newpokepinball
+# The game's page, whose address the title menu shows beside the version.
+GAME_SITE := https://newpokepinball.com
 # Where its releases are: the game looks there for a newer version.
 GAME_REPOSITORY := https://github.com/ZallaxDev/new-pokepinball
 # The public half of the key that signs them, 64 hexadecimal digits: the game

@@ -119,7 +119,8 @@ cp "$WORK/cut.gba" "$HOME/Downloads/Games/a cut one.gba"; cp "$ROM" "$HOME/Downl
 touch "$HOME/Downloads/Games/notes.txt" "$HOME/Downloads/Games/.hidden.gba"
 open='4 A\n6 -\n8 A\n10 -\n'
 new; keys "chosen in the list" "${open}12 DOWN\n14 -\n16 A\n18 -\n"
-new; printf "${open}12 A\n14 -\n20 A\n22 -\n24 DOWN\n26 -\n27 A\n28 -\n" >"$DATA/input_script.txt"; play
+# (The bad one is read on a thread meanwhile, and frames go by at 15 ms each: 3 s for it.)
+new; printf "${open}12 A\n14 -\n220 A\n222 -\n224 DOWN\n226 -\n227 A\n228 -\n" >"$DATA/input_script.txt"; PINBALL_EXIT_FRAME=230 play
 grep -q "cut short" "$WORK/err" && [ -f "$DATA/game.pack" ] && say ok "a bad one, and then another" || say WRONG "a bad one, and then another: $(tail -2 "$WORK/err")"
 new; printf '4 B\n6 -\n' >"$DATA/input_script.txt"; play dump=2
 [ -s "$DATA/rom_00002.bmp" ] && [ -s "$DATA/language_00002.bmp" ] && say ok "back is the language's list" || say WRONG "back: $(ls "$DATA" | tr '\n' ' ')"
@@ -131,12 +132,24 @@ new; printf '2 B\n4 -\n' >"$DATA/input_script.txt"; works "never answered: it go
 # Killed at any moment: no game.pack, or a whole one.
 killed=0
 exec 3>&2 2>/dev/null # (the shell says that each was killed)
-for ms in 0.05 0.1 0.15 0.2 0.3 0.4 0.6 0.8 1.0 1.3 1.6 2.0 2.5; do
+# (From the start, "+": from when game.pack.tmp is there. How long the import takes, and
+# when it begins, depend on the machine: here, 0.4 s.)
+for ms in 0.05 0.1 0.2 0.3 0.6 1.0 1.6 2.5 +0 +0.05 +0.1 +0.15 +0.2 +0.25 +0.3 +0.4; do
     new
-    { timeout -s KILL $ms env -C "$WORK" "$GAME" save=0 language=0 "rom=$ROM"; } >/dev/null 2>&1
+    env -C "$WORK" "$GAME" save=0 language=0 "rom=$ROM" >/dev/null 2>&1 &
+    if [ "${ms#+}" != "$ms" ]; then
+        until [ -e "$DATA/game.pack.tmp" ] || [ -e "$DATA/game.pack" ] || ! kill -0 $! 2>/dev/null; do sleep 0.005; done
+    fi
+    sleep "${ms#+}"; kill -KILL $! 2>/dev/null; wait $!
     [ -e "$DATA/game.pack" ] && { play || say WRONG "killed at $ms s: the pack left is not good"; continue; }
     [ -e "$DATA/game.pack.tmp" ] && killed=$((killed + 1))
-    asks "killed at $ms s, started again without the ROM" >"$WORK/out"
+    # (In a subshell: what it finds wrong counts below, once that is ruled out.)
+    (asks "killed at $ms s, started again without the ROM") >"$WORK/out"
+    # Killed once it was whole and before it got its name, it is used (nx_rom.c's
+    # LoadPack, after checking all of it): the game itself is there, with nothing asked.
+    if ! grep -q '^ok' "$WORK/out" && [ -s "$DATA/frame_00029.bmp" ] && [ ! -e "$DATA/rom_00029.bmp" ]; then
+        (works "killed at $ms s, whole but for its name") >"$WORK/out"
+    fi
     grep -q '^ok' "$WORK/out" || { cat "$WORK/out"; FAILED=1; }
 done
 exec 2>&3

@@ -13,6 +13,7 @@
 #include "nx_settings.h"
 #include "nx_sfx.h"
 #include "nx_table.h"
+#include "nx_touch.h"
 
 /* The GBA's keys (KEYINPUT bits), as the button setup names them. */
 enum
@@ -108,7 +109,7 @@ static void Seen(void)
 {
     Note(G.step == STEP_DONE ? "(seen to the end)" : "skipped");
     G.step = STEP_DONE;
-    gNxSettings.guideSeen |= 1 << G.game.field;
+    gNxSettings.guideSeen = NX_GUIDE_SEEN;
     NxSettings_MarkChanged();
     NxSettings_Save();
 }
@@ -167,7 +168,7 @@ void FeGuide_Frame(const FeGuideGame *game)
     if (!G.inGame || game->game != G.game.game || game->field != G.game.field)
     {
         G.inGame = true;
-        G.step = gNxSettings.guideSeen & (1 << game->field) ? STEP_DONE : STEP_LAUNCH;
+        G.step = gNxSettings.guideSeen != 0 ? STEP_DONE : STEP_LAUNCH;
         G.atPlunger = false, G.free = G.wait = 0;
     }
     G.game = *game;
@@ -210,9 +211,9 @@ void FeGuide_Frame(const FeGuideGame *game)
     }
 }
 
-void FeGuide_Setup(const uint16_t setup[5][2])
+void FeGuide_Buttons(const NxButtons *buttons)
 {
-    memcpy(G.game.setup, setup, sizeof(G.game.setup));
+    G.game.buttons = *buttons;
 }
 
 bool FeGuide_Holds(void)
@@ -261,6 +262,9 @@ void FeGuide_Pressed(unsigned inputs)
         G.tried[0] |= fabsf(now[0] - G.goal[0]) > .08f;
         G.tried[1] |= fabsf(now[1] / fmaxf(G.goal[1], .01f) - 1) > .06f;
         G.tried[2] |= fabsf(now[2] - G.goal[2]) > 3;
+        /* (What the buttons were taken from is not asked for.) */
+        if (!FeUi_ByTouch())
+            G.tried[1] |= G.game.buttons.zoom == 0 && NxPlatform_KeyboardLeads(), G.tried[2] |= G.game.buttons.tilt == 0;
         if (G.tried[0] && G.tried[1] && G.tried[2])
         {
             if (G.doneT == 0)
@@ -291,15 +295,12 @@ static const FeCol kKeyEdge = FE_HEX(0x9fb0cf, 1), kYellow = FE_HEX(0xffd640, 1)
 /* What a glyph shows. */
 enum
 {
-    G_GBA,   /* a key of the GBA (the button setup's): key */
-    G_PILL,  /* a shoulder button: label */
-    G_KEY,   /* a key of the keyboard: label */
-    G_STICK, /* the right stick: arrows (1 up and down, 2 left and right) */
-    G_DPAD,  /* the D-pad's up and down */
-    G_UP,    /* the keyboard's arrows */
-    G_DOWN,
-    G_WORD,  /* between them: label */
-    G_BTN,   /* a button of the controller (fe_ui.h): key, FE_BTN_* */
+    G_BUTTON, /* a button of the table (NX_KEY_*): key */
+    G_KEY,    /* a key of the keyboard with no button's work: label */
+    G_STICK,  /* the right stick: arrows (1 up and down, 2 left and right) */
+    G_DPAD,   /* the D-pad's up and down */
+    G_PRESS,  /* a stick pressed in: key (FE_BTN_L3, FE_BTN_R3) */
+    G_WORD,   /* between them: label */
 };
 
 typedef struct
@@ -309,55 +310,21 @@ typedef struct
     const char *label;
 } Glyph;
 
-static const char *KeyboardName(uint16_t key)
-{
-    switch (key)
-    {
-    case KEY_A:
-        return NxPlatform_KeyLabel('X');
-    case KEY_B:
-        return NxPlatform_KeyLabel('Z');
-    case KEY_SELECT:
-        return "Bksp";
-    case KEY_START:
-        return "Enter";
-    case KEY_R:
-        return NxPlatform_KeyLabel('W');
-    case KEY_L:
-        return NxPlatform_KeyLabel('Q');
-    default:
-        return NULL; /* an arrow */
-    }
-}
-
-static float KeyWidth(const char *label, float s)
-{
-    return label != NULL && label[0] != 0 ? fmaxf(s * 1.1f, FeUi_TextWidth(label, s * .44f, FE_FONT_BLACK) + s * .6f)
-                                          : s * 1.1f;
-}
-
 static float GlyphWidth(const Glyph *g, float s)
 {
     switch (g->kind)
     {
-    case G_GBA:
-        if (sBy == BY_KEYS)
-            return KeyWidth(KeyboardName(g->key), s);
-        return g->key & (KEY_L | KEY_R | KEY_START | KEY_SELECT) ? s * 1.35f : s;
-    case G_PILL:
-        return s * 1.7f;
+    case G_BUTTON:
+        return FeUi_KeyGlyphWidth(g->key, s);
     case G_KEY:
-    case G_UP:
-    case G_DOWN:
-        return KeyWidth(g->label, s);
+        return fmaxf(s * 1.1f, FeUi_TextWidth(g->label, s * .44f, FE_FONT_BLACK) + s * .6f);
     case G_STICK:
         return s * 1.5f;
     case G_DPAD:
+    case G_PRESS:
         return s;
     case G_WORD:
         return FeUi_TextWidth(g->label, s * .5f, FE_FONT_BLACK);
-    case G_BTN:
-        return FeUi_GlyphWidth(g->key, s);
     default:
         return 0;
     }
@@ -369,24 +336,6 @@ static void Triangle(float x, float y, float r, float dx, float dy, FeCol c)
     FeUi_V(x + dx * r, y + dy * r, c);
     FeUi_V(x - dx * r * .55f - dy * r * .8f, y - dy * r * .55f + dx * r * .8f, c);
     FeUi_V(x - dx * r * .55f + dy * r * .8f, y - dy * r * .55f - dx * r * .8f, c);
-}
-
-static void Key(const char *label, float x, float y, float w, float s, int arrow, float alpha)
-{
-    FeUi_Keycap(x, y, w, s, kKeyEdge, alpha);
-    if (arrow != 0)
-    {
-        Triangle(x, y, s * .2f, 0, (float)arrow, kNavy);
-        FeUi_Flush(FE_ID, alpha);
-    }
-    else
-        FeUi_Text(label, FE_ID, x, y, s * .44f, FE_FONT_BLACK, kNavy, .5f, alpha);
-}
-
-static void Pill(const char *label, float x, float y, float w, float s, float alpha)
-{
-    FeUi_Box(FeUi_T(x, y), w, s * .86f, s * .3f, FeUi_A(kNavy, .92f), FeUi_A(kNavy, .92f), FeUi_A(kNavy, .92f), 0, alpha);
-    FeUi_Text(label, FE_ID, x, y, s * .5f, FE_FONT_BLACK, FE_WHITE, .5f, alpha);
 }
 
 static void Stick(float x, float y, float s, int arrows, float alpha)
@@ -406,70 +355,30 @@ static void Stick(float x, float y, float s, int arrows, float alpha)
     FeUi_Text("R", FE_ID, x, y, s * .32f, FE_FONT_BLACK, FE_WHITE, .5f, alpha);
 }
 
-static void Dpad(float x, float y, float s, uint16_t arms, float alpha)
-{
-    float a = s * .34f, l = s / 2;
-    FeCol on = kNavy, off = FeUi_A(kNavy, .3f);
-
-    FeUi_Rect(x - a / 2, y - l, a, l - a / 2, arms & KEY_UP ? on : off);
-    FeUi_Rect(x - a / 2, y + a / 2, a, l - a / 2, arms & KEY_DOWN ? on : off);
-    FeUi_Rect(x - l, y - a / 2, l - a / 2, a, arms & KEY_LEFT ? on : off);
-    FeUi_Rect(x + a / 2, y - a / 2, l - a / 2, a, arms & KEY_RIGHT ? on : off);
-    FeUi_Rect(x - a / 2, y - a / 2, a, a, on);
-    FeUi_Flush(FE_ID, alpha);
-}
-
 static void DrawGlyph(const Glyph *g, float x, float y, float s, float alpha)
 {
     float w = GlyphWidth(g, s);
 
     switch (g->kind)
     {
-    case G_GBA:
-        if (sBy == BY_KEYS)
-        {
-            const char *name = KeyboardName(g->key);
-            int arrow = g->key == KEY_UP ? -1 : g->key == KEY_DOWN ? 1 : 0;
-
-            if (name == NULL && (g->key == KEY_LEFT || g->key == KEY_RIGHT))
-            {
-                FeUi_Keycap(x, y, w, s, kKeyEdge, alpha);
-                Triangle(x, y, s * .2f, g->key == KEY_LEFT ? -1.0f : 1.0f, 0, kNavy);
-                FeUi_Flush(FE_ID, alpha);
-            }
-            else
-                Key(name, x, y, w, s, arrow, alpha);
-        }
-        else if (g->key & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT))
-            Dpad(x, y, s, g->key, alpha);
-        else if (g->key == KEY_SELECT)
-            Pill("-", x, y, w, s, alpha);
-        else
-            FeUi_Glyph(g->key == KEY_A ? FE_BTN_A : g->key == KEY_B ? FE_BTN_B : g->key == KEY_L ? FE_BTN_L
-                       : g->key == KEY_R ? FE_BTN_R : FE_BTN_START,
-                       x, y, s, alpha);
-        break;
-    case G_PILL:
-        Pill(g->label, x, y, w, s, alpha);
+    case G_BUTTON:
+        FeUi_KeyGlyph(g->key, x, y, s, alpha);
         break;
     case G_KEY:
-        Key(g->label, x, y, w, s, 0, alpha);
-        break;
-    case G_UP:
-    case G_DOWN:
-        Key("", x, y, w, s, g->kind == G_UP ? -1 : 1, alpha);
+        FeUi_Keycap(x, y, w, s, kKeyEdge, alpha);
+        FeUi_Text(g->label, FE_ID, x, y, s * .44f, FE_FONT_BLACK, kNavy, .5f, alpha);
         break;
     case G_STICK:
         Stick(x, y, s, g->key, alpha);
         break;
     case G_DPAD:
-        Dpad(x, y, s, KEY_UP | KEY_DOWN, alpha);
+        FeUi_Glyph(FE_BTN_UPDOWN, x, y, s, alpha);
+        break;
+    case G_PRESS:
+        FeUi_Glyph(g->key, x, y, s, alpha);
         break;
     case G_WORD:
         FeUi_Text(g->label, FE_ID, x, y, s * .5f, FE_FONT_BLACK, kNavy, .5f, alpha);
-        break;
-    case G_BTN:
-        FeUi_Glyph(g->key, x, y, s, alpha);
         break;
     default:
         break;
@@ -502,28 +411,59 @@ static float DrawGlyphs(const Glyph *g, int n, float x, float y, float s, float 
     return x - x0 - GAP(s);
 }
 
-/* What presses an input now: the port's own button, then the button setup's
- * (as it is set, whatever it is). input: 0 left, 1 right flipper, 4 nudge up. */
-static int InputGlyphs(int input, Glyph *out)
+#define STICK_SIDES (NX_KEY_STICK_LEFT | NX_KEY_STICK_RIGHT)
+#define MOST_GLYPHS 10
+
+/* Two buttons at once at most, with a + between; returns how many glyphs. */
+static int AtOnce(uint16_t keys, Glyph *out)
 {
     int n = 0;
-    const uint16_t *setup = G.game.setup[input];
 
-    if (input == 0)
-        out[n++] = sBy == BY_KEYS ? (Glyph){G_KEY, 0, NxPlatform_KeyLabel('A')} : (Glyph){G_PILL, 0, "ZL"};
-    else if (input == 1)
-        out[n++] = sBy == BY_KEYS ? (Glyph){G_KEY, 0, NxPlatform_KeyLabel('S')} : (Glyph){G_PILL, 0, "ZR"};
-    else if (input == 4)
-        out[n++] = sBy == BY_KEYS ? (Glyph){G_KEY, 0, NxPlatform_KeyLabel('Z')} : (Glyph){G_GBA, KEY_B, NULL};
-    if (setup[0] != 0)
-    {
-        out[n++] = (Glyph){G_WORD, 0, "/"};
-        out[n++] = (Glyph){G_GBA, setup[0], NULL};
-        if (setup[1] != 0)
+    for (int i = 0; i < 16 && n < 3; i++)
+        if (keys & NxButtons_Nth(i))
         {
-            out[n++] = (Glyph){G_WORD, 0, "+"};
-            out[n++] = (Glyph){G_GBA, setup[1], NULL};
+            if (n > 0)
+                out[n++] = (Glyph){G_WORD, 0, "+"};
+            out[n++] = (Glyph){G_BUTTON, NxButtons_Nth(i), NULL};
         }
+    return n;
+}
+
+/* Whether those keys are the only way to press an input. */
+static bool Only(int input, uint16_t keys)
+{
+    const uint16_t *acts = G.game.buttons.acts[input];
+
+    return (acts[0] | acts[1] | acts[2]) == keys;
+}
+
+/* Nothing but the right stick nudges to a side, the one it is pushed to:
+ * said in one line. */
+static bool StickNudges(void)
+{
+    return Only(NX_BOARD_NUDGE_LEFT, NX_KEY_STICK_LEFT) && Only(NX_BOARD_NUDGE_RIGHT, NX_KEY_STICK_RIGHT);
+}
+
+/* The ways to press an input now (NX_BOARD_*), two at most, the port's own
+ * button first; without the stick when that line says it, or on a keyboard,
+ * which has none. */
+static int InputGlyphs(int input, Glyph *out)
+{
+    const uint16_t *acts = G.game.buttons.acts[input];
+    static const int kOrder[] = {1, 0, 2};
+    int n = 0, ways = 0;
+
+    for (int i = 0; i < 3 && ways < 2; i++)
+    {
+        uint16_t keys = acts[kOrder[i]];
+
+        if (keys == 0 || ((keys & STICK_SIDES)
+                          && (sBy == BY_KEYS
+                              || (StickNudges() && (input == NX_BOARD_NUDGE_LEFT || input == NX_BOARD_NUDGE_RIGHT)))))
+            continue;
+        if (ways++ > 0)
+            out[n++] = (Glyph){G_WORD, 0, "/"};
+        n += AtOnce(keys, &out[n]);
     }
     return n;
 }
@@ -599,6 +539,8 @@ static void GlyphsAt(const Glyph *g, int n, float px, float py, float gx, float 
     float s = 76, w = GlyphsWidth(g, n, s), m = 30;
     float x = FeUi_Clamp(gx, m + w / 2, gFeUi.w - m - w / 2), y = FeUi_Clamp(gy, m + s, gFeUi.h - m - s / 2);
 
+    if (n == 0)
+        return;
     Dashes(px, py, x, y, alpha);
     FeUi_Box(FeUi_T(x, y), w + 36, s + 28, (s + 28) / 2, FeUi_A(FE_WHITE, .94f), FeUi_A(FE_WHITE, .94f),
              FeUi_A(kBlue, .35f), 3, alpha);
@@ -608,7 +550,7 @@ static void GlyphsAt(const Glyph *g, int n, float px, float py, float gx, float 
 /* The finger's zones, as nx_touch.c makes them. */
 static float ZoneTop(void)
 {
-    return gFeUi.h * (gFeUi.h > gFeUi.w ? .70f : .60f);
+    return NxTouch_FlipperTop(gFeUi.w, gFeUi.h);
 }
 
 /* ── The card ────────────────────────────────────────────────────────── */
@@ -616,7 +558,7 @@ static float ZoneTop(void)
 typedef struct
 {
     int kind; /* 0 glyphs, 1 drag, 2 pinch, 3 two fingers */
-    Glyph glyphs[6];
+    Glyph glyphs[MOST_GLYPHS];
     int count;
     const char *text, *sub;
     int tried; /* -1: no tick; 0, 1 */
@@ -680,18 +622,23 @@ static void Tick(float x, float y, bool done, float alpha)
 
 /* The card's foot, the guide's skip with a controller or keys (SkipFoot):
  * its height. The finger's is a button at the card's top (SkipButton),
- * above the flippers' zones, whatever the card's height. */
+ * above the flippers' zones but on a CARD_LOW one (where its touch still
+ * counts before theirs: nx_touch.c, RoleAt). */
 #define SKIP_HEIGHT(touch) ((touch) ? 0.0f : 58.0f)
 static void SkipFoot(float x, float y, float cw, float pad, float alpha);
 static void SkipButton(float right, float cy, float room, float alpha);
 
 /* where: 0 the side (landscape left), 1 the other side (landscape right);
- * in portrait 0 high, 1 lower, as the ball leaves room. */
+ * in portrait 0 high, 1 lower, as the ball leaves room. CARD_LOW: in either,
+ * centred under the flippers' line, for a picture that takes the whole width
+ * above it. */
+#define CARD_LOW 2
 static void Card(int step, int title, const char *text, const Row *rows, int count, int where, float alpha, float in)
 {
     bool land = gFeUi.land;
     /* (Wider with rows: their words beside the buttons.) */
-    float cw = land ? fminf(count > 0 ? 580 : 470, gFeUi.w * .34f) : fminf(940, gFeUi.w - 80), pad = land ? 34 : 44;
+    float cw = land && where != CARD_LOW ? fminf(count > 0 ? 580 : 470, gFeUi.w * .34f) : fminf(940, gFeUi.w - 80),
+          pad = land ? 34 : 44;
     float textW = cw - 2 * pad, size = land ? 30 : 34, rowH = 74, ch, x, y, top;
     char steps[32];
     int n = step == STEP_CAMERA ? 4 : step + 1;
@@ -700,7 +647,12 @@ static void Card(int step, int title, const char *text, const Row *rows, int cou
         n = 3;
     ch = pad + 34 + 64 + Wrapped(text, 0, 0, textW, size, kNavy, 0, false) + (count > 0 ? 14 + count * rowH : 0)
          + SKIP_HEIGHT(sBy == BY_TOUCH) + pad * .7f;
-    if (land)
+    if (where == CARD_LOW)
+    {
+        x = (gFeUi.w - cw) / 2;
+        y = ZoneTop() + 12; /* (above the pause button, large on a phone) */
+    }
+    else if (land)
     {
         x = where == 0 ? 40 : gFeUi.w - 40 - cw;
         y = fmaxf(170, (where == 0 ? gFeUi.h * .42f : gFeUi.h * .56f) - ch / 2);
@@ -796,7 +748,10 @@ static void SkipFoot(float x, float y, float cw, float pad, float alpha)
         return;
     {
         float gs = 40, cy = y + SKIP_HEIGHT(false) / 2, room = cw - 2 * pad, tw, gw;
-        Glyph g = sBy == BY_KEYS ? (Glyph){G_KEY, 0, NxPlatform_KeyLabel('E')} : (Glyph){G_BTN, FE_BTN_X, NULL};
+        Glyph g = {G_BUTTON, G.game.buttons.skip, NULL};
+
+        if (g.key == 0)
+            return;
 
         gw = GlyphWidth(&g, gs);
         tw = fminf(FeUi_TextWidth(s, 26, FE_FONT_BLACK), room - gw - 14);
@@ -820,12 +775,12 @@ static void PausedTag(float alpha)
 static void Launch(float alpha, float in)
 {
     float top = ZoneTop(), px, py;
-    Glyph g[6];
+    Glyph g[MOST_GLYPHS];
     int n;
 
     if (sBy == BY_TOUCH)
     {
-        float x = gFeUi.w * .65f, w = gFeUi.w * .35f;
+        float x = gFeUi.w * (1 - NX_TOUCH_SIDE), w = gFeUi.w * NX_TOUCH_SIDE;
 
         Zone(x, top, w, gFeUi.h - top, alpha);
         Finger(x + w / 2, top + (gFeUi.h - top) / 2, 90, alpha);
@@ -858,7 +813,7 @@ static void Flippers(float alpha, float in)
     BallMark(alpha);
     if (sBy == BY_TOUCH)
     {
-        float w = gFeUi.w * .35f, h = gFeUi.h - top;
+        float w = gFeUi.w * NX_TOUCH_SIDE, h = gFeUi.h - top;
 
         Zone(0, top, w, h, alpha);
         Zone(gFeUi.w - w, top, w, h, alpha);
@@ -869,7 +824,7 @@ static void Flippers(float alpha, float in)
     }
     for (int side = 0; side < 2; side++)
     {
-        Glyph g[6];
+        Glyph g[MOST_GLYPHS];
         int n = InputGlyphs(side, g);
         float px, py, d = side == 0 ? -1.0f : 1.0f;
 
@@ -899,47 +854,59 @@ static void BallMark(float alpha)
 
 static void Nudge(float alpha, float in)
 {
-    Row rows[5];
+    Row rows[3];
     int count = 0;
 
     BallMark(alpha);
     if (sBy == BY_TOUCH)
     {
-        float x = gFeUi.w / 2, y = ZoneTop() - (gFeUi.land ? 200 : 300);
+        static const int kNames[] = {TX_CONTROLS_NUDGE_LEFT, TX_CONTROLS_NUDGE_UP, TX_CONTROLS_NUDGE_RIGHT};
+        static const float kWay[][2] = {{-1, 0}, {0, -1}, {1, 0}};
+        float side = gFeUi.w * NX_TOUCH_SIDE, h = 300, top = ZoneTop() - h;
 
-        Finger(x, y, 90, alpha);
-        Label(FeText(TX_GUIDE_TAP), x, y + 110, alpha);
-        Card(STEP_NUDGE, TX_GUIDE_NUDGE, FeText(TX_GUIDE_NUDGE_TOUCH), NULL, 0, BallPlace(), alpha, in);
+        /* The three places to tap, each with the way the table goes. */
+        for (int i = 0; i < 3; i++)
+        {
+            float x = i == 0 ? 0 : i == 1 ? side : gFeUi.w - side, w = i == 1 ? gFeUi.w - 2 * side : side;
+            float cx = x + w / 2, ay = top + 70, ax = kWay[i][0] * 50, dy = kWay[i][1] * 45;
+
+            Zone(x, top, w, h, alpha);
+            Arrow(cx - ax, ay - dy, cx + ax, ay + dy, 60, FE_WHITE, alpha);
+            Finger(cx, top + 165, 70, alpha);
+            FeUi_TextFit(FeText(kNames[i]), FE_ID, cx, top + h - 30, 34, FE_FONT_BLACK, FE_WHITE, .5f, alpha, w - 40);
+        }
+        Card(STEP_NUDGE, TX_GUIDE_NUDGE, FeText(TX_GUIDE_NUDGE_TOUCH), NULL, 0, CARD_LOW, alpha, in);
         return;
     }
     memset(rows, 0, sizeof(rows));
     rows[count].count = InputGlyphs(4, rows[count].glyphs);
     rows[count].text = FeText(TX_CONTROLS_NUDGE_UP), rows[count++].tried = -1;
-    if (sBy == BY_PAD)
+    if (rows[0].count == 0)
+        count = 0;
+    /* (The right stick; the keyboard has none.) */
+    if (sBy == BY_PAD && StickNudges())
     {
         rows[count].glyphs[0] = (Glyph){G_STICK, 2, NULL}, rows[count].count = 1;
         rows[count].text = FeText(TX_GUIDE_NUDGE_SIDES), rows[count++].tried = -1;
     }
-    /* The button setup's own nudges to the sides, when it has some that act. */
-    for (int i = 2; i <= 3; i++)
-        if (G.game.setup[i][0] != 0)
-        {
-            Row *r = &rows[count++];
+    /* The buttons that nudge to a side, when some do. */
+    for (int i = NX_BOARD_NUDGE_LEFT; i <= NX_BOARD_NUDGE_RIGHT; i++)
+    {
+        Row *r = &rows[count];
 
-            r->glyphs[r->count++] = (Glyph){G_GBA, G.game.setup[i][0], NULL};
-            if (G.game.setup[i][1] != 0)
-            {
-                r->glyphs[r->count++] = (Glyph){G_WORD, 0, "+"};
-                r->glyphs[r->count++] = (Glyph){G_GBA, G.game.setup[i][1], NULL};
-            }
-            r->text = FeText(i == 2 ? TX_CONTROLS_NUDGE_LEFT : TX_CONTROLS_NUDGE_RIGHT), r->tried = -1;
-        }
+        r->count = InputGlyphs(i, r->glyphs);
+        if (r->count == 0)
+            continue;
+        r->text = FeText(i == NX_BOARD_NUDGE_LEFT ? TX_CONTROLS_NUDGE_LEFT : TX_CONTROLS_NUDGE_RIGHT), r->tried = -1;
+        count++;
+    }
     Card(STEP_NUDGE, TX_GUIDE_NUDGE, FeText(TX_GUIDE_NUDGE_BUTTONS), rows, count, BallPlace(), alpha, in);
 }
 
 static void Camera(float alpha, float in)
 {
     Row rows[3];
+    int count = 0;
 
     memset(rows, 0, sizeof(rows));
     for (int i = 0; i < 3; i++)
@@ -968,22 +935,42 @@ static void Camera(float alpha, float in)
         rows[0].text = FeText(TX_CONTROLS_FINGER_LOOK), rows[1].text = FeText(TX_CONTROLS_FINGER_ZOOM),
         rows[2].text = FeText(TX_CONTROLS_FINGER_TILT);
     }
-    else if (sBy == BY_PAD)
-    {
-        rows[0].glyphs[0] = (Glyph){G_STICK, 1, NULL}, rows[0].count = 1;
-        rows[1].glyphs[0] = (Glyph){G_GBA, KEY_L, NULL}, rows[1].glyphs[1] = (Glyph){G_WORD, 0, "/"};
-        rows[1].glyphs[2] = (Glyph){G_GBA, KEY_R, NULL}, rows[1].count = 3;
-        rows[2].glyphs[0] = (Glyph){G_DPAD, 0, NULL}, rows[2].count = 1;
-    }
     else
     {
-        rows[0].glyphs[0] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('R')};
-        rows[0].glyphs[1] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('F')}, rows[0].count = 2;
-        rows[1].glyphs[0] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('Q')};
-        rows[1].glyphs[1] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('W')}, rows[1].count = 2;
-        rows[2].glyphs[0] = (Glyph){G_UP, 0, ""}, rows[2].glyphs[1] = (Glyph){G_DOWN, 0, ""}, rows[2].count = 2;
+        uint16_t zoom = G.game.buttons.zoom, tilt = G.game.buttons.tilt;
+
+        if (sBy == BY_PAD)
+            rows[0].glyphs[0] = (Glyph){G_STICK, 1, NULL}, rows[0].count = 1;
+        else
+        {
+            rows[0].glyphs[0] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('R')};
+            rows[0].glyphs[1] = (Glyph){G_KEY, 0, NxPlatform_KeyLabel('F')}, rows[0].count = 2;
+        }
+        if (sBy == BY_PAD)
+        {
+            rows[1].glyphs[0] = (Glyph){G_PRESS, FE_BTN_L3, NULL};
+            rows[1].glyphs[1] = (Glyph){G_PRESS, FE_BTN_R3, NULL}, rows[1].count = 2;
+        }
+        if (zoom & KEY_L)
+            rows[1].glyphs[rows[1].count++] = (Glyph){G_BUTTON, KEY_L, NULL};
+        if (zoom & KEY_R)
+            rows[1].glyphs[rows[1].count++] = (Glyph){G_BUTTON, KEY_R, NULL};
+        if (tilt == (KEY_UP | KEY_DOWN) && sBy == BY_PAD)
+            rows[2].glyphs[0] = (Glyph){G_DPAD, 0, NULL}, rows[2].count = 1;
+        else
+        {
+            if (tilt & KEY_UP)
+                rows[2].glyphs[rows[2].count++] = (Glyph){G_BUTTON, KEY_UP, NULL};
+            if (tilt & KEY_DOWN)
+                rows[2].glyphs[rows[2].count++] = (Glyph){G_BUTTON, KEY_DOWN, NULL};
+        }
     }
-    Card(STEP_CAMERA, TX_GUIDE_CAMERA, FeText(TX_GUIDE_CAMERA_TEXT), rows, 3, 1, alpha, in);
+    /* Only what some button does. */
+    for (int i = 0; i < 3; i++)
+        if (rows[i].kind != 0 || rows[i].count > 0)
+            rows[count++] = rows[i];
+    Card(STEP_CAMERA, TX_GUIDE_CAMERA, FeText(gNxSettings.followBall ? TX_GUIDE_CAMERA_TEXT_FOLLOW : TX_GUIDE_CAMERA_TEXT),
+         rows, count, 1, alpha, in);
 }
 
 void FeGuide_Draw(NxGfxTexture *out, int width, int height)

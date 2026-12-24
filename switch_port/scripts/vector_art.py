@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vector art for the port's own frontend: hand-drawn SVG files turned into
-triangles for the GPU, written as a C header.
+triangles for the GPU, written as C data.
 
-    vector_art.py OUT.h ART.svg...       the header (frontend/fe_art.h's data)
+    vector_art.py OUT.c ART.svg...       include/fe_art.h's data, and its
+                                         numbers in fe_art_ids.h beside it
     vector_art.py --preview SCALE OUT.png ART.svg
                                          the triangles drawn with PIL, to check
                                          a drawing against its reference

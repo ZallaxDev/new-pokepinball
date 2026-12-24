@@ -35,13 +35,13 @@ typedef struct
 
 enum
 {
-    FE_GLYPHS_NINTENDO,
+    FE_GLYPHS_PAD, /* the controller's own: NxPlatform_PadStyle */
     FE_GLYPHS_KEYBOARD,
 };
 
 extern FeUiFrame gFeUi;
 
-/* Per frame, from fe_menu.c (the hits start empty). */
+/* Per frame, from each screen that draws with these (the hits start empty). */
 void FeUi_BeginFrame(float w, float h, float unit, float t, int field);
 
 /* ---------- maths ---------- */
@@ -197,16 +197,31 @@ enum
     FE_BTN_DPAD,
     FE_BTN_UPDOWN,
     FE_BTN_LEFTRIGHT,
+    FE_BTN_L3, /* the sticks pressed in */
+    FE_BTN_R3,
 };
 
-/* A button's glyph centred on (x, y), s its height; returns its width. */
 /* Glyphs drawn on a dark panel (the D-pad's arms white) until reset. */
 void FeUi_GlyphLight(bool light);
-/* (Nothing while the finger plays: FeUi_ByTouch. With FE_GLYPHS_KEYBOARD, the
+/* A menus' button centred on (x, y), s its height; returns its width: the one
+ * that does its work on the controller that plays, as its maker draws it.
+ * (Nothing while the finger plays: FeUi_ByTouch. With FE_GLYPHS_KEYBOARD, the
  * buttons are the keys that do their work, as the keyboard's layout names
  * them, and up and down its arrows.) */
 float FeUi_Glyph(int button, float x, float y, float s, float alpha);
 float FeUi_GlyphWidth(int button, float s);
+/* The same for a key of the table (one of NX_KEY_*, nx_platform.h): the
+ * button in its place. Drawn whatever plays. */
+float FeUi_KeyGlyph(uint16_t key, float x, float y, float s, float alpha);
+float FeUi_KeyGlyphWidth(uint16_t key, float s);
+/* Either as a letter for a text: FeUi_Text and what measures and breaks lines
+ * draw the glyph there. */
+const char *FeUi_KeyIcon(uint16_t key);
+const char *FeUi_ButtonIcon(int button);
+/* (For FeUi_Text: the next of them in s, or NULL; three bytes each.) */
+const char *FeUi_FindIcon(const char *s);
+float FeUi_IconWidth(const char *icon, float size);
+void FeUi_Icon(const char *icon, float x, float y, float size, bool light, float alpha);
 /* An empty key of a keyboard, w x h. */
 void FeUi_Keycap(float x, float y, float w, float h, FeCol edge, float alpha);
 /* Played with the finger (NxTouch_Leads): no controller buttons drawn. */

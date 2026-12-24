@@ -6,6 +6,9 @@ texts/languages.txt), turned into C and checked.
     texts.py tables OUT.c REPORT   the texts; what a language lacks, in REPORT
     texts.py unused FILE...        keys no source file uses, as an error
     texts.py missing CODE          all that a language lacks, with the English
+    texts.py news VERSION [OUT.c]  what each version changed (texts/news/VERSION.txt,
+                                   NEWS_DIR), for the window after an update; an error
+                                   if VERSION has none, or a language lacks something
 
 The Pokédex's names, categories and entries are in texts/dex/CODE.txt, one
 [species] each (include/constants/species.h's names, in small letters):
@@ -26,7 +29,12 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (TEXTS_DIR: another copy of them, scripts/text_sample.py's.)
-ROOT = os.environ.get('TEXTS_DIR') or os.path.join(HERE, '..', 'texts')
+OWN = os.path.join(HERE, '..', 'texts')
+ROOT = os.environ.get('TEXTS_DIR') or OWN
+# (TEXTS_SET: a second set of texts beside the game's, with its own keys, in
+# the game's languages: NAME_KEY in the code, and NAME_Texts.)
+SET = os.environ.get('TEXTS_SET')
+PREFIX = SET or 'TX'
 FONT = os.path.join(HERE, '..', 'src', 'fe_font.h')
 NAME = r'[a-z][a-z0-9_]*'
 # {coins:d}, {number:03d} or {name}; only the English table says which kind.
@@ -63,7 +71,7 @@ def lines(path):
 
 def read_languages():
     """[(code, metric, name)], in the order the settings file numbers them."""
-    path, found = os.path.join(ROOT, 'languages.txt'), []
+    path, found = os.path.join(OWN if SET else ROOT, 'languages.txt'), []
     for number, line in lines(path):
         parts = line.split(None, 2)
         if len(parts) != 3 or parts[1] not in ('metric', 'imperial') or not re.fullmatch(r'[a-z]{2,3}(-[A-Z]{2})?', parts[0]):
@@ -199,8 +207,92 @@ def font_letters():
     return set.intersection(*sets) if sets else set()
 
 
+NEWS_MOST = 40     # lines of a version on one platform (the window scrolls: only against a mistake)
+NEWS_LONGEST = 130  # letters of a line, a Japanese one counted twice
+NEWS_PLATFORMS = {'pc': 1, 'switch': 2, 'android': 4}
+
+
+def read_news(version):
+    """[(numbers, version, [(platforms, {code: text})])], the newest first; it has to have VERSION."""
+    folder = os.environ.get('NEWS_DIR') or os.path.join(OWN, 'news')
+    codes, font, found = [code for code, _, _ in read_languages()], font_letters(), []
+    for file in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if file.startswith('.') or file.endswith('~'):  # (an editor's)
+            continue
+        path, name = os.path.join(folder, file), file.removesuffix('.txt')
+        label = os.path.join('news', file)
+        if not file.endswith('.txt') or not re.fullmatch(r'\d{1,3}\.\d{1,3}\.\d{1,3}', name):
+            errors.append(f'texts/{label}:1: error: not VERSION.txt, as 1.2.3.txt')
+            continue
+
+        def wrong(number, message):
+            errors.append(f'texts/{label}:{number}: error: {message}')
+
+        table, code = {}, None
+        for number, line in lines(path):
+            head = re.fullmatch(r'\[(.+)\]', line)
+            if head:
+                code = head[1]
+                if code not in codes or code in table:
+                    wrong(number, f'[{code}] is there twice, or not in languages.txt')
+                table[code] = []
+                continue
+            if code is None:
+                wrong(number, 'a line before the first [language]')
+                continue
+            only = re.match(r'((?:pc|switch|android)(?: (?:pc|switch|android))*): *', line)
+            text = line[only.end():] if only else line
+            platforms = sum(NEWS_PLATFORMS[p] for p in set(only[1].split())) if only else 7
+            start = text.partition(':')[0]
+            if ':' in text and (re.fullmatch(r'[a-z ,]+', start) or set(re.findall(r'\w+', start.lower())) & set(NEWS_PLATFORMS)):
+                wrong(number, f'"{start}:" is not a platform: pc, switch or android, in small letters, with spaces between them')
+            if not text or '\\' in text or any(ord(c) < 32 for c in text):
+                wrong(number, 'no text, a \\ or a control character')
+            if sum(2 if ord(c) >= 0x2e80 else 1 for c in text) > NEWS_LONGEST:
+                wrong(number, f'too long: {NEWS_LONGEST} letters at most (Japanese, half)')
+            lacks = sorted({c for c in text if ord(c) not in font})
+            if lacks:
+                wrong(number, 'the font has no ' + ' '.join(f'{c} (U+{ord(c):04X})' for c in lacks)
+                      + ': run switch_port/scripts/fe_font.py again (it says how)')
+            table[code].append((platforms, text))
+        for code in codes:
+            if not table.get(code):
+                wrong(1, f'[{code}] is missing, or empty')
+            elif [p for p, _ in table[code]] != [p for p, _ in table.get('en') or []]:
+                wrong(1, f'[{code}] has not the same lines as [en], for the same platforms')
+        for platform, bit in NEWS_PLATFORMS.items():
+            count = sum(1 for p, _ in table.get('en') or [] if p & bit)
+            if not 1 <= count <= NEWS_MOST:
+                wrong(1, f'{count} lines for {platform}: from 1 to {NEWS_MOST}')
+        found.append((tuple(int(n) for n in name.split('.')), name, table))
+    if version not in [name for _, name, _ in found]:
+        errors.append(f'texts/news/{version}.txt:1: error: version {version} does not say what it changes: '
+                      'write it, in every language (the other files there say how)')
+    stop_if_wrong()
+    return [(numbers, name, [(table['en'][i][0], {code: table[code][i][1] for code in codes}) for i in range(len(table['en']))])
+            for numbers, name, table in sorted(found, reverse=True)]
+
+
+def news(version, out=None):
+    every = read_news(version)
+    if out is None:
+        return
+    codes = [code for code, _, _ in read_languages()]
+    text = ['/* Made by scripts/texts.py from texts/news/: see include/fe_news_data.h. */', '#include "fe_news_data.h"', '']
+    for numbers, _, changes in every:
+        text.append(f'static const FeNewsLine kLines{"_".join(map(str, numbers))}[] = {{')
+        for platforms, said in changes:
+            text.append('    {{' + ',\n      '.join(c_string(said[code]) for code in codes) + f'}}, {platforms}}},')
+        text += ['};', '']
+    text.append('const FeNewsVersion kFeNews[] = {')
+    for (a, b, c), name, changes in every:
+        text.append(f'    {{{a * 1000000 + b * 1000 + c}, "{name}", {len(changes)}, kLines{a}_{b}_{c}}},')
+    text += ['};', f'const int kFeNewsCount = {len(every)};', '']
+    write(out, '\n'.join(text))
+
+
 def identifier(key):
-    return 'TX_' + key.replace('.', '_').upper()
+    return PREFIX + '_' + key.replace('.', '_').upper()
 
 
 def c_string(text):
@@ -222,13 +314,16 @@ def header(out):
     english = tables['en']
     plain = [k for k, (text, _) in english.items() if not values(text)]
     filled = [k for k, (text, _) in english.items() if values(text)]
-    text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', '#ifndef FE_TEXT_IDS_H', '#define FE_TEXT_IDS_H',
-            '#include <stdio.h>', '', f'#define FE_LANGUAGE_COUNT {len(languages)}',
-            f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */', '', 'enum', '{', '    TX_NONE,']
+    guard, fill = (f'{SET}_TEXT_IDS_H', f'{SET}_Fill') if SET else ('FE_TEXT_IDS_H', 'FeText_Fill')
+    text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', f'#ifndef {guard}', f'#define {guard}', '#include <stdio.h>', '']
+    if not SET:
+        text += [f'#define FE_LANGUAGE_COUNT {len(languages)}',
+                 f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */', '']
+    text += ['enum', '{', f'    {PREFIX}_NONE,']
     text += [f'    {identifier(k)},' for k in plain]
     # Not for FeText(): their values would be left out.
     text += [f'    {identifier(k)}_FILLED,' for k in filled]
-    text += ['    TX_COUNT', '};', '', 'void FeText_Fill(char *out, int size, int id, const char *const *values);', '']
+    text += [f'    {PREFIX}_COUNT', '};', '', f'void {fill}(char *out, int size, int id, const char *const *values);', '']
     for k in filled:
         kinds = values(english[k][0])
         name = identifier(k)
@@ -244,7 +339,7 @@ def header(out):
         for v, kind in kinds.items():
             if kind:
                 text.append(f'    snprintf(digits_{v}, sizeof(digits_{v}), "%{kind}", value_{v});')
-        text += [f'    FeText_Fill(out, size, {name}_FILLED, values);', '}', '']
+        text += [f'    {fill}(out, size, {name}_FILLED, values);', '}', '']
     text += ['#endif', '']
     write(out, '\n'.join(text))
 
@@ -253,11 +348,15 @@ def tables_c(out, report):
     languages, tables, dex = read_all()
     english = tables['en']
     order = [k for k in english if not values(english[k][0])] + [k for k in english if values(english[k][0])]
-    text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', '#include "fe_text.h"', '',
-            'const FeLanguage kFeLanguages[FE_LANGUAGE_COUNT] = {']
-    text += [f'    {{"{code}", {c_string(name)}, {"true" if metric else "false"}}},' for code, metric, name in languages]
-    text += ['};', '', '/* (A value is a byte from 1: its place in the English text. A new line is 10.) */',
-             'const char *const kFeTexts[FE_LANGUAGE_COUNT][TX_COUNT] = {']
+    text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', '#include "fe_text.h"', '']
+    if SET:
+        text += [f'extern const char *const {SET}_Texts[FE_LANGUAGE_COUNT][{SET}_COUNT];']
+    else:
+        text += ['const FeLanguage kFeLanguages[FE_LANGUAGE_COUNT] = {']
+        text += [f'    {{"{code}", {c_string(name)}, {"true" if metric else "false"}}},' for code, metric, name in languages]
+        text += ['};', '']
+    text += ['/* (A value is a byte from 1: its place in the English text. A new line is 10.) */',
+             f'const char *const {SET + "_Texts" if SET else "kFeTexts"}[FE_LANGUAGE_COUNT][{PREFIX}_COUNT] = {{']
     missing_lines = []
     for code, _, _ in languages:
         text += ['    {', '        "",']
@@ -272,6 +371,10 @@ def tables_c(out, report):
             missing_lines += ['    ' + k for k in sorted(lacks, key=list(english).index)[:SHOWN]]
             if len(lacks) > SHOWN:
                 missing_lines.append(f'    ... (all of them: switch_port/scripts/texts.py missing {code})')
+    if SET:
+        write(out, '\n'.join(text + ['};', '']))
+        write(report, ''.join(line + '\n' for line in missing_lines))
+        return
     text += ['};', '', '/* The Pokédex\'s name, category and text of each species; NULL: the game\'s, in English. */',
              'const char *const kFeDexTexts[FE_LANGUAGE_COUNT][FE_DEX_TEXTS][3] = {']
     species = dex_species()
@@ -299,7 +402,7 @@ def unused(sources):
     for path in sources:
         with open(path, encoding='utf-8') as file:
             code = re.sub(r'/\*.*?\*/|//[^\n]*', '', file.read(), flags=re.S)
-        used |= set(re.findall(r'\bTX_[A-Z0-9_]+\b', code))
+        used |= set(re.findall(r'\b' + PREFIX + r'_[A-Z0-9_]+\b', code))
     path = os.path.join(ROOT, 'en.txt')
     for key, (_, number) in english.items():
         if identifier(key) not in used:
@@ -331,5 +434,7 @@ if __name__ == '__main__':
         unused(command[1:])
     elif len(command) == 2 and command[0] == 'missing':
         missing(command[1])
+    elif len(command) in (2, 3) and command[0] == 'news':
+        news(*command[1:])
     else:
         sys.exit(__doc__)

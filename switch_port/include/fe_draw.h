@@ -1,7 +1,7 @@
 #ifndef FE_DRAW_H
 #define FE_DRAW_H
 /*
- * Drawing for the port's own frontend (the remastered intro, later the
+ * Drawing for the port's own frontend (the remastered intro and the
  * menus): vector art (fe_art.h) and flat colour, placed in a design space
  * (the intro's is the GBA's 240x160 screen) that is fitted to the output
  * whatever its size and shape: the 240x160 area is always whole and
@@ -44,7 +44,6 @@ void FeDraw_ArtAt(int art, float x, float y, float sx, float sy, FeTint tint);
 void FeDraw_ArtWrapped(int art, float x, float y, float repeatW, float repeatH, FeTint tint);
 /* A picture (RGBA) at x, y, w, h in design space, nearest filtered. */
 void FeDraw_Image(NxGfxTexture *texture, float x, float y, float w, float h, FeTint tint);
-void FeDraw_ImageWrapped(NxGfxTexture *texture, float x, float y, float w, float h, FeTint tint);
 /* A picture as palette indices (NXG_R8, index / 255) with its palette (256
  * x 1, RGBA8), filtered: as FeDraw_Image. */
 void FeDraw_Indexed(NxGfxTexture *index, NxGfxTexture *palette, float x, float y, float w, float h, FeTint tint);

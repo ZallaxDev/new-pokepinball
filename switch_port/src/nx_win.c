@@ -6,6 +6,14 @@
 
 #include "nx_platform.h"
 
+/* Laptops with two graphics cards: their drivers look for these names in the
+ * program and give it the fast one. Without them OpenGL gets the processor's
+ * own. What the user chooses in Windows' settings goes first. */
+__declspec(dllexport) extern const DWORD NvOptimusEnablement;
+__declspec(dllexport) extern const int AmdPowerXpressRequestHighPerformance;
+const DWORD NvOptimusEnablement = 1;
+const int AmdPowerXpressRequestHighPerformance = 1;
+
 /* The language Windows itself is shown in, as "es-ES" (no LANG on
  * Windows); the region's when that cannot be read. */
 void NxPlatform_SystemLanguage(char *out, size_t size)

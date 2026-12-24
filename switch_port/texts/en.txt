@@ -315,7 +315,7 @@ folder_text = Its folder cannot be written to. Check its permissions, or that th
 memory = There is not enough memory
 memory_text = Close other programs and try again.
 applet = Open it through a game
-applet_text = This first time needs all of the console's memory. Close this, hold R while you start any game, and open it from the homebrew menu that appears. Afterwards, the album will do too.
+applet_text = The game needs all of the console's memory. Close this, hold R while you start any game, and open it from the homebrew menu that appears. Do so every time: the album does not give it all.
 pack = The game's data cannot be opened
 pack_text = Close other programs that may be using it and try again.
 failed = It could not be finished
@@ -353,6 +353,7 @@ percent = {number:d}%
 stop = Stop
 failed = It could not be finished
 no_connection = There is no connection. Check the network and try again: what has come is kept.
+date = The date or time of this device is wrong. Set them right and try again.
 server = The server does not have the file right now. Try again later, or look for a newer version of the game.
 disk = The file cannot be saved. Make some room and try again.
 wrong = What was downloaded is not the right file. Try again, or look for a newer version of the game.
@@ -393,6 +394,14 @@ went_back = The new version could not be installed
 went_back_why = Version {version} is back, with everything of yours. You can try again from the options.
 ok = OK
 
+# What has changed (src/fe_news.c): its window and its row in the options. The changes
+# themselves are in news/VERSION.txt.
+[news]
+badge = WHAT'S NEW
+row = What's new
+row_help = The changes that this version of the game brought.
+version = Version {version}
+
 # The options screen: tabs, words on its buttons and the card beside the rows.
 [options]
 title = OPTIONS
@@ -414,7 +423,7 @@ off = Off
 on = On
 card_game = Language and hints change at once; the board's Pokémon and backgrounds show on the next table.
 card_touch = Changes show on the table. In a game, the pause button opens a menu with these options.
-# {key}: the button or the key that opens them (Y, Tab).
+# {key}: the button or the key that opens them (Tab).
 card_pad = Changes show on the table. In a game, {key} opens these options over it to see them at once.
 sound_test = SOUND TEST
 sound_tap = Tap a track to hear it
@@ -422,7 +431,7 @@ sound_pick = Pick a track and press
 
 # The card beside the controls: what each button or finger does.
 [controls]
-gba_buttons = GBA BUTTONS · {setup}
+gba_buttons = BUTTONS · {setup}
 own = OWN
 on_this_port = ON THIS PORT
 left_flipper = Left flipper
@@ -436,7 +445,7 @@ zoom = Zoom
 options = Options
 fingers = WITH YOUR FINGERS
 finger_flippers = Bottom, left or right
-finger_nudge = Tap the middle
+finger_nudge = Tap a side or the middle
 finger_look = Drag the middle
 finger_zoom = Pinch
 finger_tilt = Two fingers, up or down
@@ -459,12 +468,12 @@ flippers_touch = Touch the bottom left or right: each side moves its flipper.
 flippers_buttons = Each button moves its flipper.
 flippers_keys = Each key moves its flipper.
 nudge = NUDGE THE TABLE
-nudge_touch = Tap the middle quickly to nudge the table and move the ball.
+nudge_touch = A quick tap on either side nudges the table that way; in the middle, upwards.
 nudge_buttons = Nudge the table to steer the ball when it gets away.
 nudge_sides = Nudge left or right
-tap = tap
 camera = CAMERA
-camera_text = Try all three. Your view is kept for your next game.
+camera_text = Try them out. Your view is kept for your next game.
+camera_text_follow = Try them out. Zoomed in, the view follows the ball. Kept for your next game.
 skip = Skip the guide
 
 # The options: each one's name, its help (_help; _touch when played with the finger) and
@@ -483,11 +492,11 @@ backgrounds_remastered = Remastered
 hints = Button hints
 hints_help = The buttons each screen takes, at the bottom.
 motion = Reduce motion
-motion_help = A plain fade in place of the pokeball wipe, and no bounce in this screen.
+motion_help = A plain fade in place of the pokeball wipe, no bounce in this screen, and a view that follows the ball less.
 setup = Button setup
 # {flippers}, {nudge}, {a}, {start}, {key}, {keys}: buttons, or keys when the keyboard plays
 # (ZL/ZR or A/S, B or Z, A or X, START or Enter, L/R or Q/W).
-setup_help = The GBA's four setups and your own. {flippers} and {nudge} keep flipping and nudging whatever is chosen.
+setup_help = The GBA's four setups and your own, with any button. {flippers} flip and {nudge} nudges in all of them, unless you set them to something else.
 setup_own = Own
 left_flipper = Left flipper
 right_flipper = Right flipper
@@ -499,6 +508,13 @@ touch = Touch controls
 touch_help = Screen zones flip and nudge; drag and pinch move the camera.
 touch_only = Screen zones flip and nudge. They stay on while the finger is the only control: connect a controller to turn them off.
 touch_handheld = In handheld mode, screen zones flip and nudge; drag and pinch move the camera. Docked, the screen cannot be touched.
+shoulders = {keys} on a table
+shoulders_help = Nudge: {keys} push the table to their side, or upwards both at once. The zoom is on the sticks: press {sticks} in.
+shoulders_keys = Zoom: the camera, closer or further. Nudge: the table to each side, or upwards with both; the zoom is then in the Camera tab.
+shoulders_zoom = Zoom
+shoulders_nudge = Nudge
+swap = Swap A/B and X/Y
+swap_help = For consoles with A on the right, if their buttons answer the wrong way round. Now {a} accepts and {b} goes back.
 rumble = Rumble
 rumble_help = The controller rumbles with the ball's knocks, as the original did.
 rumble_phone = The controller rumbles with the ball's knocks, as the original did; played with the finger, the phone vibrates.
@@ -582,9 +598,11 @@ head_bonus_boards = BONUS STAGES
 tilt = Tilt
 tilt_help = Camera angle (hold the D-pad up/down on a board).
 tilt_keys = Camera angle (hold the up/down arrow keys on a board).
+tilt_plain = Camera angle.
 tilt_touch = Camera angle (two fingers up or down on a board).
 zoom = Zoom
 zoom_help = Hold {keys} on a board.
+zoom_plain = How close the camera is.
 zoom_touch = Pinch on a board.
 height = Height
 height_help = Look up or down the table (right stick up/down on a board).
@@ -593,6 +611,8 @@ height_touch = Look up or down the table (drag on a board).
 # Launching the ball.
 launch_camera = Launch camera
 launch_camera_help = A hand pulls the plunger as the camera draws back. Off: a still camera, only the plunger moves.
+follow_ball = Follow the ball
+follow_ball_help = When the table does not fit, the view moves with the ball, and comes back to it if you look away. Off: it stays where you leave it.
 background_black = Black
 background_arcade = Arcade
 background_beach = Hoenn beach

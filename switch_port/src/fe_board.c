@@ -1,6 +1,5 @@
 /*
- * The frontend's screens over the 3D table (fe_board.h), as designed
- * (the shop, ..., the ball saver).
+ * The frontend's screens over the 3D table (fe_board.h).
  *
  * Each frame the bridge says which moment of the game shows and its state;
  * the game runs it (its keys, its timing, its sounds). A screen that the
@@ -12,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fe_addon.h"
 #include "fe_board.h"
 #include "fe_dex_model.h"
 #include "fe_options.h"
@@ -24,8 +24,8 @@
 #include "nx_sfx.h"
 #include "nx_touch.h"
 
-/* GBA keys (what the touches mean). */
 #define SPECIES_SPHEAL_FE 172 /* the game's SPECIES_SPHEAL */
+/* GBA keys (what the touches mean). */
 #define KEY_A 0x001
 #define KEY_B 0x002
 #define KEY_RIGHT 0x010
@@ -69,7 +69,7 @@ static struct
     float phaseT[8];  /* when each bonus phase started */
     int lastPhase;
     float flyT;       /* the caught card leaves */
-    uint16_t lastKeys;
+    uint16_t lastKeys, pressed; /* the frame's keys, and those new in it */
 
     /* the mode's countdown, in its corner */
     struct
@@ -676,7 +676,7 @@ static void Shop(float t, const FeBoardState *st)
         S.coinsShown = FeUi_Lerp((float)S.coinsFrom, (float)st->shop.coins, FeUi_InOut(FeUi_Tw(S.clock, S.boughtT, .8f)));
     Follow(sel, n);
     /* A when it cannot be paid: the game says no (its sound); the card shakes. */
-    if (st->shop.ready && !st->shop.bought && (NxPlatform_Keys() & ~S.lastKeys & KEY_A)
+    if (st->shop.ready && !st->shop.bought && (S.pressed & KEY_A)
         && (st->shop.price[sel] < 0 || st->shop.price[sel] > st->shop.coins))
         S.shakeT = S.clock;
     Dim(appear * .9f);
@@ -756,7 +756,7 @@ static void Shop(float t, const FeBoardState *st)
         }
         if (stamp > 0)
         {
-            /* ¡COMPRADO!: stamped on with a spring. */
+            /* BOUGHT!: stamped on with a spring. */
             float k = Still() ? 1 : FeUi_OutBack(stamp, 2.2f), s = 2.2f - 1.2f * k;
             FeMat sm = FeUi_Mul(m, FeUi_TRS(0, -ch * .08f, -.22f, s, s));
 
@@ -1213,7 +1213,7 @@ static void Caught(float t, const FeBoardState *st, bool gone)
         FramedLive(FeUi_Mul(m, FeUi_T(px, py + (Still() ? 0 : sinf(S.clock * 2) * 8))), sp, 4, land ? 420 : 480, a,
                    true, S.t0);
         {
-            float align = land ? 0 : 0;
+            float align = 0;
             float x = tx0, y = ty0, room = land ? cw / 2 - tx0 - 50 : cw - 80;
 
             if (!land)
@@ -1438,7 +1438,6 @@ static void Bonus(float t, const FeBoardState *st)
     float close = S.closeT > 0 ? FeUi_InOut(FeUi_Clamp01((S.clock - S.closeT) / .35f)) : 0;
     float enter = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, 0, .6f), 1.2f);
     float py = cy + (1 - enter) * H * .8f + close * H, top = py - ph / 2, a = FeUi_Clamp01(t / .25f);
-    uint64_t subtotal = 0;
     char buf[160], num[40];
 
     if (st->bonus.closing && S.closeT == 0)
@@ -1487,7 +1486,6 @@ static void Bonus(float t, const FeBoardState *st)
                 in = 1;
             if (in <= 0)
                 continue;
-            subtotal += v;
             {
                 float ox = (1 - in) * -40, la = a * in;
                 LineIcon(st->bonus.kind[i], x0 + 32 + ox, y, la);
@@ -1536,7 +1534,6 @@ static void Bonus(float t, const FeBoardState *st)
             }
         }
     }
-    (void)subtotal;
     {
         static const int kButtons[] = {FE_BTN_A};
         const char *words[] = {st->bonus.complete ? FeText(TX_BONUS_SKIP) : FeText(TX_BONUS_SPEED_UP)};
@@ -1553,7 +1550,8 @@ static void GameOver(float t, const FeBoardState *st)
     static const char kWord[] = "GAME OVER";
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
     float size = land ? 160 : 132, x, total = 0, widths[9];
-    float cw = land ? 1080 : 960, chh = st->over.rank >= 0 ? 440 : 360, cy = land ? 350 + chh / 2 : H * .5f;
+    float more = FeAddon_OverRoom();
+    float cw = land ? 1080 : 960, chh = (st->over.rank >= 0 ? 440 : 360) + more, cy = land ? 350 + chh / 2 : H * .5f;
     float card = Still() ? FeUi_Clamp01((t - .6f) / .3f) : FeUi_OutBack(FeUi_Tw(t, .6f, .7f), 1.3f);
     float a = FeUi_Clamp01(t / .3f);
     char num[40], buf[160];
@@ -1602,7 +1600,7 @@ static void GameOver(float t, const FeBoardState *st)
         {
             /* A new high score: the ribbon. */
             float k = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, 2.4f, .5f), 1.8f);
-            FeMat rm = FeUi_Mul(m, FeUi_Mul(FeUi_T(0, chh / 2 - 70), FeUi_TRS(0, 0, -.03f, k, k)));
+            FeMat rm = FeUi_Mul(m, FeUi_Mul(FeUi_T(0, chh / 2 - more - 70), FeUi_TRS(0, 0, -.03f, k, k)));
             float sheen = fmodf(t - 3.2f, 2.2f) / .8f;
 
             FeTextf(TX_OVER_HIGH_SCORE, buf, sizeof(buf), st->over.rank + 1,
@@ -1617,16 +1615,20 @@ static void GameOver(float t, const FeBoardState *st)
             }
             FeUi_TextFit(buf, rm, 0, 0, 34, FE_FONT_BLACK, FE_NAVY, .5f, ca * FeUi_Clamp01(k), cw - 160);
             if (t > 2.4f && t < 2.4f + 1 / 60.0f)
-                Burst(W / 2, cy + chh / 2 - 70, 30, FE_YELLOW, 320);
+                Burst(W / 2, cy + chh / 2 - more - 70, 30, FE_YELLOW, 320);
         }
     }
     {
         static const int kButtons[] = {FE_BTN_A};
         const char *words[] = {FeText(TX_HINT_CONTINUE)};
 
-        FeUi_Prompts(kButtons, words, 1, a * FeUi_Tw(t, 1.6f, .3f));
+        if (!FeAddon_OverPrompts(a * FeUi_Tw(t, 1.6f, .3f)))
+            FeUi_Prompts(kButtons, words, 1, a * FeUi_Tw(t, 1.6f, .3f));
     }
     DrawBursts();
+    /* (Over the confetti: it has small words to read.) */
+    if (more > 0 && card > 0)
+        FeAddon_OverDraw(W / 2, cy + (1 - card) * 200 + chh / 2 - more / 2 - 17, cw - 72, FeUi_Clamp01(card * 2));
 }
 
 /* ---------- the frame ---------- */
@@ -1906,9 +1908,9 @@ static void AskButtons(float x, float y, const char *aWord, const char *bWord, f
 /* The centre hole asks whether to go to the next bonus stage: its two
  * answers low in the middle, over a light shade, the table seen through (the
  * table's own screen leaves its question out meanwhile). In a classic game
- * the original's question stays, and the keyboard's keys cover the GBA's
- * letters on it: a controller's are those letters (Nintendo's layout), and
- * the finger has the touch controls' own A and B. */
+ * the original's question stays (this one or the travel's), and the
+ * keyboard's keys or another maker's buttons cover the GBA's letters on it:
+ * Nintendo's have those, and the finger has the touch controls' own A and B. */
 #define SIGN_X 104       /* the middle of its A and B, in the table's pixels */
 #define SIGN_A_Y 307.5f
 #define SIGN_B_Y 323.5f
@@ -1931,7 +1933,7 @@ static void BonusAsk(float t, const FeBoardState *st, bool gone)
     {
         float size = SIGN_LETTER * NxClassic_PixelSize() / S.unit;
 
-        if (gFeUi.glyphs != FE_GLYPHS_KEYBOARD || FeUi_ByTouch())
+        if ((gFeUi.glyphs != FE_GLYPHS_KEYBOARD && NxPlatform_PadStyle() == NX_PAD_NINTENDO) || FeUi_ByTouch())
             return;
         for (int i = 0; i < 2; i++)
         {
@@ -2099,7 +2101,7 @@ static void Cleared(float t, const FeBoardState *st)
     {
         float k = Still() ? 1 : FeUi_Tw(t, .35f, .45f), s = Still() ? 1 : 1 + (1 - FeUi_OutBack(k, 2.2f)) * 1.4f;
         float ty = py + pw * .62f + (land ? 70 : 90);
-        FeMat m = FeUi_Mul(FeUi_T(cx, ty), FeUi_TRS(0, 0, Still() ? -.03f : -.03f, s, s));
+        FeMat m = FeUi_Mul(FeUi_T(cx, ty), FeUi_TRS(0, 0, -.03f, s, s));
 
         const char *title = caught ? FeText(TX_CAUGHT_TITLE) : FeText(TX_STAGE_CLEARED);
 
@@ -2114,7 +2116,7 @@ static void Cleared(float t, const FeBoardState *st)
         FeUi_TextFit(buf, FE_ID, cx, ty + (land ? 86 : 78), 36, FE_FONT_BOLD, FE_WHITE, .5f, a * FeUi_Tw(t, .6f, .3f),
                      W - 80);
         /* The points, and the score they go into. */
-        PointsPill(cx, ty + (land ? 190 : 190), st->end.points, st->end.multiplier, Still() ? 1 : FeUi_Tw(t, .8f, .4f), a);
+        PointsPill(cx, ty + 190, st->end.points, st->end.multiplier, Still() ? 1 : FeUi_Tw(t, .8f, .4f), a);
         if (!Still() && t - (1 / 60.0f) < .9f && t >= .9f)
             Burst(cx, ty + 190, 24, FE_YELLOW, 360);
     }
@@ -2380,7 +2382,7 @@ static const char *PauseHelp(int line)
     case 1:
         return FeText(TX_PAUSE_OPTIONS_HELP);
     case 2:
-        return FeText(TX_PAUSE_SAVE_HELP);
+        return FeAddon_SaveHelp() != NULL ? FeAddon_SaveHelp() : FeText(TX_PAUSE_SAVE_HELP);
     default:
         return FeText(TX_PAUSE_QUIT_HELP);
     }
@@ -2454,6 +2456,7 @@ static void PauseMove(int line)
     if (line == S.pause.line)
         return;
     S.pause.line = line, S.pause.lineT = S.clock;
+    NxLog_Write(NX_LOG_INFO, "pause: line %d", line); /* (check_pad.sh counts them) */
     NxSfx_Play(NX_SFX_SLIDER);
 }
 
@@ -2471,7 +2474,7 @@ static void PauseConfirm(bool quit)
 
 static void PauseKeys(void)
 {
-    uint16_t keys = NxPlatform_Keys(), pressed = keys & ~S.lastKeys;
+    uint16_t pressed = S.pressed;
 
     if (FeOptions_IsOpen())
     {
@@ -2680,6 +2683,11 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     if (S.clock == 0)
         S.pause.outT = -1; /* no pause has closed yet */
     S.clock += 1 / 60.0f;
+    {
+        uint16_t keys = NxPlatform_Keys();
+
+        S.pressed = keys & ~S.lastKeys, S.lastKeys = keys;
+    }
     if (st != NULL && st->paused)
     {
         if (!S.pause.on)
@@ -2717,10 +2725,7 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     S.hitCount = 0;
     FollowClock(screen);
     if (S.screen == FE_BOARD_NONE && !S.pause.on && S.clock - S.pause.outT > .25f && S.count.k <= 0 && !demo)
-    {
-        S.lastKeys = NxPlatform_Keys();
         return;
-    }
     t = S.clock - S.t0;
     S.unit = unit;
     FeCardModel_Prepare();
@@ -2778,7 +2783,6 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     }
     if (demo)
         DemoPrompt();
-    S.lastKeys = NxPlatform_Keys();
 }
 
 /* ---------- touch ---------- */
@@ -2897,7 +2901,9 @@ int FeBoard_Touch(int phase, float x, float y, uint16_t *keys, int max)
     for (int i = S.hitCount - 1; i >= 0; i--)
         if (S.hits[i].kind == HIT_KEY && dx >= S.hits[i].x0 && dx < S.hits[i].x1 && dy >= S.hits[i].y0 && dy < S.hits[i].y1)
             return Repeat((uint16_t)S.hits[i].index, 1, keys, 0, max);
-    if (S.screen == FE_BOARD_TRAVEL || S.screen == FE_BOARD_BONUSASK)
+    /* (At the game's end only its button goes on: a tap beside the panel is
+     * often one that came late.) */
+    if (S.screen == FE_BOARD_TRAVEL || S.screen == FE_BOARD_BONUSASK || S.screen == FE_BOARD_GAMEOVER)
         return 0;
     if (!carousel)
         return Repeat(KEY_A, 1, keys, 0, max);

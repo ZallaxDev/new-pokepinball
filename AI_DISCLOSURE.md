@@ -16,7 +16,8 @@ file says), and each such file has its prompt beside it:
 The remastered songs in `switch_port/assets/music/` were made by the maintainer with Suno, an AI
 music generator (`PROVENANCE.md`).
 
-The Pokédex descriptions in languages other than English are to be translated with Claude.
+The game's texts and the Pokédex descriptions in languages other than English were translated with
+Claude.
 
 Changes made with AI are reviewed and tested by the maintainer before they are merged: the
 recorded games on every board, the GBA build's byte-for-byte match, and the game run and compared

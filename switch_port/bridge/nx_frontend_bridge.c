@@ -27,6 +27,7 @@
 #include "fe_options.h"
 #include "fe_board.h"
 #include "nx_classic.h"
+#include "nx_buttons.h"
 #include "nx_platform.h"
 #include "constants/board/main_board.h"
 #include "constants/board/center_screen_states.h"
@@ -538,26 +539,7 @@ void NxFrontend_SetButtonConfig(int type)
         return;
     gMain_saveData.buttonConfigType = type;
     SetButtonConfigInputs(type);
-}
-
-void NxFrontend_ButtonKeys(uint16_t keys[5][2])
-{
-    for (int i = 0; i < NUM_PINBALL_INPUTS; i++)
-    {
-        keys[i][0] = gMain.buttonConfigs[i][0] & KEYS_MASK;
-        keys[i][1] = gMain.buttonConfigs[i][1] & KEYS_MASK;
-    }
-}
-
-// As src/options.c's button capture stores it: the keys' masks, 0 for none.
-void NxFrontend_SetCustomKeys(int input, uint16_t a, uint16_t b)
-{
-    if (input < 0 || input >= NUM_PINBALL_INPUTS)
-        return;
-    gMain_saveData.customButtonConfig[input][0] = a;
-    gMain_saveData.customButtonConfig[input][1] = b;
-    if (gMain_saveData.buttonConfigType == BUTTON_CONFIG_TYPE_EDIT)
-        SetButtonConfigInputs(BUTTON_CONFIG_TYPE_EDIT);
+    NxButtons_Follow();
 }
 
 void NxFrontend_SaveOptions(void)
@@ -750,6 +732,12 @@ static bool BonusQuestion(const struct PinballGame *g)
     return BonusStep(g) && g->modeAnimTimer >= 145;
 }
 
+static bool TravelQuestion(const struct PinballGame *g)
+{
+    return g->boardState == MAIN_BOARD_STATE_TRAVEL_MODE
+           && g->boardSubState == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE && g->modeAnimTimer >= 145;
+}
+
 bool NxFrontend_BoardState(FeBoardState *out)
 {
     static int sTravelFrom = -1;
@@ -776,10 +764,12 @@ bool NxFrontend_BoardState(FeBoardState *out)
     }
     if (gNxClassic)
     {
-        // The next bonus stage's question: the keyboard's keys, where the
-        // original's picture shows the GBA's (a controller's are those).
+        // The next bonus stage's question and the travel's, whose pictures
+        // are laid out alike: the keyboard's keys or another maker's buttons
+        // where they show the GBA's (Nintendo's controllers have those).
         out->classic = true;
-        if (!out->paused && BonusQuestion(g) && NxPlatform_KeyboardLeads())
+        if (!out->paused && gMain.selectedField < MAIN_FIELD_COUNT && (BonusQuestion(g) || TravelQuestion(g))
+            && (NxPlatform_KeyboardLeads() || NxPlatform_PadStyle() != NX_PAD_NINTENDO))
             out->screen = FE_BOARD_BONUSASK;
         return out->paused || out->screen != FE_BOARD_NONE;
     }
@@ -819,7 +809,6 @@ bool NxFrontend_BoardState(FeBoardState *out)
     }
     else if (gMain.modeChangeFlags & MODE_CHANGE_END_OF_BALL)
     {
-        static const u8 kKinds[] = {0, 1, 2, 3, 4};
         int phase = g->bonusSummaryPhase;
 
         out->screen = FE_BOARD_BONUS;
@@ -838,7 +827,7 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->bonus.value[4] = SCORE_BONUS_PER_PIKA_SAVER;
         for (int i = 0; i < 5; i++)
         {
-            out->bonus.kind[i] = kKinds[i];
+            out->bonus.kind[i] = i;
             out->bonus.subtotal += (uint64_t)out->bonus.count[i] * out->bonus.value[i];
         }
         // The game spends its multiplier as it multiplies (phase 6); the

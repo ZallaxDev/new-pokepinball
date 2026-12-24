@@ -1,0 +1,115 @@
+# What this version changed, for the window that opens the first time the game
+# starts in it after an update, and for the options (src/fe_news.c).
+#
+# A file for each version, VERSION.txt (as GAME_VERSION in product.mk: without
+# it nothing is built), with every language of languages.txt. A line is a
+# change, and each language has the same ones in the same order. Only what a
+# player notices, in one sentence: 130 letters at most (a Japanese one counts
+# twice). The window scrolls when they do not fit.
+#
+#   text                     everywhere
+#   pc: text                 only there (pc, switch, android)
+#   switch android: text     only on those
+#
+# Whoever skipped versions sees this one's and those they missed, each under its
+# name, the newest first.
+#
+# 1.0.0: since the 0.9.0 beta.
+
+[en]
+Zoom in on the 3D table and the camera follows the ball. It can be turned off in Options, Camera.
+The pause menu answers every press of the controller, however short.
+On a controller, press the right stick in to zoom in and the left one to zoom out. L and R now nudge the table.
+Any button can be set to flip or nudge in Options, Controls.
+On a controller, Y no longer opens the options: they are in the pause menu and the main menu.
+pc android: PlayStation and Xbox controllers use their own buttons and icons in the menus. A/B and X/Y can be swapped.
+pc: Linux: smooth on 120 Hz displays and faster ones.
+pc: Windows: laptops with two graphics cards use the fast one.
+switch: Smoother play with the camera close up or moving, and in the menus over the table.
+switch: The controllers rumble much more softly, at all three strengths.
+With a finger, a quick tap on the left, in the middle or on the right nudges the table that way.
+With a finger, at the end of a game only the button goes on: a tap on the background does nothing.
+
+[es]
+Si acercas la mesa 3D, la cámara sigue a la bola. Se puede quitar en Opciones, Cámara.
+El menú de pausa responde a todas las pulsaciones del mando, por cortas que sean.
+Con mando, aprieta el stick derecho para acercar y el izquierdo para alejar. L y R ahora dan golpes a la mesa.
+En Opciones, Controles, puedes poner cualquier botón para los flippers y los golpes.
+En el mando, Y ya no abre las opciones: están en el menú de pausa y en el principal.
+pc android: Los mandos de PlayStation y Xbox usan sus propios botones e iconos en los menús. Se pueden cambiar A/B y X/Y.
+pc: Linux: va fluido en pantallas de 120 Hz o más.
+pc: Windows: los portátiles con dos tarjetas gráficas usan la rápida.
+switch: Más fluidez con la cámara cerca o en movimiento, y en los menús sobre la mesa.
+switch: La vibración de los mandos es mucho más suave en sus tres niveles.
+Con el dedo, un toque rápido a la izquierda, en el centro o a la derecha golpea la mesa hacia ese lado.
+Con el dedo, al final de una partida solo el botón continúa: tocar el fondo ya no hace nada.
+
+[fr]
+Zoomez sur la table 3D et la caméra suit la bille. Désactivable dans Options, Caméra.
+Le menu de pause répond à chaque pression sur la manette, même très courte.
+À la manette, enfoncez le stick droit pour zoomer, le gauche pour dézoomer. L et R secouent maintenant la table.
+Dans Options, Commandes, choisissez n'importe quel bouton pour les batteurs et les secousses.
+À la manette, Y n'ouvre plus les options : elles sont dans le menu de pause et le menu principal.
+pc android: Les manettes PlayStation et Xbox ont leurs propres boutons et icônes dans les menus. A/B et X/Y s'inversent.
+pc: Linux : le jeu est fluide sur les écrans de 120 Hz et plus.
+pc: Windows : les portables à deux cartes graphiques utilisent la plus rapide.
+switch: Plus de fluidité quand la caméra est proche ou bouge, et dans les menus affichés sur la table.
+switch: Les vibrations des manettes sont bien plus douces, aux trois niveaux.
+Au doigt, une touche rapide à gauche, au milieu ou à droite secoue la table de ce côté.
+Au doigt, à la fin d'une partie, seul le bouton continue : toucher le fond ne fait plus rien.
+
+[de]
+Beim Heranzoomen an den 3D-Tisch folgt die Kamera dem Ball. Abschaltbar unter Optionen, Kamera.
+Das Pausenmenü reagiert auf jeden Tastendruck am Controller, auch auf ganz kurze.
+Am Controller zoomt der gedrückte rechte Stick heran, der linke heraus. L und R rütteln jetzt den Tisch.
+Unter Optionen, Steuerung lässt sich jede Taste für Flipper und Rütteln festlegen.
+Am Controller öffnet Y die Optionen nicht mehr: Sie sind im Pausenmenü und im Hauptmenü.
+pc android: PlayStation- und Xbox-Controller haben in den Menüs eigene Tasten und Symbole. A/B und X/Y sind tauschbar.
+pc: Linux: läuft auch auf Bildschirmen mit 120 Hz und mehr flüssig.
+pc: Windows: Laptops mit zwei Grafikkarten nutzen die schnelle.
+switch: Flüssiger, wenn die Kamera nah ist oder sich bewegt, und in den Menüs über dem Tisch.
+switch: Die Vibration der Controller ist in allen drei Stufen viel sanfter.
+Mit dem Finger rüttelt ein kurzes Tippen links, in der Mitte oder rechts den Tisch in diese Richtung.
+Mit dem Finger geht es am Spielende nur noch über den Knopf weiter: Tippen daneben bewirkt nichts.
+
+[it]
+Se ingrandisci il tavolo 3D, la telecamera segue la palla. Si disattiva in Opzioni, Telecamera.
+Il menu di pausa risponde a ogni pressione del controller, anche la più breve.
+Con il controller, premi la levetta destra per ingrandire e la sinistra per ridurre. L e R ora spingono il tavolo.
+In Opzioni, Comandi puoi assegnare qualsiasi pulsante ai flipper e alle spinte.
+Sul controller, Y non apre più le opzioni: sono nel menu di pausa e in quello principale.
+pc android: I controller PlayStation e Xbox usano i propri pulsanti e icone nei menu. A/B e X/Y si possono scambiare.
+pc: Linux: è fluido anche sugli schermi da 120 Hz in su.
+pc: Windows: i portatili con due schede grafiche usano quella veloce.
+switch: Più fluido con la telecamera vicina o in movimento e nei menu sopra il tavolo.
+switch: La vibrazione dei controller è molto più leggera, a tutti e tre i livelli.
+Con il dito, un tocco rapido a sinistra, al centro o a destra spinge il tavolo da quella parte.
+Con il dito, a fine partita si continua solo con il pulsante: toccare lo sfondo non fa più nulla.
+
+[pt-BR]
+Aproxime a mesa 3D e a câmera segue a bola. Dá para desativar em Opções, Câmera.
+O menu de pausa responde a cada toque no controle, por mais curto que seja.
+No controle, aperte o analógico direito para aproximar e o esquerdo para afastar. L e R agora empurram a mesa.
+Em Opções, Controles, qualquer botão pode ser usado para os flippers e os empurrões.
+No controle, Y não abre mais as opções: elas estão no menu de pausa e no menu principal.
+pc android: Controles de PlayStation e Xbox usam seus próprios botões e ícones nos menus. Dá para trocar A/B e X/Y.
+pc: Linux: fica fluido em telas de 120 Hz ou mais.
+pc: Windows: notebooks com duas placas de vídeo usam a mais rápida.
+switch: Mais fluidez com a câmera perto ou em movimento e nos menus sobre a mesa.
+switch: A vibração dos controles está bem mais suave nos três níveis.
+Com o dedo, um toque rápido à esquerda, no meio ou à direita empurra a mesa para esse lado.
+Com o dedo, no fim da partida só o botão continua: tocar no fundo não faz mais nada.
+
+[ja]
+3Dの台をズームすると、カメラがボールを追いかけます。「せってい」の「カメラ」でオフにできます。
+ポーズメニューが、コントローラーのすばやいボタン操作にも必ず反応します。
+コントローラーでは、右スティックのおしこみでズームイン、左でズームアウト。LとRは台をゆらします。
+「せってい」の「操作」で、フリッパーとゆらしにどのボタンでも使えます。
+コントローラーのYでは「せってい」が開かなくなりました。ポーズとメインメニューから開けます。
+pc android: PlayStationとXboxのコントローラーは、メニューでそれぞれのボタンとアイコンに。A/BとX/Yの入れかえもできます。
+pc: Linux：120Hz以上の画面でもなめらかに動きます。
+pc: Windows：グラフィックカードが2つあるノートPCでは、速いほうを使います。
+switch: カメラを近づけたときや動くとき、台の上のメニューが、よりなめらかになりました。
+switch: コントローラーの振動が、どの強さでも、ずっとやさしくなりました。
+指で左、まんなか、右をすばやくタップすると、台がそのほうこうにゆれます。
+指で遊ぶとき、ゲームのおわりはボタンだけで先にすすみます。ほかをタップしても何もおきません。

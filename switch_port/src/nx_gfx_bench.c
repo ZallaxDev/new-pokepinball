@@ -53,16 +53,16 @@ static void Record(NxGfxTexture *small16[2], NxGfxTexture *small8[2], NxGfxTextu
 {
     struct
     {
-        float texel[2], threshold, scale;
-    } down = {{2.0f / 1280, 2.0f / 720}, 1, 2};
+        float texel[2], threshold, scale, part[4];
+    } down = {{2.0f / 1280, 2.0f / 720}, 1, 2, {1, 1, 1, 1}};
     struct
     {
         float texel[2], pad[2];
     } up = {{1.0f / 64, 1.0f / 64}, {0, 0}};
     struct
     {
-        float bloomStrength, pad[3];
-    } compose = {0.55f, {0, 0, 0}};
+        float bloomStrength, pad[3], part[4];
+    } compose = {0.55f, {0, 0, 0}, {1, 1, 1, 1}};
     struct
     {
         float rect[4], uvRect[4], colour[4];

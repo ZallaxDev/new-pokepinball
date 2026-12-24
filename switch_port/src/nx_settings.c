@@ -5,6 +5,7 @@
 
 #include "fe_text.h"
 #include "nx_platform.h"
+#include "nx_product.h"
 #include "nx_profile.h"
 #include "nx_settings.h"
 #include "village_option.h"
@@ -178,6 +179,7 @@ static const Field kFields[] = {
     {"bonus_pitch", &gNxSettings.bonusPitch, 5, 55},
     {"bonus_zoom", &gNxSettings.bonusZoom, NX_ZOOM_MIN, NX_ZOOM_MAX},
     {"bonus_look", &gNxSettings.bonusLook, -100, 100},
+    {"follow_ball", &gNxSettings.followBall, 0, 1},
     {"lights", &gNxSettings.lights, 0, 1},
     {"bloom", &gNxSettings.bloom, 0, NX_BLOOM_COUNT - 1},
     {"shadows", &gNxSettings.shadows, 0, NX_SHADOWS_COUNT - 1},
@@ -197,6 +199,16 @@ static const Field kFields[] = {
     {"vignette", &gNxSettings.vignette, 0, 1},
     {"grade", &gNxSettings.grade, 0, NX_GRADE_COUNT - 1},
     {"touch", &gNxSettings.touch, 0, 1},
+#ifndef __SWITCH__ /* its layout is its own */
+    {"swap_buttons", &gNxSettings.swapButtons, 0, 1},
+#endif
+    {"shoulders", &gNxSettings.shoulders, 0, 1},
+    {"shoulder_keys", &gNxSettings.shoulderKeys, 0, 1},
+    {"bind_left_flipper", &gNxSettings.bind[0], 0, 0x10000},
+    {"bind_right_flipper", &gNxSettings.bind[1], 0, 0x10000},
+    {"bind_nudge_left", &gNxSettings.bind[2], 0, 0x10000},
+    {"bind_nudge_right", &gNxSettings.bind[3], 0, 0x10000},
+    {"bind_nudge_up", &gNxSettings.bind[4], 0, 0x10000},
     {"rumble", &gNxSettings.rumble, 0, NX_RUMBLE_COUNT - 1}, /* (an older file's 1, on, is low) */
     {"classic", &gNxSettings.classic, 0, 1},
     {"classic_scale", &gNxSettings.classicScale, 0, 16},
@@ -207,11 +219,12 @@ static const Field kFields[] = {
     {"reduce_motion", &gNxSettings.reduceMotion, 0, 1},
     {"launch_camera", &gNxSettings.launchCamera, 0, 1},
     {"hand", &gNxSettings.hand, 0, NX_HAND_COUNT - 1},
-    {"guide_seen", &gNxSettings.guideSeen, 0, 3},
+    {"guide_seen", &gNxSettings.guideSeen, 0, NX_GUIDE_SEEN},
     {"collection_seen_backgrounds", &gNxSettings.collectionSeen[0], -1, (1 << 14) - 1},
     {"collection_seen_hands", &gNxSettings.collectionSeen[1], -1, (1 << 10) - 1},
     {"updates", &gNxSettings.updates, 0, 1},
     {"update_asked", &gNxSettings.updateAsked, 0, 999999999},
+    {"version_played", &gNxSettings.versionPlayed, 0, 999999999},
 };
 
 void NxSettings_Defaults(NxSettings *s)
@@ -245,6 +258,7 @@ void NxSettings_Defaults(NxSettings *s)
     s->pitch = s->bonusPitch = 42;
     s->zoom = s->bonusZoom = 100;
     s->look = s->bonusLook = 0;
+    s->followBall = 1;
     s->lights = 1;
     s->bloom = NX_BLOOM_LOW;
 #ifdef __ANDROID__
@@ -272,9 +286,21 @@ void NxSettings_Defaults(NxSettings *s)
     s->launchCamera = 1;
     s->hand = NX_HAND_TODAY;
     s->guideSeen = 0;
+    s->swapButtons = 0;
+    s->shoulders = 1; /* the original's (its type A) */
+    s->shoulderKeys = 0;
+    memset(s->bind, 0, sizeof(s->bind));
     s->collectionSeen[0] = s->collectionSeen[1] = -1;
     s->updates = 1;
     s->updateAsked = 0;
+    s->versionPlayed = NxSettings_ThisVersion(); /* (a first start has nothing older) */
+}
+
+int NxSettings_ThisVersion(void)
+{
+    static const int v[] = {NX_GAME_VERSION_NUMBERS};
+
+    return v[0] * 1000000 + v[1] * 1000 + v[2];
 }
 
 void NxSettings_Pictures(NxSettings *s)
@@ -320,6 +346,7 @@ void NxSettings_Load(void)
         gNxSettings.language = 0;
     if ((file = Open("r")) == NULL)
         return;
+    gNxSettings.versionPlayed = 0; /* (unless the file says it) */
     while (fscanf(file, "%63s %d", key, &value) == 2)
         for (unsigned i = 0; i < sizeof(kFields) / sizeof(kFields[0]); i++)
             if (strcmp(key, kFields[i].key) == 0 && value >= kFields[i].min && value <= kFields[i].max)
@@ -337,6 +364,10 @@ void NxSettings_Load(void)
                     hasBonusLook = true;
             }
     fclose(file);
+    /* (Without a language nobody has played: left at the first run's list, or a
+     * test's few lines.) */
+    if (gNxSettings.versionPlayed == 0 && !sLanguageKnown)
+        gNxSettings.versionPlayed = NxSettings_ThisVersion();
     /* Settings from when every board shared the tilt and the look: the bonus
      * boards go on as they were left. */
     if (!hasBonusPitch)
@@ -345,7 +376,7 @@ void NxSettings_Load(void)
         gNxSettings.bonusLook = gNxSettings.look;
     /* Settings from before the guide: whoever wrote them has played. */
     if (!hasGuide)
-        gNxSettings.guideSeen = 3;
+        gNxSettings.guideSeen = NX_GUIDE_SEEN;
     /* Preserve the original look of pre-selector settings files. */
     if (!hasBackgroundChoice && gNxSettings.art == NX_ART_SHARP)
         gNxSettings.remastered = 0;
@@ -438,9 +469,25 @@ void NxSettings_KeepLanguage(void)
         return;
     NxSettings_Defaults(&defaults);
     if (first)
-        fprintf(file, "remastered %d", defaults.remastered);
+        fprintf(file, "remastered %d\nversion_played %d", defaults.remastered, defaults.versionPlayed);
     fprintf(file, "\nlanguage %d\n", gNxSettings.language);
     fclose(file);
+}
+
+void NxSettings_KeepVersion(void)
+{
+    FILE *file;
+
+    gNxSettings.versionPlayed = NxSettings_ThisVersion();
+    NxSettings_MarkChanged();
+    if (!sOverridden)
+        NxSettings_Save();
+    else if ((file = Open("a")) != NULL)
+    {
+        /* (The last line with a key is the one that counts.) */
+        fprintf(file, "\nversion_played %d\n", gNxSettings.versionPlayed);
+        fclose(file);
+    }
 }
 
 void NxSettings_MarkChanged(void)

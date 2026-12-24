@@ -1,12 +1,13 @@
 /*
- * Development tool for the remastered intro (switch_port/frontend): with
+ * Development tool for the remastered intro (src/fe_intro.c): with
  * PINBALL_INTRO_REF=DIR set (Linux build), the original intro's state is
  * recorded while it runs, as references to draw the vector art from and to
  * check the new timeline against:
  *
  *   DIR/introref.txt   one line per frame of STATE_INTRO: the scene step,
  *                      the frame counter, each BG's scroll and the sprite
- *                      groups drawn (set index, base position, scale)
+ *                      groups drawn (set index, base position, first
+ *                      piece, priority and modes)
  *   DIR/bg_*.ppm       each BG layer's whole map as first seen (and again
  *                      whenever its palette gets brighter), magenta where
  *                      transparent
@@ -219,7 +220,7 @@ static void RecordGroup(FILE *log, u16 setIndex)
         return;
     /* x, y of the first piece on screen against its offset: the base the
      * game placed the group at (scaled groups place pieces by their own
-     * tables, so the log also has the matrix). */
+     * tables, so the log also has the first piece's modes). */
     fprintf(log, " obj%u=%d,%d,%d,%d,%d,%d,%d,%08x", setIndex, group->baseX, group->baseY, minX, minY, first->priority,
             first->objMode, first->affineMode, 0u);
     for (int i = 0; i < w * h; i++)

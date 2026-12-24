@@ -38,13 +38,20 @@ ROOT := ..
 ifeq ($(wildcard $(ROOT)/src/main.c),)
 $(error no decompilation in $(abspath $(ROOT)): run switch_port/scripts/upstream_bootstrap.py, then build in build/upstream/switch_port)
 endif
-BUILD := build/$(PLATFORM)$(IMPORT:%=-%)
-PREPROC := $(ROOT)/tools/preproc/preproc
+# ONLINE=1 adds the module in online/, which only the official packages have
+# (its other values are in online/online.mk). Built in a folder of its own.
+ONLINE ?=
+ONLINE_SUFFIX := $(if $(ONLINE),-online$(patsubst %,-%,$(filter-out 1,$(ONLINE))))
+ifneq ($(ONLINE),)
+ifeq ($(wildcard online/online.mk),)
+$(error ONLINE=1 needs switch_port/online/, which this tree does not have)
+endif
+endif
+BUILD := build/$(PLATFORM)$(IMPORT:%=-%)$(ONLINE_SUFFIX)
 
 ifeq ($(PLATFORM),host)
 CC := gcc
 OBJCOPY := objcopy
-NM := nm
 ARCH :=
 PLATFORM_DEFS :=
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
@@ -54,7 +61,6 @@ LIBS := $(SDL_LIBS) -lz -lm
 CURL_LIBS = $(shell pkg-config --libs libcurl)
 TARGET := $(BUILD)/pinballnx
 # The renderer's backend (nx_gfx.h): OpenGL 4.3, shaders as GLSL text.
-GFX_BACKEND := gl
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c
 PIC := -fno-pie
@@ -66,7 +72,6 @@ DEVKITA64 ?= $(DEVKITPRO)/devkitA64
 LIBNX := $(DEVKITPRO)/libnx
 PORTLIBS := $(DEVKITPRO)/portlibs/switch
 CC := $(DEVKITA64)/bin/aarch64-none-elf-gcc
-NM := $(DEVKITA64)/bin/aarch64-none-elf-nm
 OBJCOPY := $(DEVKITA64)/bin/aarch64-none-elf-objcopy
 PKGCONF := $(PORTLIBS)/bin/aarch64-none-elf-pkg-config
 ARCH := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft
@@ -78,7 +83,6 @@ LIBS := $(SDL_LIBS) -ldeko3d -lnx -lz -lm
 CURL_LIBS := -lcurl -lz -lnx
 TARGET := $(BUILD)/pinballnx.elf
 # The renderer's backend (nx_gfx.h): deko3d, shaders precompiled by uam.
-GFX_BACKEND := dk
 SHADER_LANG := dk
 GFX_EXCLUDE := src/nx_gfx_gl.c src/nx_gl.c
 UAM := $(DEVKITPRO)/tools/bin/uam
@@ -87,7 +91,7 @@ PIC := -fPIE
 APP_TITLE := $(GAME_NAME)
 APP_AUTHOR := $(GAME_AUTHOR)
 APP_VERSION := $(GAME_VERSION)
-NRO := $(GAME_SLUG)$(IMPORT:%=-%).nro
+NRO := $(GAME_SLUG)$(IMPORT:%=-%)$(ONLINE_SUFFIX).nro
 else ifeq ($(PLATFORM),android)
 # Android (android_port/): the game as libmain.so for SDL2's Java activity,
 # OpenGL ES 3.1+ (the GL backend, shaders as GLSL ES text). One ABI per run;
@@ -165,17 +169,23 @@ PLATFORM_CPPFLAGS := $(PLATFORM_DEFS) -Iinclude -I$(TABLE_DIR) -I$(BUILD) $(SDL_
 GAME_CPPFLAGS := -std=gnu11 -DPORTABLE -DPLATFORM_SWITCH $(PLATFORM_DEFS) \
 	-iquote $(ROOT)/include -iquote $(ROOT)/include/platform -iquote include
 # Decomp code predates these warnings; platform code stays -Werror. agbcc's
-# char is signed (aarch64's is not by default).
-GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,-fpermissive) -fsigned-char -fno-strict-aliasing -w \
+# char is signed (aarch64's is not by default), and its numbers wrap when they
+# overflow (Random counts on it).
+GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,-fpermissive) -fsigned-char -fwrapv -fno-strict-aliasing -w \
 	$(GAME_CFLAGS_EXTRA)
 
 # ── Sources ──────────────────────────────────────────────────────────────
 
 # (nx_rom*.c: reading the player's ROM, nx_models_get.c and the next three:
-# getting the models; fe_language.c, fe_rom.c, fe_step.c: the first run's screens; for ROM_DATA=import.)
-PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_pick.c src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_rom.c src/fe_step.c src/fe_update.c),$(wildcard src/*.c))
+# getting the models; fe_language.c, fe_rom.c, fe_step.c: the first run's screens; for ROM_DATA=import.
+# fe_step.c, their card, also for a build with screens of its own.)
+PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_pick.c src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_rom.c src/fe_update.c),$(wildcard src/*.c))
 # Platform code kept in another port's folder (android_port/src).
 EXTRA_PLATFORM_SRCS ?=
+EXTRA_BRIDGE_SRCS ?=
+ifneq ($(ONLINE),)
+include online/online.mk
+endif
 BRIDGE_SRCS := $(filter-out $(if $(IMPORT),,bridge/nx_rom%),$(wildcard bridge/*.c))
 # m4a.c/m4a_tables.c are replaced by the C sound engine in src/platform.
 GAME_SRCS := $(filter-out $(ROOT)/src/m4a.c $(ROOT)/src/m4a_tables.c,$(wildcard $(ROOT)/src/*.c))
@@ -184,14 +194,16 @@ DATA_SRCS := $(wildcard $(ROOT)/data/*.s)
 
 PLATFORM_OBJS := $(patsubst src/%.c,$(BUILD)/platform/%.o,$(PLATFORM_SRCS)) \
 	$(patsubst $(ROOT)/%.c,$(BUILD)/extra/%.o,$(EXTRA_PLATFORM_SRCS))
-BRIDGE_OBJS := $(patsubst bridge/%.c,$(BUILD)/bridge/%.o,$(BRIDGE_SRCS))
+BRIDGE_OBJS := $(patsubst bridge/%.c,$(BUILD)/bridge/%.o,$(BRIDGE_SRCS)) \
+	$(patsubst $(ROOT)/%.c,$(BUILD)/extra_bridge/%.o,$(EXTRA_BRIDGE_SRCS))
 GAME_OBJS := $(patsubst $(ROOT)/src/%.c,$(BUILD)/game/%.o,$(GAME_SRCS) $(PORTABLE_SRCS))
 DATA_OBJS := $(patsubst $(ROOT)/data/%.s,$(BUILD)/data/%.o,$(DATA_SRCS))
 SHADER_OBJ := $(BUILD)/platform/nx_shaders_$(SHADER_LANG).o
 ART_OBJ := $(BUILD)/platform/fe_art.o
 TEXT_OBJ := $(BUILD)/platform/fe_text_tables.o
 CREDITS_OBJ := $(BUILD)/platform/fe_credits_data.o
-OBJS := $(PLATFORM_OBJS) $(SHADER_OBJ) $(ART_OBJ) $(TEXT_OBJ) $(CREDITS_OBJ) $(BRIDGE_OBJS) $(GAME_OBJS) $(DATA_OBJS) $(BUILD)/ram_bss.o
+NEWS_OBJ := $(BUILD)/platform/fe_news_data.o
+OBJS := $(PLATFORM_OBJS) $(SHADER_OBJ) $(ART_OBJ) $(TEXT_OBJ) $(CREDITS_OBJ) $(NEWS_OBJ) $(BRIDGE_OBJS) $(GAME_OBJS) $(DATA_OBJS) $(BUILD)/ram_bss.o
 # (Windows: its manifest, windows.mk.)
 OBJS += $(WIN_RES)
 
@@ -496,8 +508,8 @@ $(BUILD)/sample-%/fe_text_tables.o: $(BUILD)/sample-%/fe_text_tables.c $(BUILD)/
 $(BUILD)/pinballnx-sample-%: $(filter-out $(TEXT_OBJ),$(OBJS)) $(BUILD)/sample-%/fe_text_tables.o
 	$(CC) $(LDFLAGS) -Wl,--gc-sections $^ $(LIBS) -o $@
 
-# The version for the C code and the Windows resources, and where its updates
-# come from, from product.mk (or the command line: the tests of the updates
+# The version for the C code and the Windows resources, the game's page and where
+# its updates come from, from product.mk (or the command line: the tests of the updates
 # build versions with a key of their own).
 comma := ,
 $(BUILD)/nx_version.h: FORCE
@@ -506,6 +518,7 @@ $(BUILD)/nx_version.h: FORCE
 	  echo '#define NX_GAME_VERSION_NUMBERS $(subst .,$(comma) ,$(GAME_VERSION))'; \
 	  echo '#define NX_GAME_VERSION_CODE $(GAME_VERSION_CODE)'; \
 	  echo '#define NX_GAME_VERSION_TEXT "$(GAME_VERSION) ($(GAME_VERSION_CODE))"'; \
+	  echo '#define NX_GAME_SITE "$(GAME_SITE)"'; \
 	  echo '#define NX_GAME_REPOSITORY "$(GAME_REPOSITORY)"'; \
 	  echo '#define NX_GAME_UPDATE_KEY "$(GAME_UPDATE_KEY)"'; } > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
@@ -517,6 +530,36 @@ $(PLATFORM_OBJS): | $(BUILD)/fe_text_ids.h
 $(TEXT_OBJ): $(BUILD)/fe_text_tables.c $(BUILD)/fe_text_ids.h include/fe_text.h include/nx_settings.h
 	@mkdir -p $(dir $@)
 	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+# What each version changed (texts/news/, src/fe_news.c). The version that is
+# built has to have its own, in every language. NEWS_DIR: other ones (the updates'
+# test builds versions of its own).
+NEWS_DIR ?= texts/news
+$(BUILD)/fe_news_data.c: scripts/texts.py texts/languages.txt $(NEWS_DIR) $(wildcard $(NEWS_DIR)/*.txt) src/fe_font.h include/fe_news_data.h \
+		$(BUILD)/nx_version.h
+	@mkdir -p $(dir $@)
+	NEWS_DIR=$(NEWS_DIR) python3 scripts/texts.py news $(GAME_VERSION) $@
+
+$(NEWS_OBJ): $(BUILD)/fe_news_data.c $(BUILD)/fe_text_ids.h include/fe_news_data.h
+	@mkdir -p $(dir $@)
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+# The game with news as long as the check lets them be (scripts/news_sample.py), for
+# scripts/check_news.sh: host only, make PLATFORM=host news-sample-long (twelve changes
+# in one version), news-sample-several (in six) or news-sample-short (two) -> build/host/pinballnx-news-long.
+.PHONY: news-sample-short news-sample-long news-sample-several
+news-sample-short news-sample-long news-sample-several: news-sample-%: $(BUILD)/pinballnx-news-%
+.PRECIOUS: $(BUILD)/news-%/fe_news_data.c
+$(BUILD)/news-%/fe_news_data.c: scripts/news_sample.py scripts/texts.py $(TEXT_TABLES) src/fe_font.h $(BUILD)/nx_version.h
+	@mkdir -p $(dir $@)
+	python3 scripts/news_sample.py $* $(GAME_VERSION) $(BUILD)/news-$*/texts
+	NEWS_DIR=$(BUILD)/news-$*/texts python3 scripts/texts.py news $(GAME_VERSION) $@
+
+$(BUILD)/news-%/fe_news_data.o: $(BUILD)/news-%/fe_news_data.c $(BUILD)/fe_text_ids.h include/fe_news_data.h
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/pinballnx-news-%: $(filter-out $(NEWS_OBJ),$(OBJS)) $(BUILD)/news-%/fe_news_data.o
+	$(CC) $(LDFLAGS) -Wl,--gc-sections $^ $(LIBS) -o $@
 
 # The credits screen's lines, from the project's notices (scripts/credits.py).
 # (licenses/ itself too: a file taken out changes it.)
@@ -738,6 +781,10 @@ $(BUILD)/bridge/%.o: bridge/%.c Makefile
 	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
 
 # Hot portable runtime (DMA, sound mixer, GBA renderer): full vectorization.
+$(BUILD)/extra_bridge/%.o: $(ROOT)/%.c Makefile
+	@mkdir -p $(dir $@)
+	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
+
 $(BUILD)/game/platform/%.o: GAME_CFLAGS += $(OPT_CFLAGS)
 
 # Same pipeline as the GBA build: cpp, then preproc for strings and INCBIN.

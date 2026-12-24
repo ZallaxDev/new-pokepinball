@@ -28,6 +28,7 @@ typedef struct
     volatile LONG error;
     volatile LONG got;  /* bytes read by the last step */
     volatile LONG done; /* the status that ended it */
+    volatile LONG distrust; /* why a certificate was refused (flags) */
     char buffer[64 * 1024];
 } Shared;
 
@@ -57,6 +58,9 @@ static void CALLBACK OnStatus(HINTERNET handle, DWORD_PTR context, DWORD status,
     case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
         InterlockedExchange(&s->done, (LONG)status);
         SetEvent(s->step);
+        break;
+    case WINHTTP_CALLBACK_STATUS_SECURE_FAILURE: /* (why; the error comes after) */
+        InterlockedExchange(&s->distrust, (LONG) * (DWORD *)info);
         break;
     case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
         InterlockedExchange(&s->error, (LONG)((WINHTTP_ASYNC_RESULT *)info)->dwError);
@@ -172,6 +176,52 @@ static int Transfer(Request *r, int64_t from)
     }
 }
 
+/* A certificate refused, rather than any other way of failing. (The last is
+ * all that Wine says.) */
+static bool Refused(LONG error)
+{
+    switch ((DWORD)error)
+    {
+    case ERROR_WINHTTP_SECURE_FAILURE:
+    case ERROR_WINHTTP_SECURE_INVALID_CA:
+    case ERROR_WINHTTP_SECURE_CERT_CN_INVALID:
+    case ERROR_WINHTTP_SECURE_CERT_DATE_INVALID:
+    case ERROR_WINHTTP_SECURE_INVALID_CERT:
+    case ERROR_WINHTTP_SECURE_CHANNEL_ERROR:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* The Date of the same host's answer over plain HTTP, -1 if there is none. */
+static int64_t ServerTime(HINTERNET session, const wchar_t *host, INTERNET_PORT port)
+{
+    HINTERNET connection = WinHttpConnect(session, host, port, 0), request = NULL;
+    DWORD never = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    SYSTEMTIME date;
+    FILETIME file;
+    DWORD length = sizeof(date);
+    int64_t said = -1;
+
+    if (connection != NULL)
+        request = WinHttpOpenRequest(connection, L"HEAD", L"/", NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+    if (request != NULL)
+    {
+        WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &never, sizeof(never));
+        if (WinHttpSendRequest(request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
+            && WinHttpReceiveResponse(request, NULL)
+            && WinHttpQueryHeaders(request, WINHTTP_QUERY_DATE | WINHTTP_QUERY_FLAG_SYSTEMTIME,
+                                   WINHTTP_HEADER_NAME_BY_INDEX, &date, &length, WINHTTP_NO_HEADER_INDEX)
+            && SystemTimeToFileTime(&date, &file))
+            said = (int64_t)((((uint64_t)file.dwHighDateTime << 32) | file.dwLowDateTime) / 10000000 - 11644473600ULL);
+        WinHttpCloseHandle(request);
+    }
+    if (connection != NULL)
+        WinHttpCloseHandle(connection);
+    return said;
+}
+
 int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
 {
     Request r = {.sink = sink};
@@ -179,7 +229,8 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
     URL_COMPONENTS parts = {.dwStructSize = sizeof(parts)};
     HINTERNET session = NULL, connection = NULL;
     int result = NX_HTTP_CONNECTION;
-    bool hooked = false;
+    bool hooked = false, refused = false;
+    LONG distrust = 0;
 
     if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wide, sizeof(wide) / sizeof(wide[0])) == 0)
         return NX_HTTP_CONNECTION;
@@ -233,10 +284,15 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
     }
     if (r.request != NULL)
         hooked = WinHttpSetStatusCallback(r.request, OnStatus,
-                                          WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES, 0)
+                                          WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES
+                                              | WINHTTP_CALLBACK_FLAG_SECURE_FAILURE, 0)
                  != WINHTTP_INVALID_STATUS_CALLBACK;
     if (hooked)
+    {
         result = Transfer(&r, from);
+        refused = result == NX_HTTP_CONNECTION && Refused(r.shared->error);
+        distrust = r.shared->distrust;
+    }
     else
         Failed("connection");
     if (r.request != NULL)
@@ -258,6 +314,28 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
     if (connection != NULL)
         WinHttpCloseHandle(connection);
     WinHttpCloseHandle(session);
+    if (refused && !r.stopped && sink->going(sink->context))
+    {
+        /* (A session of its own, waited for here. Nothing stops it half
+         * way, so it is not given long.) */
+        session = WinHttpOpen(L"models-download/1", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+                              WINHTTP_NO_PROXY_BYPASS, 0);
+        if (session == NULL)
+            session = WinHttpOpen(L"models-download/1", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME,
+                                  WINHTTP_NO_PROXY_BYPASS, 0);
+        if (session != NULL)
+        {
+            WinHttpSetTimeouts(session, 3000, 3000, 3000, 3000);
+            /* (The host's usual port; a test's server answers both on one.) */
+            if (NxHttp_BlameClock(ServerTime(session, host, test ? parts.nPort : INTERNET_DEFAULT_HTTP_PORT),
+                                  distrust == WINHTTP_CALLBACK_STATUS_FLAG_CERT_DATE_INVALID))
+            {
+                NxLog_Write(NX_LOG_INFO, "download: this device's date or time is wrong");
+                result = NX_HTTP_DATE;
+            }
+            WinHttpCloseHandle(session);
+        }
+    }
     return r.stopped ? NX_HTTP_STOPPED : result;
 }
 

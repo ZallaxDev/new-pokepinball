@@ -76,6 +76,8 @@ static const char *ErrorText(NxGetError error)
     {
     case NX_GET_NO_CONNECTION:
         return FeText(TX_MODELS_NO_CONNECTION);
+    case NX_GET_DATE:
+        return FeText(TX_MODELS_DATE);
     case NX_GET_SERVER:
         return FeText(TX_MODELS_SERVER);
     case NX_GET_DISK:

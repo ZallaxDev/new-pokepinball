@@ -5,6 +5,7 @@
 // every pixel (about 0.2 ms each at 720p) are folded or precomputed.
 layout(std140, binding = 0) uniform Block {
     float uBloomStrength; // 0 with bloom off
+    vec4 uPart; // the part of uScene drawn to: its size, and its last pixels' middle (1: whole)
 };
 layout(binding = 0) uniform MED sampler2D uScene;
 layout(binding = 1) uniform MED sampler2D uBloom;
@@ -19,7 +20,7 @@ MED vec3 Shoulder(MED vec3 c) {
     return min(c, vec3(1.0));
 }
 void main() {
-    MED vec3 c = texture(uScene, vUv).rgb * 2.0; // 2: 1 / NX_SCENE_SCALE
+    MED vec3 c = texture(uScene, min(vUv * uPart.xy, uPart.zw)).rgb * 2.0; // 2: 1 / NX_SCENE_SCALE
     if (uBloomStrength > 0.0)
         c += texture(uBloom, vUv).rgb * uBloomStrength;
     c = Shoulder(c);

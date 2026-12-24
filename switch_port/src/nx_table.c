@@ -220,7 +220,7 @@ static float BonusLength(void)
     return sData->length + (PoolBoard() ? 24 : SkyPillar() ? 32 : 0);
 }
 
-/* Camera: pitch from looking straight down (degrees; kept in pitch.txt),
+/* Camera: pitch from looking straight down (degrees; kept in the settings),
  * focal length in image pixels. The image is 480 pixels high (v -240 at the
  * top of the screen, 240 at the bottom) and as wide as the screen's aspect. */
 #define DEFAULT_PITCH 42.0f
@@ -236,6 +236,18 @@ static bool sBonusCamera; /* the tilt, zoom and look are the bonus boards' */
  * window shifted by up to LOOK_RANGE of its half height. */
 #define LOOK_RANGE 0.6f
 static float sLook, sLookTarget;
+/* The view going with the ball, where the zoom leaves part of the board out
+ * (UpdateFollow). */
+static struct
+{
+    float on;        /* 0 off .. 1 on (the option), on its way when it changes */
+    float held;      /* the image row it goes to, still while the ball stays near */
+    float at, speed; /* between the board's ends: 0 its top .. 1 its front */
+    float side, sideSpeed; /* off the middle, in image pixels, on a narrow screen */
+    float ballX, ballSpeed; /* the ball's last place across, and its speed */
+    float glance, glanceTarget; /* the stick's, meanwhile: -1 up .. 1 down */
+    unsigned glanceFrames;      /* before it comes back to the ball */
+} sFollow = {.on = 1, .at = 1};
 static int sView; /* the settings' view the camera was solved for */
 static float sImageHalfWidth = 427;
 #define NEAR_PLANE 20.0f
@@ -429,6 +441,8 @@ enum
     DEBUG_NO_FLOOR_SHADOWS = 1024, /* the floor's painted shadows as painted */
     DEBUG_NO_LIGHTS = 2048,  /* Ruby's redrawn lights (the board's own) */
     DEBUG_NO_PREPARE = 4096, /* each table made on its first frame (NxTable_Prepare does nothing) */
+    DEBUG_HANDHELD = 8192,   /* the scene's size as a handheld Switch has it, on a PC */
+    DEBUG_NO_CAMERA_PART = 16384, /* that size whatever the camera (CameraPart) */
 };
 static int sDebug;
 /* The table made ahead by NxTable_Prepare and not shown yet (-1: none), and
@@ -1954,8 +1968,9 @@ static bool sDumpTextures;
 #endif
 /* Camera position solved per table, and where the table's top edge is in
  * the image. */
-static float sEyeY, sEyeZ, sTopV, sPlayEnd;
+static float sEyeY, sEyeZ, sTopV;
 static float sStageTop, sStageBottom; /* image rows of what the camera centres (SolveCamera) */
+static float sBoardTop; /* that of the board's top: sStageTop, but with the whole machine in view */
 
 /* ── Matrices (column-major, as GL takes them) ──────────────────────────── */
 
@@ -2140,14 +2155,13 @@ static bool ProjectPoint(float eyeY, float eyeZ, float y, float z, float *v)
  * top point at the top; then the distance that puts the bottom one at the
  * bottom (further away, the image of the table gets shorter).
  */
-static void SolveCamera(float length, float playEnd)
+static void SolveCamera(float length)
 {
     float topY = 0, topZ = sData->cabinetHeight, bottomY = length, bottomZ = 0;
     float s = sinf(CAMERA_PITCH), c = cosf(CAMERA_PITCH), v;
     float targetTop = -IMAGE_HALF_HEIGHT + 6, targetBottom = IMAGE_HALF_HEIGHT - 4;
     float near = 50, far = 5000;
 
-    (void)playEnd;
     if (HasMachine())
     {
         /* The playfield from the backbox's foot, or the whole machine
@@ -2185,6 +2199,9 @@ static void SolveCamera(float length, float playEnd)
     sStageTop = targetTop, sStageBottom = targetBottom;
     if (HasMachine() && !BonusCabinet())
         ProjectPoint(sEyeY, sEyeZ, 485, 30, &sStageBottom);
+    sBoardTop = sStageTop;
+    if (HasMachine() && gNxSettings.view == NX_VIEW_MACHINE)
+        ProjectPoint(sEyeY, sEyeZ, BonusCabinet() ? -22 : -24, BonusCabinet() ? 86 : 24, &sBoardTop);
 }
 
 /* The image row at the screen's middle, for a window half high: the table's
@@ -2195,6 +2212,34 @@ static float CentreRow(float half)
     float bottom = sStageBottom + (IMAGE_HALF_HEIGHT - 236);
 
     return fmaxf((sStageTop + sStageBottom) / 2, bottom - half);
+}
+
+/* The rows the middle of a window half high may have with nothing past the
+ * board's ends in it. Returns how far apart they are: 0 when the whole board
+ * is in the window, and the view does not follow the ball. The lower one is
+ * CentreRow's as soon as they part, so the view starts to follow from where
+ * it was. */
+static float FollowRange(float half, float *lo, float *hi)
+{
+    *lo = sBoardTop - 4 + half, *hi = sStageBottom + (IMAGE_HALF_HEIGHT - 236) - half;
+    return sFollow.on > 0 ? fmaxf(0, *hi - *lo) : 0;
+}
+
+/* How far the ball's view has taken over from the still one (the height the
+ * player set): all of it a little past the zoom where it starts. */
+static float FollowWeight(float range)
+{
+    float t = fminf(1, range / 40);
+
+    return t * t * (3 - 2 * t) * sFollow.on;
+}
+
+/* The row at the middle of the window. */
+static float ViewRow(float half)
+{
+    float lo, hi, range = FollowRange(half, &lo, &hi);
+
+    return range > 0 ? CentreRow(half) + sFollow.on * (lo + range * sFollow.at - CentreRow(half)) : CentreRow(half);
 }
 
 /* The bonus boards are small and their play reaches their sides: their zoom
@@ -2210,6 +2255,110 @@ static float BaseZoom(void)
     /* The near end is the widest on the screen. */
     distance = (sEyeY - BonusLength()) * s + sEyeZ * c;
     return fminf(1, sImageHalfWidth * distance / (CAMERA_FOCAL * BONUS_HALF_WIDTH));
+}
+
+/* How much of the window a level rectangle of the table covers (0 to 1): the
+ * window's middle on the image's row middle, half high and wide to each side. */
+static float Cover(float left, float right, float far, float near, float z, float middle, float half, float wide)
+{
+    enum { ROWS = 24 };
+    float s = sinf(CAMERA_PITCH), c = cosf(CAMERA_PITCH), covered = 0, top, bottom;
+
+    if (!ProjectPoint(sEyeY, sEyeZ, far, z, &top))
+        return 0;
+    if (!ProjectPoint(sEyeY, sEyeZ, near, z, &bottom))
+        bottom = middle + half;
+    top = fmaxf(top, middle - half), bottom = fminf(bottom, middle + half);
+    if (bottom <= top)
+        return 0;
+    for (int i = 0; i < ROWS; i++)
+    {
+        /* The depth, along the view, where this row meets the rectangle. */
+        float row = top + (bottom - top) * (i + .5f) / ROWS;
+        float depth = (sEyeZ - z) / (c + s * row / CAMERA_FOCAL);
+        float scale = CAMERA_FOCAL / fmaxf(1, depth);
+
+        covered += fmaxf(0, fminf(wide, (right - BOARD_WIDTH / 2) * scale) - fmaxf(-wide, (left - BOARD_WIDTH / 2) * scale));
+    }
+    return covered / ROWS * (bottom - top) / (4 * half * wide);
+}
+
+/* How much of the board the window leaves out, for the view to go sideways too:
+ * past its ends, or on a narrow screen its sides. A main table's may be cut
+ * at a zoom of 1 already, where the view stays still. */
+static float LeftOut(float zoom)
+{
+    float lo, hi, range = FollowRange(IMAGE_HALF_HEIGHT / zoom, &lo, &hi);
+
+    if (sFollow.on > 0)
+    {
+        float distance = (sEyeY - (OnBonusBoard() ? BonusLength() : 400)) * sinf(CAMERA_PITCH) + sEyeZ * cosf(CAMERA_PITCH);
+        float side = fminf(CAMERA_FOCAL * BONUS_HALF_WIDTH / distance, sImageHalfWidth / BaseZoom());
+
+        range = fmaxf(range, side - sImageHalfWidth / zoom - .01f);
+    }
+    return range;
+}
+
+/* Whether the stick looks away from the ball, instead of setting the height. */
+static bool Following(void)
+{
+    float lo, hi;
+
+    return gNxSettings.followBall && FollowRange(IMAGE_HALF_HEIGHT / (sZoomTarget * BaseZoom()), &lo, &hi) > 0;
+}
+
+/* The view after the ball, once a frame: a spring without bounce towards the
+ * row the game says (followY: the ball's, ahead of it as it falls), which has
+ * to leave a band around the middle before the view moves. The ends come last,
+ * so a ball near them leaves the view still, with the flippers in it. */
+static void UpdateFollow(const NxTableState *state, bool entered)
+{
+    float half = IMAGE_HALF_HEIGHT / (sZoom * BaseZoom()), lo, hi, row;
+    float range = FollowRange(half, &lo, &hi), band = half * (gNxSettings.reduceMotion ? .3f : .08f);
+    const float pull = .18f;
+
+    if (!ProjectPoint(sEyeY, sEyeZ, state->followY, 0, &row))
+        return;
+    if (entered)
+        sFollow.on = gNxSettings.followBall;
+    else
+        sFollow.on = gNxSettings.followBall ? fminf(1, sFollow.on + .05f) : fmaxf(0, sFollow.on - .05f);
+    sFollow.held = entered ? row : fminf(row + band, fmaxf(row - band, sFollow.held));
+    float goal = fminf(1, fmaxf(0, (sFollow.held + sLook * .25f * half - lo) / fmaxf(1, range)));
+    if (entered)
+    {
+        sFollow.at = goal, sFollow.speed = 0;
+        sFollow.glance = sFollow.glanceTarget = 0;
+    }
+    sFollow.speed += pull * pull * (goal - sFollow.at) - 2 * pull * sFollow.speed;
+    sFollow.at += sFollow.speed;
+    /* Still at last: a room is drawn anew for any other view. */
+    if (fabsf(goal - sFollow.at) * range < .1f && fabsf(sFollow.speed) * range < .05f)
+        sFollow.at = goal, sFollow.speed = 0;
+    sFollow.at = fminf(1, fmaxf(0, sFollow.at));
+
+    /* Sideways, only as far as it takes to keep the ball off the edges. */
+    float x = state->ball.x - BOARD_WIDTH / 2, step = x - sFollow.ballX;
+    float distance = (sEyeY - state->ball.y) * sinf(CAMERA_PITCH) + sEyeZ * cosf(CAMERA_PITCH);
+    float wide = sImageHalfWidth / (sZoom * BaseZoom()), inner = fmaxf(.4f * wide, wide - 45);
+    sFollow.ballX = x;
+    sFollow.ballSpeed += ((entered || fabsf(step) > 20 ? 0 : step) - sFollow.ballSpeed) * .15f;
+    x = (x + 12 * sFollow.ballSpeed) * CAMERA_FOCAL / fmaxf(1, distance);
+    float sideGoal = x > inner ? x - inner : x < -inner ? x + inner : 0;
+    if (entered)
+        sFollow.side = sideGoal, sFollow.sideSpeed = 0;
+    sFollow.sideSpeed += pull * pull * (sideGoal - sFollow.side) - 2 * pull * sFollow.sideSpeed;
+    sFollow.side += sFollow.sideSpeed;
+    if (fabsf(sideGoal - sFollow.side) < .1f && fabsf(sFollow.sideSpeed) < .05f)
+        sFollow.side = sideGoal, sFollow.sideSpeed = 0;
+
+    if (sFollow.glanceFrames > 0 && Following())
+        sFollow.glanceFrames--;
+    else
+        sFollow.glanceTarget = 0;
+    float d = sFollow.glanceTarget - sFollow.glance;
+    sFollow.glance += fabsf(d) > .001f ? d * .15f : d;
 }
 
 static float Smoother(float t)
@@ -2327,7 +2476,8 @@ static void SetCamera(const NxTableState *state)
     Mat4 view = LookAt(eye, target, up);
     float h = IMAGE_HALF_HEIGHT, w = sImageHalfWidth;
     /* The zoomed image's window: how far in, and the row at its middle. */
-    float zoom = sZoom * BaseZoom(), middle = CentreRow(h / zoom);
+    float zoom = sZoom * BaseZoom(), middle = ViewRow(h / zoom);
+    float side = FollowWeight(2.5f * LeftOut(zoom)) * sFollow.side;
     if (state->grip > 0)
     {
         /* Reveal the front panel while charging, without changing the
@@ -2341,13 +2491,22 @@ static void SetCamera(const NxTableState *state)
         if (ProjectPoint(sEyeY, sEyeZ, bottom, z, &v))
         {
             fit = fminf(fit, 2 * h / (2 * h + .75f * fmaxf(0, v - h)));
+            side *= 1 - f;
             zoom += f * (fminf(sZoom, fmaxf(.4f, fit)) - sZoom);
-            middle = CentreRow(h / zoom);
+            middle = ViewRow(h / zoom);
             middle += f * fmaxf(0, v - h / zoom - middle);
         }
     }
-    middle += sLook * LOOK_RANGE * h / zoom;
-    float u0 = -w / zoom, u1 = w / zoom, v0 = middle - h / zoom, v1 = middle + h / zoom;
+    float lo, hi, range = FollowRange(h / zoom, &lo, &hi);
+    middle += (range > 0 ? 1 - FollowWeight(range) : 1) * sLook * LOOK_RANGE * h / zoom;
+    if (sFollow.glance != 0)
+    {
+        /* As far as the still view looks, or to the board's end. */
+        float away = sFollow.glance < 0 ? middle - lo : hi - middle;
+        middle += sFollow.glance * fmaxf(range > 0 ? away : 0, LOOK_RANGE * h / zoom);
+    }
+    /* (The image is mirrored: LookAt.) */
+    float u0 = -side - w / zoom, u1 = -side + w / zoom, v0 = middle - h / zoom, v1 = middle + h / zoom;
     Mat4 projection = WindowProjection(u0, u1, v0, v1);
 
     if (sHandUnits > 0)
@@ -2468,8 +2627,9 @@ static NxGfxTexture *ArtOf(NxGfxTexture *base)
  * Each is redrawn only when its source was (NxGpuGba_*), the atlas only
  * over the rows its sprites take. This was most of a frame's GPU time on
  * the Switch when done whole, at 4x, every frame. */
-/* Scenes taller than this get the frame art at 4x and a 2048 shadow map.
- * The Switch keeps 2x and 1024 up to its docked 1080p: about 2 ms a frame
+/* Scenes taller than this get the frame art at 4x and, off the Switch, a
+ * 4096 shadow map (2048 up to it). The Switch keeps 2x up to its docked 1080p,
+ * with a shadow map of 1024 docked and 768 in the hand: about 2 ms a frame
  * there, hardly seen from a TV's distance. */
 #ifndef DETAIL_LINES
 #ifdef __SWITCH__
@@ -3053,8 +3213,9 @@ static void BuildAoMap(void)
 
 /* ── Shadows: depth from the light ──────────────────────────────────────── */
 
-/* The shadow map's size follows the scene's: 1024 up to DETAIL_LINES (a
- * quarter of the pixels to fill each frame), 2048 above. */
+/* The shadow map's size follows the scene's: off the Switch, 2048 up to
+ * DETAIL_LINES (a quarter of the pixels to fill each frame) and 4096 above;
+ * on the Switch, 1024 docked and 768 in the hand. */
 static NxGfxTexture *sShadowTex;
 static int sShadowSize;
 
@@ -3494,7 +3655,7 @@ static int sLoadStep = LOAD_DONE;
 #include "nx_drain.h"
 
 /* The next step of making the table: false once it is whole. */
-static bool LoadTableStep(int table, float playEnd)
+static bool LoadTableStep(int table)
 {
     Mesh *meshes[] = {&sSling[0], &sSling[1], &sSling[2], &sSling[3], &sSling[4],
                       &sBoulders[0], &sBoulders[1], &sBoulders[2],
@@ -3747,8 +3908,7 @@ meshes:
         BuildGlass(46, -20, BonusCabinet() ? BonusLength() + 4 : 512);
     else
         BuildGlass(sData->cabinetHeight + 6, 0, sData->length);
-    sPlayEnd = playEnd;
-    SolveCamera(sData->length, playEnd);
+    SolveCamera(sData->length);
     NxPlatform_Trace("load:glass", t);
     NxLog_Write(NX_LOG_VIDEO, "table %d: %s, %u model triangles; eye at y %.0f z %.0f, top at %.0f", table,
                 sTableModel ? "model" : "generated",
@@ -3760,9 +3920,9 @@ meshes:
     return false;
 }
 
-static void LoadTable(int table, float playEnd)
+static void LoadTable(int table)
 {
-    while (LoadTableStep(table, playEnd))
+    while (LoadTableStep(table))
         ;
 }
 
@@ -3905,8 +4065,6 @@ static bool RubyActor(const NxTableActor *actor)
     return sTable == 0 && sTableModel != NULL && actor->support != NX_SUPPORT_DEFAULT;
 }
 
-/* Ruby's mirrored bumper. Both GLB parts use Z up, with the face at -Y.
- * Bake the fin and antenna poses once, sharing them across the three actors. */
 #include "ruby_models.h"
 #include "nx_catch_models.h"
 #include "nx_boss_models.h"
@@ -4763,6 +4921,8 @@ static bool LoadRubySheets(void)
 static float BallGround(const NxTableState *state, float x, float *y, unsigned layer);
 #include "nx_pickup.h"
 
+/* Ruby's mirrored bumper. Both GLB parts use Z up, with the face at -Y.
+ * Bake the fin and antenna poses once, sharing them across the three actors. */
 static bool PoseRubyMons(void)
 {
     const NxSetModel *pond = &sSet[NX_SET_POND];
@@ -5347,8 +5507,6 @@ static float NuzleafLane(float x)
     return path[i][1] + t * (path[i + 1][1] - path[i][1]);
 }
 
-// The Gulpin stack is one actor, with two OAM entries per individual.
-// Use the top half of each visible pair and retain the original gas puff.
 static bool PlaceSideMons(const NxTableState *state, const NxTableActor *actor, const ActorCell *cell,
                           float y, float z, float s, float c, float caveFoot)
 {
@@ -5592,6 +5750,8 @@ static bool PlaceSideMons(const NxTableState *state, const NxTableActor *actor, 
         unsigned pose;
         if (actor->rubyMon == NX_MON_GULPIN)
         {
+            // The Gulpin stack is one actor, with two OAM entries per individual.
+            // Use the top half of each visible pair and retain the original gas puff.
             if (h != 16)
                 continue;
             unsigned tile = part->attr2 & 1023;
@@ -6047,9 +6207,7 @@ static void BuildActorQuads(const NxBoardFrame *frame, const NxTableState *state
                 sMons[sMonCount].footZ = z - depth;
                 sMons[sMonCount].fade = fade;
                 sMons[sMonCount++].emission = pose >= 8;
-                bool spray = actor->lotad;
-                spray = spray && !gNxSettings.remastered;
-                if (pose >= 8 && (!actor->lotad || spray))
+                if (pose >= 8 && (!actor->lotad || !gNxSettings.remastered))
                 {
                     // The atlas holds two arcs and the original Lotad spray.
                     // Align the latter with the 31-pixel mirrored sprite.
@@ -7010,6 +7168,8 @@ typedef struct
 static ScreenCache sEnvCache, sGlassCache;
 static ScreenCache sMovingRoom;                /* the half-size one (sRoomHalf) */
 static ScreenCache *sRoomShown = &sEnvCache;   /* the one of the two on the screen */
+#define ROOM_REST 20
+static unsigned sRoomRest; /* frames since the view last moved */
 
 static bool KeepPictures(void)
 {
@@ -7404,12 +7564,15 @@ static void UpdateCaches(int width, int height, bool flight, bool opening)
         {
             /* The view moves. (What the machine hides stays unpainted here.) */
             sMovingRoom.sceneWidth = 0; /* whole, also in a view it already had */
+            sRoomRest = 0;
             redrawn = CacheBegin(&sMovingRoom, width, height, key, 2, false);
             PaintRoom(&sMovingRoom, true);
             sMovingRoom.unpainted = 0;
             sRoomShown = &sMovingRoom;
             sEnvCache.sceneWidth = 0; /* of no view now */
         }
+        else if (halved && sRoomShown == &sMovingRoom && Following() && ++sRoomRest < ROOM_REST)
+            ; /* The view after the ball soon moves again: not whole for a moment. */
         else if (CacheBegin(&sEnvCache, width, height, key, flightEnv ? 3 : 0, halved))
         {
             /* (Not from the opening's views: the board has seams there that
@@ -7441,6 +7604,7 @@ static void UpdateCaches(int width, int height, bool flight, bool opening)
 }
 
 static float sLastIntro = -1;
+static float sSceneInverse[2]; /* one over the size this frame's scene is drawn at */
 
 static void DrawGlass(const NxTableState *state)
 {
@@ -7463,7 +7627,7 @@ static void DrawGlass(const NxTableState *state)
         UseProgram(NXG_PROG_GLASS_COPY);
         memcpy(sU.mvp, mvp.m, sizeof(sU.mvp));
         memcpy(sU.model, model.m, sizeof(sU.model));
-        sU.invScene[0] = 1.0f / sGlassCache.sceneWidth, sU.invScene[1] = 1.0f / sGlassCache.sceneHeight;
+        memcpy(sU.invScene, sSceneInverse, sizeof(sU.invScene));
         Bind(UNIT_TEX0, sGlassCache.texture);
         DrawMesh(&sGlass);
         sU = saved;
@@ -7683,7 +7847,6 @@ static void DrawShadowMap(const NxTableState *state, int size)
 }
 
 
-/* The table's program's per-frame state: the effects' maps and switches. */
 /* The floor's uniforms and maps for the lights (modes 10 and 11), or none. */
 static void UseLights(bool on)
 {
@@ -7705,6 +7868,7 @@ static void UseLights(bool on)
     Bind(UNIT_LIGHTS_LIT, sLightsLit);
 }
 
+/* The table's program's per-frame state: the effects' maps and switches. */
 static void SetEffects(const NxTableState *state)
 {
     float footprint[4];
@@ -7898,7 +8062,7 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
      * Pokémon so hardware Early-Z / Hi-Z rejects hidden floor, wall, and
      * Pokemon self-overdraw fragments while preserving outline draw order. */
     const Mesh solidSides = SolidSides();
-    if (sTableModel != NULL && !SkyPillar() && !(sDebug & DEBUG_FLOOR_ONLY))
+    if (sTableModel != NULL && !(sDebug & DEBUG_FLOOR_ONLY))
     {
         UseProgram(NXG_PROG_DEPTH);
         memcpy(sDepthU.mvp, sU.mvp, sizeof(sDepthU.mvp));
@@ -7910,7 +8074,8 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
         DrawMesh(&solidSides);
         DrawMesh(&sShop);
         DrawMesh(&sShopSign);
-        if (sTable == 0)
+        /* (The tower only in its place: rising, its shader cuts it at the front.) */
+        if (sTable == 0 || (SkyPillar() && !state->towerShift))
             DrawMesh(&sModelLiveTops);
         if (sTable == 1 && Uploaded(&sNet) && state->netFrame != 255)
         {
@@ -8459,7 +8624,7 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
 }
 
 #if !defined(__SWITCH__) && !defined(__ANDROID__)
-/* PINBALL_DUMP_TEX=1 (Linux): on the frames dumped, the pictures the table
+/* PINBALL_DUMP_TEX=1 (PC): on the frames dumped, the pictures the table
  * is drawn from, as raw RGBA files (rows bottom-up) in the data folder:
  * tex_FRAME_NAME_WxH.rgba (PINBALL_DUMP_TEX=layer,glow: only those). */
 static const char *sDumpTextureNames = "1";
@@ -8658,6 +8823,7 @@ static struct
     uint64_t gpu[GPU_MARKS], gpuWorst;
     unsigned frames, gpuFrames, gpuLate; /* late: over 16 ms */
     unsigned layerDrawn, atlasDrawn, overlayDrawn; /* frames each was redrawn in */
+    int sceneWidth, sceneHeight; /* the last frame's */
 } sProfile;
 
 static void GpuMark(int mark)
@@ -8710,13 +8876,14 @@ static void ProfileFrame(void)
         at += snprintf(gpu + at, sizeof(gpu) - at, " %s %llu", kGpuMarkNames[m],
                        (unsigned long long)(sProfile.gpu[m] / sProfile.gpuFrames));
     gpu[at] = 0;
-    NxLog_Write(NX_LOG_VIDEO, "table us/frame to %u: layers %llu sprites %llu overlay %llu cpu %llu gpu %llu (worst %llu, %u over 16 ms):%s",
+    NxLog_Write(NX_LOG_VIDEO, "table us/frame to %u: layers %llu sprites %llu overlay %llu cpu %llu gpu %llu (worst %llu, %u over 16 ms):%s, scene at %dx%d",
                 NxPlatform_FrameCount(), (unsigned long long)(sProfile.layers / sProfile.frames),
                 (unsigned long long)(sProfile.sprites / sProfile.frames),
                 (unsigned long long)(sProfile.overlay / sProfile.frames),
                 (unsigned long long)(sProfile.total / sProfile.frames),
                 (unsigned long long)(sProfile.gpuFrames ? sProfile.gpu[0] / sProfile.gpuFrames : 0),
-                (unsigned long long)sProfile.gpuWorst, sProfile.gpuLate, gpu);
+                (unsigned long long)sProfile.gpuWorst, sProfile.gpuLate, gpu,
+                sProfile.sceneWidth, sProfile.sceneHeight);
     NxLog_Write(NX_LOG_VIDEO, "table art redrawn in %u frames: layer %u atlas %u (%d rows) overlay %u", sProfile.frames,
                 sProfile.layerDrawn, sProfile.atlasDrawn, sAtlasRows, sProfile.overlayDrawn);
     sProfile.layerDrawn = sProfile.atlasDrawn = sProfile.overlayDrawn = 0;
@@ -8792,7 +8959,7 @@ static void FollowCameraSettings(void)
         moved = true;
     }
     if (moved)
-        SolveCamera(sData->length, sPlayEnd);
+        SolveCamera(sData->length);
     /* SetCamera applies it each frame. */
     sLook += fabsf(sLookTarget - sLook) > 0.001f ? (sLookTarget - sLook) * 0.15f : sLookTarget - sLook;
 }
@@ -8813,10 +8980,25 @@ void NxTable_AdjustPitch(float degrees)
     KeepCamera(Camera().pitch, sPitchTarget);
 }
 
+/* Before a view looking away comes back to the ball. */
+#define GLANCE_FRAMES 30
+
+void NxTable_HoldLook(void)
+{
+    if (sFollow.glanceTarget != 0)
+        sFollow.glanceFrames = GLANCE_FRAMES;
+}
+
 void NxTable_AdjustLook(float amount)
 {
     if (amount == 0) /* (each frame, with the stick at rest) */
         return;
+    if (Following())
+    {
+        sFollow.glanceTarget = fminf(1, fmaxf(-1, sFollow.glanceTarget + amount));
+        sFollow.glanceFrames = GLANCE_FRAMES;
+        return;
+    }
     sLookTarget = fminf(1, fmaxf(-1, sLookTarget + amount));
     KeepCamera(Camera().look, sLookTarget * 100);
 }
@@ -8829,7 +9011,7 @@ void NxTable_AdjustZoom(float factor)
 
 void NxTable_CameraGoals(float *look, float *zoom, float *pitch)
 {
-    *look = sLookTarget, *zoom = sZoomTarget, *pitch = sPitchTarget;
+    *look = sLookTarget + sFollow.glanceTarget, *zoom = sZoomTarget, *pitch = sPitchTarget;
 }
 
 bool NxTable_BoardToScreen(float x, float y, float z, float *sx, float *sy)
@@ -8854,20 +9036,89 @@ static bool Hidden(const NxTableState *state)
     return fabsf(state->fade) >= 1 && state->fadeOverlay;
 }
 
+/* A Switch in the hands, or a PC told to size its scene as one. */
+static bool Handheld(void)
+{
+#ifdef __SWITCH__
+    return !gNxBigScreen;
+#else
+    return (sDebug & DEBUG_HANDHELD) != 0;
+#endif
+}
+
+/*
+ * What the scene costs a handheld Switch's GPU (measured there: ms at 90 % of
+ * a 1280x720 screen): with the default camera, and with the table over the
+ * whole picture, which is all shaded by the longest programs. In between it
+ * goes with the picture's part covered (its first column: the default
+ * camera's). The frame's other passes take 3.4 ms, and 0.7 more while the
+ * view follows the ball.
+ */
+static const struct
+{
+    float cover, ms, msFull;
+} kSceneCost[TABLE_COUNT] = {
+    {.42f, 10.1f, 18.4f}, /* Ruby */
+    {.42f, 9.4f, 16.0f},  /* Sapphire */
+    /* The bonus boards. Dusclops and Kecleon measured at 10.9 and 11.1 close
+     * up, with room for a boss in the way. Groudon, Rayquaza and Spheal have
+     * the least size close up; the default figures of Groudon and Spheal
+     * are under what they cost (12.1), which fits with those boards' lighter
+     * passes, for the default camera to stay whole. */
+    {.85f, 10.1f, 13.0f}, /* Dusclops */
+    {.85f, 10.8f, 13.0f}, /* Kecleon */
+    {.74f, 8.9f, 14.9f},  /* Kyogre */
+    {.74f, 10.3f, 20.0f}, /* Groudon */
+    {.725f, 10.9f, 20.0f}, /* Rayquaza */
+    {.74f, 10.0f, 17.4f}, /* Spheal */
+};
+#define SCENE_MS 11.2f      /* the scene's share of a 60th of a second, with some room */
+#define SCENE_FIXED_MS 3.3f /* of its time, what does not go with its size */
+#define SCENE_LEAST .68f    /* of the screen: no smaller, whatever the camera */
+
+/*
+ * The part of a handheld's scene (width x height, for a screen outHeight
+ * high) that is drawn, by the camera alone: whole with the default one, and
+ * smaller the more of the picture the table covers, closer or lower. By the
+ * zoom and the tilt as they ease, the same view always the same size: it
+ * neither jumps while they move nor changes as the view follows the ball. A
+ * scene already that small, as upright, stays as it is.
+ */
+static void CameraPart(int outHeight, int *width, int *height)
+{
+    float zoom = sZoom * BaseZoom(), half = IMAGE_HALF_HEIGHT / zoom, wide = sImageHalfWidth / zoom;
+    float middle = CentreRow(half), box[4], cover, ms, pixels = *width * *height / (1152.0f * 648);
+    float share, least = SCENE_LEAST * outHeight / *height;
+
+    if (sDebug & DEBUG_NO_CAMERA_PART)
+        return;
+    MachineFootprint(box);
+    cover = Cover(box[0], box[2], box[1], box[3], 30, middle, half, wide);
+    if (!OnBonusBoard()) /* the playfield costs more than the machine around it */
+        cover = (cover + Cover(0, BOARD_WIDTH, 0, sData->length, 0, middle, half, wide)) / 2;
+    cover = fminf(1, fmaxf(0, (cover - kSceneCost[sTable].cover) / (1 - kSceneCost[sTable].cover)));
+    ms = (Mix(kSceneCost[sTable].ms, kSceneCost[sTable].msFull, cover) - SCENE_FIXED_MS) * pixels;
+    if (ms <= SCENE_MS - SCENE_FIXED_MS)
+        return;
+    share = fmaxf(sqrtf((SCENE_MS - SCENE_FIXED_MS) / ms), least);
+    if (share < 1)
+        *width = (int)(*width * share + .5f), *height = (int)(*height * share + .5f);
+}
+
 static void SceneSize(int width, int height, int *sceneWidth, int *sceneHeight, int *samples)
 {
     NxPost_SceneSize(width, height, sceneWidth, sceneHeight, samples);
-#ifdef __SWITCH__
     /* Handheld (307 MHz): cap the 3D scene relative to the output size while
-     * keeping HUD, banners, cards and menus at native 720p/720x1280 so both
-     * orientations hold locked 60 fps with GPU headroom even during Catch
-     * Mode, Sapphire, and the Caught popup. Landscape caps at 0.90x (1152x648);
-     * portrait fills ~2x more pixels with heavy board shaders plus a 90-degree
-     * screen copy (~1.5 ms), so it caps at 5/8 = 0.625x (450x800, exact 9:16).
+     * keeping HUD, banners, cards and menus at native 720p/720x1280, with GPU
+     * headroom even during Catch Mode, Sapphire, and the Caught popup.
+     * Landscape caps at 0.90x (1152x648), and closer or lower cameras draw a
+     * part of that (CameraPart); portrait fills ~2x more pixels with heavy
+     * board shaders plus a 90-degree screen copy (~1.5 ms), so it caps at
+     * 5/8 = 0.625x (450x800, exact 9:16).
      * Capping against output size avoids double-scaling when Applet Mode
      * (gNxLowMemory -> 405x720) or adaptive scaling already reduced the scene.
      * Docked (768 MHz) stays native 1080p. */
-    if (!gNxBigScreen && gNxSettings.resolution == NX_RES_AUTO)
+    if (Handheld() && gNxSettings.resolution == NX_RES_AUTO)
     {
         int maxW, maxH;
 
@@ -8877,8 +9128,12 @@ static void SceneSize(int width, int height, int *sceneWidth, int *sceneHeight, 
             maxW = ((width * 5 + 4) / 8) & ~1, maxH = ((height * 5 + 4) / 8) & ~1;
         if (*sceneWidth > maxW || *sceneHeight > maxH)
             *sceneWidth = maxW, *sceneHeight = maxH;
+#ifndef __SWITCH__
+        *samples = 0;
+#endif
+        return;
     }
-#else
+#ifndef __SWITCH__
     /* Four fully shaded samples also smooth alpha-tested sprites, reflections
      * and lamps. The linear resolve at pixel centres averages each 2x2 block.
      * Keep manual resolutions, low-memory mode and native high-DPI output. */
@@ -8925,7 +9180,7 @@ bool NxTable_PrepareStep(int table, int outWidth, int outHeight)
     switch (sPrepareStep)
     {
     case PREPARE_TABLE:
-        if (LoadTableStep(table, sPlayEnd))
+        if (LoadTableStep(table))
             return false;
         break;
     case PREPARE_HQ_ART:
@@ -9027,15 +9282,14 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
     sImageHalfWidth = IMAGE_HALF_HEIGHT * width / (float)height;
     if (sPrepared >= 0)
     {
-        /* Made ahead: only what the game's frame tells (where play ends). */
+        /* Made ahead: only the camera is left. */
         sPrepared = -1;
         NxPlatform_TraceWindow(30);
-        sPlayEnd = state->flipperOriginY + 16;
-        SolveCamera(sData->length, sPlayEnd);
+        SolveCamera(sData->length);
     }
     else if (frame->entered)
         sTable = -1;
-    LoadTable(state->table, state->flipperOriginY + 16);
+    LoadTable(state->table);
     MakeHand();
     FollowCameraSettings();
     tt = NxPlatform_Trace("table:load", t0);
@@ -9108,6 +9362,7 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
     if (gNxSettings.occlusion && !sAoReady)
         BuildAoMap();
     tt = NxPlatform_Trace("table:ao", tt);
+    UpdateFollow(state, frame->entered);
     SetCamera(state);
     SetLightCamera();
     GpuMark(GPU_MAPS);
@@ -9142,7 +9397,11 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
     tt = NxPlatform_Trace("table:caches", tt);
 
     /* The scene, at the settings' resolution, then onto the screen. */
-    NxPost_BeginScene(sceneWidth, sceneHeight, samples);
+    int partWidth = sceneWidth, partHeight = sceneHeight;
+    if (Handheld() && gNxSettings.resolution == NX_RES_AUTO) /* a chosen one stays */
+        CameraPart(height, &partWidth, &partHeight);
+    sProfile.sceneWidth = partWidth, sProfile.sceneHeight = partHeight;
+    NxPost_BeginScene(sceneWidth, sceneHeight, samples, partWidth, partHeight);
     bool deferBg = sTableModel != NULL && gNxSettings.background != NX_BG_BLACK && (KeepPictures() || !NxEnv_Static());
     NxGfx_ClearDepth(1);
     if (gNxSettings.background == NX_BG_BLACK)
@@ -9170,7 +9429,8 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
     GpuMark(GPU_ENV);
     tt = NxPlatform_Trace("table:env", tt);
     if (covered)
-        HideCovered(sceneWidth, sceneHeight);
+        HideCovered(partWidth, partHeight);
+    sSceneInverse[0] = 1.0f / partWidth, sSceneInverse[1] = 1.0f / partHeight;
     DrawScene(state, sceneHeight, deferBg);
     GpuMark(GPU_SCENE);
     tt = NxPlatform_Trace("table:scene", tt);

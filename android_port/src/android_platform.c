@@ -261,6 +261,8 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
                 result = NX_HTTP_DONE;
             else if (what == 2)
                 result = NX_HTTP_CONNECTION;
+            else if (what == 3)
+                result = NX_HTTP_DATE;
             else if (!sink->head(sink->context,
                                  (*env)->GetIntField(env, download, (*env)->GetFieldID(env, cls, "status", "I")),
                                  (*env)->GetLongField(env, download, (*env)->GetFieldID(env, cls, "from", "J")),

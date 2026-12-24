@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "fe_addon.h"
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
@@ -54,6 +55,7 @@ enum
     ROLE_TAP,    /* the intro, the menus: a tap on lifting */
     ROLE_MENU,   /* the options screen (FeOptions_Touch) */
     ROLE_BOARD_UI, /* a screen over the board (FeBoard_Touch) */
+    ROLE_ADDON,    /* FeAddon_Touch took it */
     ROLE_GUIDE,    /* the first game's guide's skip button: acts when lifted on it */
 };
 
@@ -143,14 +145,15 @@ static bool OnBoard(void)
     return Context() == NX_INPUT_BOARD;
 }
 
-/* The menus that take taps on their own drawing (no pad). */
+/* The menus, and an add-on's screen, that take taps on their own drawing (no pad). */
 static bool OnRemasteredScreen(void)
 {
     FeMenuState st;
 
     if (Context() != NX_INPUT_SCREEN)
         return false;
-    return FeFirstRun_Active() || FeIntro_Active() || NxFrontend_DemoShown() || NxFrontend_MenuState(&st);
+    return FeFirstRun_Active() || FeIntro_Active() || NxFrontend_DemoShown() || FeAddon_IsOpen()
+           || NxFrontend_MenuState(&st);
 }
 
 /* A classic game: the original's keys its screen waits for now (0: none, the
@@ -420,11 +423,17 @@ static void StartPinch(void)
 }
 
 /* Where the flippers' zones start: only the bottom of the screen's sides,
- * where the thumbs rest, the rest being the camera's. A phone on its side is
- * short: its zones take a little more of the height. */
+ * the rest being the camera's. */
 static float FlipperTop(void)
 {
-    return sHeight * (sHeight > sWidth ? 0.70f : 0.60f);
+    return NxTouch_FlipperTop((float)sWidth, (float)sHeight);
+}
+
+/* The part of the width (nx_touch.h): -1 the left side, 1 the right, 0 the
+ * middle. */
+static int SideAt(float x)
+{
+    return x < sWidth * NX_TOUCH_SIDE ? -1 : x > sWidth * (1 - NX_TOUCH_SIDE) ? 1 : 0;
 }
 
 /* A finger on one of the port's own screens over the game. */
@@ -443,8 +452,12 @@ static int RoleAt(Finger *f)
     float x = f->x, y = f->y;
 
     /* (Also over a board: the one an import takes its pictures from, unseen.) */
+    if (FeNews_IsOpen())
+        FeNews_Wheel(0); /* a list going by itself stops */
     if (FeFirstRun_Active() || FeUpdate_IsOpen())
         return ROLE_TAP;
+    if (!FeUnlock_Active() && FeAddon_Touch(NX_TOUCH_DOWN, x, y))
+        return ROLE_ADDON;
     if (FeOptions_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
         return ROLE_MENU;
     if ((f->button = ButtonAt(x, y)) != BUTTON_NONE)
@@ -457,9 +470,9 @@ static int RoleAt(Finger *f)
         return ROLE_CLASSIC;
     if (OnBoard())
     {
-        if (y > FlipperTop() && x < sWidth * 0.35f)
+        if (y > FlipperTop() && SideAt(x) < 0)
             return ROLE_FLIPPER_LEFT;
-        if (y > FlipperTop() && x > sWidth * 0.65f)
+        if (y > FlipperTop() && SideAt(x) > 0)
             return ROLE_FLIPPER_RIGHT;
         return ROLE_CENTRE;
     }
@@ -481,7 +494,7 @@ static void MenuTap(float x, float y)
             Pulse(hit.index == FE_BTN_A ? KEY_A : KEY_B);
         else if (hit.kind == FE_HIT_ROW && FeLanguage_Active())
             FeLanguage_Pick(hit.index);
-        else if (hit.kind == FE_HIT_ROW)
+        else if (hit.kind == FE_HIT_ROW && FeRom_Active())
             FeRom_Pick(hit.index);
         return;
     }
@@ -586,6 +599,12 @@ static void DragList(Finger *f)
     float row = 84 * FeMenu_Unit();
     int to;
 
+    if (FeNews_IsOpen())
+    {
+        if (f->moved)
+            FeNews_Drag((f->y - f->startY) / gFeUi.unit, f->dragFrom < 0), f->dragFrom = 0;
+        return;
+    }
     if (f->moved && FeRom_Active())
     {
         FeRom_Drag((f->y - f->startY) / gFeUi.unit, f->dragFrom < 0);
@@ -702,16 +721,27 @@ static void Lifted(Finger *f)
             FeGuide_Skip();
         break;
     case ROLE_CENTRE:
-        /* A quick tap that did not move: a nudge (the game's L+R through B). */
+        /* A quick tap that did not move: a nudge, by where it went down. The
+         * sides' are the port's own keys and the middle's B (the game's
+         * L+R): whatever the button setup (nx_buttons_bridge.c). */
         if (tap)
-            Pulse(KEY_B);
+        {
+            int side = SideAt(f->startX);
+
+            Pulse(side < 0 ? NX_KEY_STICK_LEFT : side > 0 ? NX_KEY_STICK_RIGHT : KEY_B);
+        }
         break;
     case ROLE_TAP:
         if (tap)
             MenuTap(f->x, f->y);
+        else if (FeNews_IsOpen())
+            FeNews_LetGo();
         break;
     case ROLE_MENU:
         MenuTouch(2, f->x, f->y);
+        break;
+    case ROLE_ADDON:
+        FeAddon_Touch(NX_TOUCH_UP, f->x, f->y);
         break;
     case ROLE_BOARD_UI:
     {
@@ -795,6 +825,9 @@ void NxTouch_Finger(int64_t id, int phase, float x, float y)
     case ROLE_MENU:
         MenuTouch(1, x, y);
         break;
+    case ROLE_ADDON:
+        FeAddon_Touch(NX_TOUCH_MOVE, x, y);
+        break;
     case ROLE_BOARD_UI:
         FeBoard_Touch(1, x, y, NULL, 0);
         break;
@@ -877,6 +910,8 @@ void NxTouch_Frame(void)
         if (f->role == ROLE_BOARD_UI && !FeBoard_TakesTouch())
             f->role = ROLE_NONE;
     }
+    if (CountRole(ROLE_CENTRE, NULL, NULL) > 0)
+        NxTable_HoldLook();
     if (sPulseFrames > 0)
     {
         sPulseFrames--;
@@ -1042,9 +1077,9 @@ static void DrawZones(void)
     float top = FlipperTop();
 
     if (Held(ROLE_FLIPPER_LEFT, 0, 0))
-        NxUi_Box(0, top, sWidth * 0.35f, sHeight - top, MinSide() * 0.04f, kGlow);
+        NxUi_Box(0, top, sWidth * NX_TOUCH_SIDE, sHeight - top, MinSide() * 0.04f, kGlow);
     if (Held(ROLE_FLIPPER_RIGHT, 0, 0))
-        NxUi_Box(sWidth * 0.65f, top, sWidth * 0.35f, sHeight - top, MinSide() * 0.04f, kGlow);
+        NxUi_Box(sWidth * (1 - NX_TOUCH_SIDE), top, sWidth * NX_TOUCH_SIDE, sHeight - top, MinSide() * 0.04f, kGlow);
 }
 
 void NxTouch_Draw(int width, int height)

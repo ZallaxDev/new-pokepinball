@@ -181,11 +181,11 @@ static struct
     bool open;
     float openT;
     float scroll, goal, velocity; /* design units; velocity: a fling's, per second */
-    float boxH, maxScroll;
+    float maxScroll;
     bool rolling; /* by itself, until the player takes it */
     int held;     /* frames a direction has been held */
     bool dragging;
-    float dragY, dragStartY, dragStartGoal, dragLastY, dragLastT, dragV;
+    float dragStartY, dragStartGoal, dragLastY, dragLastT, dragV;
     bool dragMoved;
 } S;
 
@@ -277,7 +277,7 @@ bool FeCredits_Touch(int phase, float x, float y)
     if (phase == 0)
     {
         S.dragging = true, S.dragMoved = false;
-        S.dragStartY = S.dragLastY = S.dragY = y;
+        S.dragStartY = S.dragLastY = y;
         S.dragStartGoal = S.scroll;
         S.dragLastT = gFeUi.t;
         S.dragV = 0;
@@ -345,7 +345,6 @@ void FeCredits_Draw(float bx, float by, float bw, float bh, float alpha)
         Lay(cw);
         S.scroll = S.goal = share * sContentH;
     }
-    S.boxH = viewH;
     S.maxScroll = fmaxf(0, sContentH - viewH + 40);
     S.scroll = FeUi_Clamp(S.scroll, 0, S.maxScroll);
 

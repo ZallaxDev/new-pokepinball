@@ -32,6 +32,7 @@ typedef enum
     NX_GET_DISK,          /* it cannot be written: no room */
     NX_GET_WRONG,         /* what came is not the file */
     NX_GET_WRONG_COPY,    /* nor is the models.pack found in the data folder */
+    NX_GET_DATE,          /* refused: this device's date or time is wrong */
 } NxGetError;
 
 typedef struct

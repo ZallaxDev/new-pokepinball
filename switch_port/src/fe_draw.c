@@ -246,13 +246,6 @@ void FeDraw_Image(NxGfxTexture *texture, float x, float y, float w, float h, FeT
     NxGfx_Draw(&kImageLayout, &stream, NXG_TRIANGLES, 0, 6, 1);
 }
 
-void FeDraw_ImageWrapped(NxGfxTexture *texture, float x, float y, float w, float h, FeTint tint)
-{
-    for (float cy = FirstRepeat(y, h, sView.y0, h); cy < sView.y1; cy += h)
-        for (float cx = FirstRepeat(x, w, sView.x0, w); cx < sView.x1; cx += w)
-            FeDraw_Image(texture, cx, cy, w, h, tint);
-}
-
 void FeDraw_Indexed(NxGfxTexture *index, NxGfxTexture *palette, float x, float y, float w, float h, FeTint tint)
 {
     float v[24] = {x, y, 0, 0, x + w, y, 1, 0, x + w, y + h, 1, 1, x, y, 0, 0, x + w, y + h, 1, 1, x, y + h, 0, 1};

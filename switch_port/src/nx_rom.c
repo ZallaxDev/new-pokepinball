@@ -414,11 +414,6 @@ static bool UnpackRom(void)
 
 /* ── Writing it ───────────────────────────────────────────────────────── */
 
-bool NxRom_Importing(void)
-{
-    return sOut != NULL;
-}
-
 const uint8_t *NxRom_Data(void)
 {
     return sRom;
@@ -651,13 +646,13 @@ static bool KeepPictures(void)
     return good;
 }
 
-/* The pictures are kept: not with the fewer effects of that mode. */
+/* Opened from the Switch's album: not enough memory, for the pictures that are
+ * made and kept, nor to play with all of the effects. */
 static bool WholeMemory(void)
 {
     return !gNxLowMemory
-        || Fail(NX_ROM_APPLET, "the first start makes pictures that need all of the console's memory: open the homebrew "
-                               "menu through a game (holding R), not through the album. Afterwards it can be opened "
-                               "either way");
+        || Fail(NX_ROM_APPLET, "opened from the album, without all of the console's memory: open the homebrew menu "
+                               "through a game (holding R)");
 }
 
 static NxRomState LoadPack(void)
@@ -721,10 +716,9 @@ static NxRomState LoadPack(void)
 
 NxRomState NxRom_LoadPack(void)
 {
-    NxRomState state = LoadPack();
-
-    /* Said before the player looks for the file. */
-    return state == NX_ROM_READY || state == NX_ROM_PROBLEM || WholeMemory() ? state : NX_ROM_PROBLEM;
+    /* At every start, before anything is read or asked. */
+    sProblem = (NxRomProblem){0};
+    return WholeMemory() ? LoadPack() : NX_ROM_PROBLEM;
 }
 
 bool NxRom_Import(const char *romPath)

@@ -96,7 +96,7 @@ int NxProfile_Items(int kind);
 bool NxProfile_Unlocked(int kind, int item);
 NxObjective NxProfile_Objective(int kind, int item);
 /* Unlocked since last asked (for an animation after Game Over): one at a
- * time, oldest first; false when none is left. Each is given once. What the
+ * time, in the collection's order; false when none is left. Each is given once. What the
  * save already had when the profile was made is not given. */
 bool NxProfile_TakeUnlock(int *kind, int *item);
 

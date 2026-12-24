@@ -511,6 +511,16 @@ bool NxInstall_Stage(NxFetch *f)
     return good;
 }
 
+/* A file of the game's folder itself: the state is a text that anything may
+ * have written, and a name with a way out of the folder moves nothing. The
+ * program's own name is taken as it is, whatever the player called it. */
+static bool OwnFile(const char *name)
+{
+    if (strcmp(name, sProgram + strlen(sFolder)) == 0)
+        return name[0] != 0;
+    return name[0] != 0 && name[0] != '.' && strpbrk(name, "/\\:") == NULL;
+}
+
 /* The names in the state, put back. It can be done again from wherever it was
  * left: only what update-old has goes back, and what is in its place is moved
  * out, not removed or written over (a library in use can only be moved). */
@@ -530,7 +540,7 @@ static bool PutBack(void)
         bool added = name[0] == '+';
 
         name[strcspn(name, "\r\n")] = 0;
-        if ((!added && name[0] != '=') || file[0] == 0)
+        if ((!added && name[0] != '=') || !OwnFile(file))
             continue;
         In(here, "", file), In(old, "update-old\\", file), In(new, "update-new\\", file);
         if (added ? Exists(new) : !Exists(old))

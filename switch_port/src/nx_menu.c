@@ -2,8 +2,7 @@
  * Small overlay drawing (nx_settings.h's NxUi_*): text from a signed
  * distance field atlas (nx_font.h, DejaVu Sans Bold), sharp at any
  * resolution, and rounded boxes from the same shader, for the touch
- * controls' marks. It drew the port's first options menu, which the
- * frontend's options screen (fe_options.c) replaced.
+ * controls' marks.
  */
 #include <stdint.h>
 #include <math.h>
