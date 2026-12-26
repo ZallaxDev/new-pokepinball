@@ -227,6 +227,8 @@ void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, in
 
 /* window: the backend's surface (an SDL_Window for GL, NULL on Switch). */
 bool NxGfx_Init(void *window);
+/* Whether the driver took a program that can be done without (classic mode's looks). */
+bool NxGfx_HasProgram(int program);
 void NxGfx_Shutdown(void);
 /* A frame starts: the screen's size now (docked or handheld). */
 void NxGfx_BeginFrame(int *width, int *height);

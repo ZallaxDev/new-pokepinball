@@ -127,6 +127,24 @@ step() {
     STATUS=1
     return 1
 }
+# at_once NAME COMMAND...: a step beside others, each in a shell of its own; all_done waits for them and notes
+# their results as step does. One that ends without a word is a failure.
+AT_ONCE=()
+at_once() {
+    rm -f "$LOG/.$1.result"
+    (RESULTS=(); STATUS=0; step "$@"; printf '%s\n' "${RESULTS[@]}" >"$LOG/.$1.result"; exit "$STATUS") &
+    AT_ONCE+=("$!:$1")
+}
+all_done() {
+    local one
+    for one in "${AT_ONCE[@]}"; do
+        wait "${one%%:*}" || STATUS=1
+        if [ -s "$LOG/.${one#*:}.result" ]; then RESULTS+=("$(cat "$LOG/.${one#*:}.result")")
+        else RESULTS+=("FAILED   ${one#*:} (it gave no result)"); STATUS=1; fi
+        rm -f "$LOG/.${one#*:}.result"
+    done
+    AT_ONCE=()
+}
 in_skip() { case "$SKIP" in *" $1 "*) return 0;; esac; return 1; }
 skipped() { in_skip "$1" && RESULTS+=("skipped  $1 (SKIP)"); }
 # official PLATFORM COMMAND...: the build of a package, with the module and that
@@ -277,9 +295,9 @@ if ! skipped android; then
     fi
 fi
 
-# 4. The audits, on what was made.
+# 4. The audits, on what was made, at the same time: none writes where another reads.
 if [ ${#PACKAGES[@]} -gt 0 ]; then
-    step release_audit python3 "$PORT/scripts/release_audit.py" "${PACKAGES[@]}" ${OFFICIAL:+--official} \
+    at_once release_audit python3 "$PORT/scripts/release_audit.py" "${PACKAGES[@]}" ${OFFICIAL:+--official} \
         --strict --rom "$ROM" --json "$OUT/audit.json"
     # (audit_rom.sh opens APKs and AppImages, not ZIPs: the Windows ZIP's own files.)
     rom_files=()
@@ -289,15 +307,16 @@ if [ ${#PACKAGES[@]} -gt 0 ]; then
         *) rom_files+=("$p") ;;
         esac
     done
-    step audit_rom env ROM="$ROM" "$PORT/scripts/audit_rom.sh" "${rom_files[@]}"
+    at_once audit_rom env ROM="$ROM" "$PORT/scripts/audit_rom.sh" "${rom_files[@]}"
 fi
-step check_import env ROM="$ROM" "$PORT/scripts/check_import.sh"
+at_once check_import env ROM="$ROM" "$PORT/scripts/check_import.sh"
 if [ -f "$PORT/scripts/public_export.py" ] && [ -f "$ROOT/public-manifest.toml" ]; then
     EXPORT="$(mktemp -d "${TMPDIR:-/tmp}/release-export.XXXXXX")"
-    step public_export python3 "$PORT/scripts/public_export.py" --out "$EXPORT/tree" --strict --rom "$ROM"
-    rm -rf "$EXPORT"
+    at_once public_export python3 "$PORT/scripts/public_export.py" --out "$EXPORT/tree" --strict --rom "$ROM"
 fi
-step models_check python3 "$PORT/scripts/models_release.py" --check
+at_once models_check python3 "$PORT/scripts/models_release.py" --check
+all_done
+[ -z "${EXPORT:-}" ] || rm -rf "$EXPORT"
 
 # 5. For the owner's devices only: the APK with the game's data.
 if [ "${EMBED:-0}" = 1 ]; then

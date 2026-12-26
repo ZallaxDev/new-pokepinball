@@ -1,0 +1,22 @@
+# 2.0.1: since 2.0.0. (1.0.0.txt says how this file is written.)
+
+[en]
+The game opens again on the Android phones where 2.0.0 did not.
+
+[es]
+El juego vuelve a abrirse en los móviles Android donde la 2.0.0 no podía.
+
+[fr]
+Le jeu s'ouvre à nouveau sur les téléphones Android où la 2.0.0 ne le pouvait pas.
+
+[de]
+Das Spiel startet wieder auf den Android-Handys, auf denen 2.0.0 es nicht tat.
+
+[it]
+Il gioco si apre di nuovo sui telefoni Android dove la 2.0.0 non si apriva.
+
+[pt-BR]
+O jogo volta a abrir nos celulares Android em que a 2.0.0 não abria.
+
+[ja]
+2.0.0が ひらかなかった Androidの スマホでも、ゲームが はじまるように なりました。

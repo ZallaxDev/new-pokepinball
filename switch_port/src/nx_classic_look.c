@@ -61,6 +61,8 @@ void NxClassicLook_Back(const NxClassicPicture *p, NxGfxTexture *target, int wid
 
     if (p->x <= 0 && p->y <= 0)
         return; /* (nothing of it is seen) */
+    if (gNxSettings.classicBack != NX_BACK_BLACK && !NxGfx_HasProgram(NXG_PROG_CLASSIC_BACK))
+        return; /* (the plain colour) */
     switch (gNxSettings.classicBack)
     {
     case NX_BACK_BALLS:
@@ -82,7 +84,7 @@ void NxClassicLook_Picture(const NxClassicPicture *p, int width, int height)
     const float rect[4] = {-1 + 2 * p->x / width, 1 - 2 * p->y / height, 2 * p->w / width, -2 * p->h / height};
     const float values[4] = {(float)p->scale, (float)p->textureWidth, (float)p->textureHeight, 0};
 
-    if (gNxSettings.classicFilter == NX_FILTER_NONE)
+    if (gNxSettings.classicFilter == NX_FILTER_NONE || !NxGfx_HasProgram(NXG_PROG_CLASSIC_PICTURE))
         NxTable_DrawImageOver(p->texture, p->uv, p->x, p->y, p->w, p->h, width, height);
     else
         Draw(NXG_PROG_CLASSIC_PICTURE, p->texture, NXG_BLEND_ALPHA, rect, p->uv, values, gNxSettings.classicFilter);

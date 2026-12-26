@@ -1489,6 +1489,12 @@ static bool LoadShaders(void)
     return true;
 }
 
+bool NxGfx_HasProgram(int program)
+{
+    (void)program;
+    return true; /* (made with the program itself: all or none) */
+}
+
 static bool CreateDescriptors(void)
 {
     uint32_t imageBytes = MAX_IMAGES * sizeof(DkImageDescriptor);

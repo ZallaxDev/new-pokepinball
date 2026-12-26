@@ -1444,6 +1444,17 @@ static GLuint Program(unsigned id)
     return NxGl_Program(kNxGfxShaderGl[id][0], kNxGfxShaderGl[id][1], kAttributes);
 }
 
+/* Classic mode's looks: a driver that refuses one of them goes without it. */
+static bool Spared(unsigned id)
+{
+    return id == NXG_PROG_CLASSIC_BACK || id == NXG_PROG_CLASSIC_PICTURE;
+}
+
+bool NxGfx_HasProgram(int program)
+{
+    return sPrograms[program] != 0;
+}
+
 static bool HasExtension(const char *name)
 {
     GLint count = 0;
@@ -1497,7 +1508,8 @@ bool NxGfx_Init(void *window)
         if ((sPrograms[i] = Program(i)) == 0)
         {
             NxLog_Write(NX_LOG_ERROR, "gfx: program %s", kNxGfxProgramNames[i]);
-            return false;
+            if (!Spared(i))
+                return false;
         }
     sCopyProgram = NxGl_Program(kCopyVertex, kCopyFragment, kNoAttributes);
     if (sCopyProgram == 0)

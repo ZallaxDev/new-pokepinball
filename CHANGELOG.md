@@ -3,6 +3,16 @@
 All notable changes for players and for people building the project. Contributors are credited
 on the change they made.
 
+## 2.0.1 — December 2026
+
+### Fixed
+
+- Android: 2.0.0 did not open on some phones ("platform initialization failed"): their graphics driver
+  refused a shader of classic mode's new backgrounds. Installing this version over it is enough;
+  saves and settings are kept.
+- A driver that refuses one of classic mode's backgrounds or filters no longer keeps the game from
+  opening: it goes without them.
+
 ## 2.0.0 — December 2026
 
 The two tables of *Pokémon Pinball* for Game Boy Color, Red and Blue, join Ruby and Sapphire. They
