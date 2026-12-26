@@ -21,11 +21,22 @@
 #include "constants/pinball_inputs.h"
 #include "titlescreen.h"
 #include "fe_intro.h"
+#include "fe_gameboy.h"
+#include "nx_gameboy.h"
 #include "fe_menu.h"
+#include "nx_gameboy_bridge.h"
 #include "fe_collection.h"
+#include "fe_dex.h"
+#include "fe_dex_gb.h"
+#include "nx_sfx.h"
 #include "nx_settings.h"
 #include "fe_options.h"
 #include "fe_board.h"
+#include "fe_quit.h"
+#include "fe_gb.h"
+#include "nx_gb_species.h"
+#include "nx_gb_cries.h"
+#include "nx_gb_red.h"
 #include "nx_classic.h"
 #include "nx_buttons.h"
 #include "nx_platform.h"
@@ -118,6 +129,7 @@ extern void FieldSelect_PortState(s32 *out);
 extern void FieldSelect_PortSetField(s32 field);
 extern void FieldSelect_PortSetSpeed(s32 speed);
 extern void HighScores_PortState(s32 *out);
+extern bool8 HighScores_PortOfGameBoy(void);
 extern void HighScores_PortSetChar(s32 c);
 extern void HighScores_PortSetSlot(s32 slot);
 extern struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
@@ -261,6 +273,17 @@ uint16_t NxFrontend_TitleKeys(uint16_t keys, uint16_t pressed)
     return keys & ~sHeldBack;
 }
 
+/* ── Escape, and Android's Back ─────────────────────────────────────── */
+
+uint16_t NxFrontend_BackKey(void)
+{
+    if (gMain.mainState == STATE_INTRO)
+        return A_BUTTON; // (on to the title)
+    if (gMain.mainState == STATE_TITLE && gMain.subState == FE_TITLE_WAIT_START)
+        return 0;
+    return B_BUTTON;
+}
+
 /* ── Back while a screen is coming in ───────────────────────────────── */
 
 enum
@@ -345,9 +368,165 @@ uint16_t NxFrontend_MenuBack(uint16_t keys, uint16_t *pressed)
     return keys & ~sHeld;
 }
 
+/* ── The Pokédex's second collection (fe_dex_gb.h) ──────────────────── */
+
+// src/pokedex.c's sub-states.
+enum
+{
+    DEX_STATE_LOAD = 0,
+    DEX_STATE_LIST = 1,
+    DEX_STATE_ENTRY = 5,
+};
+
+static int sDexWanted = -1; // the collection asked for; -1: none
+static int sDexCry;         // frames until the music is as loud as before
+
+/* The list on screen is the second collection's. */
+static void SecondDex(FeMenuState *out)
+{
+    memset(&out->dex, 0, sizeof(out->dex));
+    out->dex.selected = FeDexGb_Selected();
+    out->dex.count = FeDexGb_Count();
+    out->dex.detail = FeDexGb_Reading();
+    out->dex.popup = -1;
+    for (int i = 0; i < FE_DEX_GB_COUNT; i++)
+    {
+        int flags = FeDexGb_Flags(i);
+
+        out->dex.flags[i] = flags & 2 ? SPECIES_DEX_CAUGHT : flags != 0 ? SPECIES_DEX_SEEN : SPECIES_DEX_UNSEEN;
+        out->dex.seen += flags != 0;
+        out->dex.owned += (flags & 2) != 0;
+    }
+}
+
+/* Its cry, the music lower meanwhile as Pokedex_InfoWindowSlideIn does it: this
+ * game's for its own species, and the old game's for the rest. */
+static void SecondDexCry(int index)
+{
+    int species = NxFrontend_GbInRuby(FE_GB_SPECIES + index);
+
+    if (species < 0 && !NxGbCries_Play(NxGameBoy_Rom(), index + 1))
+    {
+        m4aSongNumStart(SE_DEX_INFO_FIELD_SELECT_MOVE);
+        return;
+    }
+    sDexCry = 80;
+    m4aMPlayVolumeControl(&gMPlayInfo_BGM, TRACKS_ALL, 0x40);
+    if (species >= 0)
+        PlayCry_NormalNoDucking(gSpeciesInfo[species].speciesIdRS, 0, 127, 10);
+}
+
+/* As the screen opens: the player's ROM, or none, and what both kinds of game
+ * on its tables have met and caught, each in a save of its own. */
+static void SecondDexSources(void)
+{
+    static const uint8_t *sRom;
+    const uint8_t *rom = NxGameBoy_Rom();
+    uint8_t classic[NX_GB_DEX], flags[GB_SPECIES_COUNT];
+
+    // (None at first either: what PINBALL_GB_DEX gives stays.)
+    if (rom != sRom)
+        sRom = FeDexGb_SetRom(rom, rom != NULL ? NX_GB_ROM_SIZE : 0) ? rom : NULL; // (no memory: the next time)
+    if (rom == NULL)
+        return;
+    NxGbCries_Load(rom);
+    NxGameBoy_Dex(classic);
+    GbSpecies_ReadDex(flags);
+    for (int i = 0; i < GB_SPECIES_COUNT; i++)
+        flags[i] |= classic[i];
+    FeDexGb_SetFlags(flags);
+}
+
+static void EndDexCry(void)
+{
+    if (sDexCry > 0)
+        m4aMPlayVolumeControl(&gMPlayInfo_BGM, TRACKS_ALL, 0x100);
+    sDexCry = 0;
+}
+
+void NxFrontend_DexCollection(int collection)
+{
+    sDexWanted = collection;
+}
+
+/* given: the keys the game had the frame before. */
+static u16 DexKeys(u16 keys, u16 pressed, u16 given)
+{
+    static u16 sHeld; // kept from the game until let go
+    const u16 mine = KEYS_MASK | NX_KEY_ZL | NX_KEY_ZR, sides = NX_KEY_L | NX_KEY_ZL | NX_KEY_R | NX_KEY_ZR;
+    int sub = gMain.subState;
+    bool shown = FeDexGb_Shown(), quiet = !gPokedexShowPopupWindow && sub >= DEX_STATE_LIST && sub <= DEX_STATE_ENTRY;
+
+    sHeld &= keys;
+    if (gMain.mainState == STATE_POKEDEX && sub == DEX_STATE_LOAD)
+        SecondDexSources();
+    if (gMain.mainState != STATE_POKEDEX || !MenusRemastered() || !FeDexGb_Available())
+    {
+        sDexWanted = -1;
+        EndDexCry();
+        return keys & ~sHeld;
+    }
+    if (sub == DEX_STATE_LOAD)
+        FeDexGb_Open();
+    if (sDexCry == 1 && !NxGbCries_Playing()) // (some of the old game's last more)
+        EndDexCry();
+    else if (sDexCry > 1)
+        sDexCry--;
+
+    // (Not with LEFT held on the first one: that is the game's way to delete its Pokédex.)
+    if ((pressed & sides) && quiet && (shown || !(keys & DPAD_LEFT)))
+        sDexWanted = !shown;
+    if (sDexWanted == shown || gPokedexShowPopupWindow || sub == DEX_STATE_LOAD || sub > DEX_STATE_ENTRY)
+        sDexWanted = -1;
+    if (sDexWanted >= 0)
+    {
+        sHeld |= keys & mine;
+        // The game closes the entry it has open first: with a B that is new to
+        // it, so not while it still has one the player holds.
+        if (sub != DEX_STATE_LIST)
+            return (keys & ~mine) | (sub == DEX_STATE_ENTRY && !(given & B_BUTTON) ? B_BUTTON : 0);
+        EndDexCry();
+        FeDexGb_Show(sDexWanted);
+        sDexWanted = -1;
+        NxSfx_Play(NX_SFX_TAB);
+        return keys & ~mine;
+    }
+    if (!shown)
+        return keys & ~sHeld;
+    sHeld |= keys & mine; // (still held when the game takes them again: not new to it)
+    if (sub != DEX_STATE_LIST)
+        return keys & ~mine;
+    switch (FeDexGb_Keys(pressed, keys))
+    {
+    case FE_DEX_GB_MOVED:
+        m4aSongNumStart(SE_MENU_MOVE);
+        break;
+    case FE_DEX_GB_OPENED:
+        SecondDexCry(FeDexGb_Selected());
+        break;
+    case FE_DEX_GB_CLOSED:
+        m4aSongNumStart(SE_MENU_POPUP_CLOSE);
+        EndDexCry();
+        break;
+    case FE_DEX_GB_REFUSED:
+        m4aSongNumStart(SE_FAILURE);
+        break;
+    case FE_DEX_GB_LEAVE:
+        return (keys & ~mine) | B_BUTTON; // the game leaves its screen
+    }
+    return keys & ~mine;
+}
+
+uint16_t NxFrontend_DexKeys(uint16_t keys, uint16_t pressed)
+{
+    static u16 sGiven;
+
+    return sGiven = DexKeys(keys, pressed, sGiven);
+}
+
 bool NxFrontend_MenuState(FeMenuState *out)
 {
-    if (!MenusRemastered())
+    if (!MenusRemastered() || FeGameBoy_Active())
         return false;
     memset(out, 0, sizeof(*out));
     out->subState = gMain.subState;
@@ -376,6 +555,7 @@ bool NxFrontend_MenuState(FeMenuState *out)
         // banner or the flash), from the title the table itself.
         out->hs.afterGame = !out->hs.idle && h[9] != 3; // HIGH_SCORE_STATE_BROWSE_SCORES
         out->hs.field = h[0] & 1;
+        out->hs.gb = HighScores_PortOfGameBoy() ? gGbTable : GB_TABLE_NONE;
         out->hs.newIndex = out->hs.afterGame ? h[1] : -1;
         out->hs.nameIndex = h[2];
         out->hs.nameChar = h[3];
@@ -406,6 +586,8 @@ bool NxFrontend_MenuState(FeMenuState *out)
             out->dex.seen += gPokedexFlags[i] != SPECIES_DEX_UNSEEN;
             out->dex.owned += gPokedexFlags[i] == SPECIES_DEX_CAUGHT;
         }
+        if (FeDexGb_Shown())
+            SecondDex(out);
     }
     else if (gMain.mainState == STATE_OPTIONS)
     {
@@ -425,19 +607,20 @@ bool NxFrontend_MenuState(FeMenuState *out)
         out->toTitle = f[4] == STATE_TITLE;
         out->best[0] = BestScore(0);
         out->best[1] = BestScore(1);
+        NxGameBoyBridge_Menu(out);
     }
     return true;
 }
 
 void NxFrontend_SelectField(int field)
 {
-    if (gMain.mainState == STATE_FIELD_SELECT)
+    if (gMain.mainState == STATE_FIELD_SELECT && !NxGameBoyBridge_SelectField(field))
         FieldSelect_PortSetField(field);
 }
 
 void NxFrontend_SelectSpeed(int speed)
 {
-    if (gMain.mainState == STATE_FIELD_SELECT)
+    if (gMain.mainState == STATE_FIELD_SELECT && !NxGameBoyBridge_SelectSpeed(speed))
         FieldSelect_PortSetSpeed(speed);
 }
 
@@ -455,8 +638,12 @@ void NxFrontend_SetNameChar(int c)
 
 void NxFrontend_DexSelect(int species)
 {
-    if (gMain.mainState == STATE_POKEDEX)
+    if (gMain.mainState != STATE_POKEDEX)
+        return;
+    if (!FeDexGb_Shown())
         Pokedex_PortSelect(species);
+    else if (FeDexGb_Select(species))
+        m4aSongNumStart(SE_MENU_MOVE);
 }
 
 bool NxFrontend_MonPortrait(int species, int flag, uint8_t rgba[48 * 32 * 4])
@@ -464,15 +651,25 @@ bool NxFrontend_MonPortrait(int species, int flag, uint8_t rgba[48 * 32 * 4])
     const u8 *tiles;
     const u16 *pal;
 
-    if (species < 0 || species >= FE_DEX_COUNT)
+    bool gb = gGbTable && species >= FE_GB_SPECIES && species < FE_GB_SPECIES_END;
+
+    if (!gb && (species < 0 || species >= FE_DEX_COUNT))
         return false;
     // The palette as src/pokedex.c's LoadMonPortrait picks it: the shadow
     // one when only seen, darkened when known by link.
     if (flag == SPECIES_DEX_UNSEEN)
         return false;
-    tiles = gMonPortraitGroupGfx[species / 15] + (species % 15) * 0x300;
-    pal = (const u16 *)(flag == SPECIES_DEX_SEEN ? &gMonPortraitGroupPals[0][15]
-                                                 : &gMonPortraitGroupPals[species / 15][species % 15]);
+    if (gb)
+    {
+        tiles = GbSpecies_PortraitGfx(species - FE_GB_SPECIES);
+        pal = flag == SPECIES_DEX_SEEN ? GbSpecies_ShadowPal(species - FE_GB_SPECIES) : GbSpecies_PortraitPal(species - FE_GB_SPECIES);
+    }
+    else
+    {
+        tiles = gMonPortraitGroupGfx[species / 15] + (species % 15) * 0x300;
+        pal = (const u16 *)(flag == SPECIES_DEX_SEEN ? &gMonPortraitGroupPals[0][15]
+                                                     : &gMonPortraitGroupPals[species / 15][species % 15]);
+    }
     // 4-bit tiles in blocks of 2 x 2 (16 x 16 pixels), 3 x 2 blocks row by
     // row, each block's tiles row by row; colour 0 is clear.
     for (int y = 0; y < 32; y++)
@@ -634,17 +831,21 @@ static int ShopPrice(int slot)
 
 extern const s16 gAreaRouletteTable[][AREA_TABLE_SLOT_COUNT];
 
+// The Game Boy tables' species and areas have their own numbers (fe_gb.h).
+static int Species(int species) { return ON_GB_BOARD && species < GB_SPECIES_COUNT ? FE_GB_SPECIES + species : species; }
+static int Area(int area) { return ON_GB_BOARD ? FE_GB_AREAS + area : area; }
+
 // The travel's destination: chosen as the game will on A.
 static int TravelTarget(const struct PinballGame *g)
 {
     int slot;
 
     if (g->areaVisitCount >= 5)
-        slot = AREA_BONUS_RUIN_SLOT_IX;
+        slot = ROULETTE_LAST_SLOT;
     else
         slot = g->travelRolloverTriggerHitZone == TRAVEL_ROLLOVER_TRIGGER_HIT_ZONE_LEFT ? g->areaRouletteNextSlot
                                                                                          : g->areaRouletteFarSlot;
-    return gAreaRouletteTable[gMain.selectedField][slot];
+    return ROULETTE_AREA(slot);
 }
 
 // The end of a bonus board: won (the game's "bonus stage clear" banner, its
@@ -666,7 +867,7 @@ static bool BonusEnd(const struct PinballGame *g, FeBoardState *out)
     static bool sCaught, sExpired;
     int field = gMain.selectedField;
 
-    out->end.multiplier = g->ballUpgradeType + 1;
+    out->end.multiplier = BALL_TIMES(g->ballUpgradeType);
     out->end.score = (uint64_t)g->scoreHi * SCORE_HI_STEP + g->scoreLo;
     out->step = g->boardState;
     out->timer = g->stageTimer;
@@ -696,6 +897,8 @@ static bool BonusEnd(const struct PinballGame *g, FeBoardState *out)
     for (size_t i = 0; i < sizeof(kBoards) / sizeof(kBoards[0]); i++)
         if (kBoards[i].field == field)
             out->end.species = kBoards[i].species, out->end.points = kBoards[i].points;
+    if (ON_GB_BONUS) // (it gives nothing for the clearing: what was made on it)
+        out->end.species = FE_GB_SPECIES + GbBonus_Species() - 1, out->end.points = gGbState.bonus.points;
     if (gMain.spriteGroups[SG_BONUS_COMPLETE_BANNER].active)
     {
         bool legendary = field == FIELD_KYOGRE || field == FIELD_GROUDON || field == FIELD_RAYQUAZA;
@@ -761,6 +964,7 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->pause.balls = g->numLives;
         out->pause.bonusField = gMain.selectedField >= MAIN_FIELD_COUNT;
         out->pause.dimmed = gNxClassic; // by the game
+        out->pause.gb = gGbTable;
     }
     if (gNxClassic)
     {
@@ -776,7 +980,7 @@ bool NxFrontend_BoardState(FeBoardState *out)
     if (gMain.selectedField >= MAIN_FIELD_COUNT)
         return BonusEnd(g, out) || out->paused;
     if (g->boardState != MAIN_BOARD_STATE_EVO_MODE || g->boardSubState < EVOLUTION_SUBSTATE_EVOLVE_CUTSCENE)
-        memcpy(sDexBefore, gMain_saveData.pokedexFlags, sizeof(sDexBefore));
+        memcpy(sDexBefore, DEX_FLAGS, sizeof(sDexBefore));
     // Whether the Pokémon being caught is new to the Pokédex, seen before
     // the game marks it caught (as the capture starts).
     if (g->captureState == MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE || g->activeFxType == FX_MON_WAS_CAUGHT_CUTSCENE)
@@ -785,7 +989,7 @@ bool NxFrontend_BoardState(FeBoardState *out)
         {
             sCaughtSpecies = g->currentSpecies;
             sCaughtNew = (g->captureState == MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE
-                              ? gMain_saveData.pokedexFlags
+                              ? DEX_FLAGS
                               : sDexBefore)[g->currentSpecies] != SPECIES_DEX_CAUGHT;
         }
     }
@@ -798,10 +1002,11 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->timer = gMain.animationTimer;
         out->over.score = (uint64_t)g->scoreHi * SCORE_HI_STEP + g->scoreLo;
         out->over.caught = g->caughtMonCount;
+        out->over.gb = gGbTable;
         out->over.rank = -1;
         for (int i = NUM_HIGH_SCORES - 1; i >= 0; i--)
         {
-            const struct HighScoreEntry *e = &gMain_saveData.highScores[gMain.selectedField][i];
+            const struct HighScoreEntry *e = &(gGbTable ? GbTable_Scores() : gMain_saveData.highScores[gMain.selectedField])[i];
 
             if (out->over.score > (uint64_t)e->data.parts.scoreHi * SCORE_HI_STEP + e->data.parts.scoreLo)
                 out->over.rank = i;
@@ -869,15 +1074,15 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->evo.count = g->evolvablePartySize > FE_EVO_MAX ? FE_EVO_MAX : g->evolvablePartySize;
         out->evo.chain = g->evoChainPosition;
         out->evo.chainMax = g->evoChainMaxStage;
-        out->evo.preview = g->evoTargetSpecies;
-        out->evo.previewFlag = gMain_saveData.pokedexFlags[g->evoTargetSpecies];
+        out->evo.preview = Species(g->evoTargetSpecies);
+        out->evo.previewFlag = DEX_FLAGS[g->evoTargetSpecies];
         for (int i = 0; i < out->evo.count; i++)
         {
-            int sp = g->evolvablePartySpecies[i];
+            int sp = g->evolvablePartySpecies[i], to = SPECIES_INFO(sp).evolutionTarget;
 
-            out->evo.species[i] = (int16_t)sp;
-            out->evo.evolvesTo[i] = gSpeciesInfo[sp].evolutionTarget < SPECIES_NONE ? gSpeciesInfo[sp].evolutionTarget : -1;
-            out->evo.flag[i] = out->evo.evolvesTo[i] >= 0 ? gMain_saveData.pokedexFlags[out->evo.evolvesTo[i]] : 0;
+            out->evo.species[i] = (int16_t)Species(sp);
+            out->evo.evolvesTo[i] = (int16_t)(to < SPECIES_NONE ? Species(to) : -1);
+            out->evo.flag[i] = to < SPECIES_NONE ? DEX_FLAGS[to] : 0;
         }
         out->evo.closing = g->catchModeEventTimer != 0;
         out->evo.ready = gMain.shopPanelSlideOffset > 19;
@@ -894,14 +1099,14 @@ bool NxFrontend_BoardState(FeBoardState *out)
             sTimer = g->stageTimer;
         out->screen = FE_BOARD_EVOLVING;
         out->timer = sTimer;
-        out->evolving.from = g->preEvoSpecies;
-        out->evolving.to = g->postEvoSpecies;
+        out->evolving.from = Species(g->preEvoSpecies);
+        out->evolving.to = Species(g->postEvoSpecies);
     }
     else if (g->activeFxType == FX_MON_WAS_CAUGHT_CUTSCENE)
     {
         out->screen = FE_BOARD_CAUGHT;
         out->timer = g->nameRevealAnimFrame;
-        out->caught.species = g->currentSpecies;
+        out->caught.species = Species(g->currentSpecies);
         out->caught.evolution = g->captureState != MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE;
         out->caught.newInDex = sCaughtSpecies == g->currentSpecies && sCaughtNew;
         out->caught.caughtCount = g->caughtMonCount;
@@ -915,13 +1120,13 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->timer = g->stageTimer;
         if (out->travel.asking)
         {
-            sTravelFrom = g->area;
-            out->travel.to = TravelTarget(g);
+            sTravelFrom = Area(g->area);
+            out->travel.to = Area(TravelTarget(g));
         }
         else
-            out->travel.to = gAreaRouletteTable[gMain.selectedField][g->areaRouletteSlotIndex];
-        out->travel.from = sTravelFrom >= 0 ? sTravelFrom : g->area;
-        out->travel.arrived = !out->travel.asking && g->area == out->travel.to && out->travel.from != out->travel.to;
+            out->travel.to = Area(ROULETTE_AREA(g->areaRouletteSlotIndex));
+        out->travel.from = sTravelFrom >= 0 ? sTravelFrom : Area(g->area);
+        out->travel.arrived = !out->travel.asking && Area(g->area) == out->travel.to && out->travel.from != out->travel.to;
     }
     else if (BonusStep(g))
     {
@@ -946,15 +1151,21 @@ bool NxFrontend_BoardState(FeBoardState *out)
                               : kind == BANNER_MODE_JIRACHI               ? SPECIES_JIRACHI
                               : kind == BANNER_MODE_TRAVEL ? (gMain.selectedField == FIELD_SAPPHIRE ? SPECIES_MUDKIP : SPECIES_TORCHIC)
                                                            : -1;
+        if (ON_GB_BOARD && (kind == BANNER_MODE_CHINCHOU_CATCH_BURST || kind == BANNER_MODE_TRAVEL))
+        {
+            out->banner.species = Species((gGbTable == GB_TABLE_BLUE ? kind == BANNER_MODE_TRAVEL ? 60 : 90 // the table's own: Poliwag and Shellder,
+                                                                          : kind == BANNER_MODE_TRAVEL ? 50 : 100) - 1); // Diglett and Voltorb
+            out->banner.whole = true; // (their portraits show one eye, or a corner)
+        }
         if (kind == BANNER_MODE_EVOLUTION && g->evolvablePartySize > 0)
         {
-            int sp = g->evolvablePartySpecies[0];
+            int sp = g->evolvablePartySpecies[0], to = SPECIES_INFO(sp).evolutionTarget;
 
-            out->banner.species = sp;
-            if (gSpeciesInfo[sp].evolutionTarget < SPECIES_NONE)
+            out->banner.species = Species(sp);
+            if (to < SPECIES_NONE)
             {
-                out->banner.evolvesTo = gSpeciesInfo[sp].evolutionTarget;
-                out->banner.flag = gMain_saveData.pokedexFlags[out->banner.evolvesTo];
+                out->banner.evolvesTo = Species(to);
+                out->banner.flag = DEX_FLAGS[to];
             }
         }
     }

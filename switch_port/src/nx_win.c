@@ -2,6 +2,8 @@
 #ifdef _WIN32
 
 #define WIN32_LEAN_AND_MEAN
+#include <errno.h>
+#include <stdbool.h>
 #include <windows.h>
 
 #include "nx_platform.h"
@@ -38,7 +40,22 @@ void NxPlatform_SystemLanguage(char *out, size_t size)
 int NxWin_Rename(const char *from, const char *to)
 {
     /* Names in UTF-8 (the manifest's code page): the A functions take them. */
-    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? 0 : -1;
+    for (int i = 0; !MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH); i++)
+    {
+        DWORD why = GetLastError();
+        bool held = why == ERROR_SHARING_VIOLATION || why == ERROR_LOCK_VIOLATION || why == ERROR_ACCESS_DENIED;
+
+        /* (An antivirus or a copy to the cloud holds the old one for a moment;
+         * the save that is written on leaving has no other try.) */
+        if (!held || i == 5)
+        {
+            errno = held ? EACCES : why == ERROR_FILE_NOT_FOUND || why == ERROR_PATH_NOT_FOUND ? ENOENT
+                  : why == ERROR_DISK_FULL ? ENOSPC : EIO;
+            return -1;
+        }
+        Sleep(20);
+    }
+    return 0;
 }
 
 #else

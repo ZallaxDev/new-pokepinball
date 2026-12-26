@@ -49,6 +49,7 @@ typedef struct
     FILE *file;
     NxSha256 sha;
     int64_t at;   /* the part's size */
+    uint8_t block[256 * 1024]; /* of a file being summed */
     int64_t most; /* that there has been: from a server that always starts again nothing is gained */
 } NxFetch;
 

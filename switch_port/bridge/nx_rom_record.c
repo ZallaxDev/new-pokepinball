@@ -17,6 +17,7 @@
 #include "global.h"
 #include "main.h"
 #include "fe_smooth.h"
+#include "nx_models.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
 #include "nx_rom.h"
@@ -25,6 +26,7 @@
 
 extern bool8 gNxFrontendOriginal;
 extern bool8 NxBoard_ClassicTable(u32 *out); // nx_board_bridge.c
+extern void NxBoard_ShowGb(u8 table); // nx_red_table_bridge.h
 extern u8 SRAM_[NX_SRAM_SIZE];
 
 /* ── The game's memory ────────────────────────────────────────────────── */
@@ -567,28 +569,43 @@ static bool8 RecordBoards(void (*play)(void), const u8 *game)
     static const struct
     {
         const char *name, *script;
+        u8 field;
         bool8 classic;
+        u8 gb; // GB_TABLE_...
     } kBoards[] = {
-        {"board_ruby", TO_BOARD(""), FALSE},
-        {"board_sapphire", TO_BOARD("1750 RIGHT\n1751 -\n"), FALSE},
-        {"classic_ruby", TO_BOARD(""), TRUE},
-        {"classic_sapphire", TO_BOARD("1750 RIGHT\n1751 -\n"), TRUE},
+        // (The Game Boy's, which need nothing of their ROM to be drawn: Ruby's game on their tables. They
+        // do need their Pokémon: without them they are left out, and all are made again once they come.)
+        {"board_red", TO_BOARD(""), FIELD_RUBY, FALSE, 1},
+        {"board_blue", TO_BOARD(""), FIELD_RUBY, FALSE, 2},
+        {"board_ruby", TO_BOARD(""), FIELD_RUBY, FALSE, 0},
+        {"board_sapphire", TO_BOARD("1750 RIGHT\n1751 -\n"), FIELD_SAPPHIRE, FALSE, 0},
+        {"classic_ruby", TO_BOARD(""), FIELD_RUBY, TRUE, 0},
+        {"classic_sapphire", TO_BOARD("1750 RIGHT\n1751 -\n"), FIELD_SAPPHIRE, TRUE, 0},
     };
     u32 *screen = malloc((size_t)SCREEN_W * SCREEN_H * 4);
     uint8_t *room = NULL;
     size_t roomSize = 0;
-    bool8 good = screen != NULL && NxRom_Begin("boards.pack") && NxRom_Write("FMP1", 4) && Put32(ARRAY_COUNT(kBoards));
+    u32 count = 0;
+    bool8 good;
+
+    for (unsigned i = 0; i < ARRAY_COUNT(kBoards); i++)
+        count += !kBoards[i].gb || NxModels_HasGameBoy();
+    good = screen != NULL && NxRom_Begin("boards.pack") && NxRom_Write("FMP1", 4) && Put32(count);
 
     for (unsigned i = 0; good && i < ARRAY_COUNT(kBoards); i++)
     {
+        if (kBoards[i].gb && !NxModels_HasGameBoy())
+            continue;
         RestoreGame(game);
-        NxPlatform_RecordPart(.6f + .1f * i, .7f + .1f * i);
+        NxPlatform_RecordPart(.6f + .4f * i / ARRAY_COUNT(kBoards), .6f + .4f * (i + 1) / ARRAY_COUNT(kBoards));
         NxPlatform_RecordStart(kBoards[i].script, BOARD_FRAME, SCREEN_W, SCREEN_H,
                                kBoards[i].classic ? NULL : screen);
         gNxSettings.classic = kBoards[i].classic;
+        NxBoard_ShowGb(kBoards[i].gb);
         play();
-        good = NxPlatform_RecordStop() && gMain.mainState == STATE_GAME_MAIN && gMain.selectedField == (int)(i % MAIN_FIELD_COUNT);
-        if (good && i == 0) /* Ruby's: the collection's rooms (nx_room.h) */
+        NxBoard_ShowGb(0);
+        good = NxPlatform_RecordStop() && gMain.mainState == STATE_GAME_MAIN && gMain.selectedField == kBoards[i].field;
+        if (good && i == 2) /* Ruby's: the collection's rooms (nx_room.h) */
             good = (room = NxPlatform_RecordedRoom(&roomSize)) != NULL;
         if (good && !kBoards[i].classic)
             good = WriteBoard(kBoards[i].name, NewBoard(screen), BOARD_W, SCREEN_H);

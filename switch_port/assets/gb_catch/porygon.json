@@ -1,0 +1,17 @@
+{"box": [1, 7, 47, 48],
+ "grids": {"1": [2, 4]},
+ "spread": 9,
+ "idle": {
+  "tilt": 0.45,
+  "bends": {"Head": [-10, 0, 0]},
+  "moves": [
+   {"part": 0, "island": 2, "pivot": [0.27, 0.3, 0], "turn": [0, 0, 18], "shift": [-0.01, 0, 0], "scale": 1.1},
+   {"part": 0, "island": 3, "pivot": [-0.27, 0.3, 0], "turn": [0, 0, -18], "shift": [0.01, 0, 0], "scale": 1.1}]},
+ "hit": {
+  "tilt": 0.45,
+  "squash": 0.05,
+  "bends": {"Head": [17, 0, 0]},
+  "face": {"1": [0, 2]},
+  "moves": [
+   {"part": 0, "island": 2, "pivot": [0.27, 0.3, 0], "turn": [0, 0, 58], "shift": [-0.01, -0.02, 0], "scale": 1.1},
+   {"part": 0, "island": 3, "pivot": [-0.27, 0.3, 0], "turn": [0, 0, -58], "shift": [0.01, -0.02, 0], "scale": 1.1}]}}

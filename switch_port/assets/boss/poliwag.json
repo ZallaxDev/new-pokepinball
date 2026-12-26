@@ -1,0 +1,106 @@
+{
+ "anchor": [
+  0,
+  0
+ ],
+ "texture": 512,
+ "tall": 18,
+ "ref": "base",
+ "shadow": [
+  7,
+  8
+ ],
+ "poses": {
+  "base": {},
+  "rest": {
+   "tilt": 0.6,
+   "yaw": 0.12,
+   "ahead": 7,
+   "moves": [
+    {
+     "part": 0,
+     "island": 3,
+     "pivot": [
+      0,
+      0.26,
+      0.05
+     ],
+     "turn": [
+      0,
+      72,
+      0
+     ]
+    }
+   ]
+  },
+  "sway": {
+   "from": "rest",
+   "moves": [
+    {
+     "part": 0,
+     "island": 3,
+     "pivot": [
+      0,
+      0.26,
+      0.05
+     ],
+     "turn": [
+      0,
+      94,
+      0
+     ]
+    }
+   ],
+   "roll": 0.04
+  },
+  "hit": {
+   "tilt": 0.5,
+   "ahead": 6,
+   "lift": 5,
+   "scale": 1.08,
+   "moves": [
+    {
+     "part": 0,
+     "island": 3,
+     "pivot": [
+      0,
+      0.26,
+      0.05
+     ],
+     "turn": [
+      78,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  "glad": {
+   "tilt": 0.55,
+   "ahead": 6.5,
+   "roll": -0.08,
+   "moves": [
+    {
+     "part": 0,
+     "island": 3,
+     "pivot": [
+      0,
+      0.26,
+      0.05
+     ],
+     "turn": [
+      70,
+      0,
+      0
+     ]
+    }
+   ]
+  }
+ },
+ "frames": {
+  "0": "rest",
+  "1": "sway",
+  "2": "hit",
+  "3": "glad"
+ }
+}

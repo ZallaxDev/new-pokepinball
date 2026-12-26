@@ -55,6 +55,10 @@ ball_speed = VELOCIDADE DA BOLA
 speed_normal = NORMAL
 speed_slow = LENTA
 
+[close]
+question = Fechar o jogo?
+text = Seu progresso está salvo.
+
 [area]
 forest = Floresta
 plains = Planície
@@ -65,6 +69,27 @@ volcano = Vulcão
 lake = Lago
 wilderness = Ermo
 ruins = Ruínas
+
+# The areas of the Game Boy game's tables, as its games call the places.
+[gb_area]
+pallet = Cidade de Pallet
+viridian_city = Cidade de Viridian
+viridian_forest = Floresta de Viridian
+pewter = Cidade de Pewter
+mt_moon = Monte Lua
+cerulean = Cidade de Cerulean
+vermilion_seaside = Costa de Vermilion
+vermilion_streets = Ruas de Vermilion
+rock_mountain = Montanha Rochosa
+lavender = Cidade de Lavender
+celadon = Cidade de Celadon
+cycling_road = Estrada das Bicicletas
+fuchsia = Cidade de Fuchsia
+safari = Zona Safari
+saffron = Cidade de Saffron
+seafoam = Ilhas Seafoam
+cinnabar = Ilha de Cinnabar
+indigo = Planalto Índigo
 
 [ball]
 poke = Poké Bola
@@ -216,6 +241,8 @@ page = Página
 entry = Registro
 delete = Apagar a Pokédex?
 delete_text = Todos os Pokémon vistos e capturados serão esquecidos.
+ruby_sapphire = Ruby e Sapphire
+red_blue = Red e Blue
 
 [language]
 badge = IDIOMA
@@ -290,16 +317,63 @@ drives = Unidades
 filter_gba = ROM de Game Boy Advance
 filter_all = Todos os arquivos
 
+[gameboy]
+badge = MESAS DO GAME BOY
+title = Estas mesas precisam da própria ROM
+why = São as mesas de Pokémon Pinball para Game Boy Color. Escolha sua cópia: a versão americana, um arquivo .gbc.
+empty = Não há arquivos .gbc ou .gb nem pastas aqui.
+not_game_text = “{file}” não é Pokémon Pinball para Game Boy Color.
+region_text = Seu arquivo é a versão {region}. É necessária a americana: o código dela é VPHE.
+long_text = Ele passa de 1 MB, o tamanho do original: esta ROM foi alterada. É necessária uma cópia exata.
+zip_text = Extraia o arquivo .gbc de “{file}” e escolha-o.
+filter = ROM de Game Boy Color
+red = RED
+blue = BLUE
+console = GAME BOY COLOR
+page = RED E BLUE
+page_back = RUBY E SAPPHIRE
+add = ADICIONAR A ROM
+add_text = Para jogar aqui, adicione sua cópia de Pokémon Pinball para Game Boy Color.
+saved = JOGO SALVO
+go_on = CONTINUAR
+new = NOVO JOGO
+save_help = O jogo é salvo: continue a partir desta mesa.
+unsaved = Não foi possível salvar a partida: libere espaço. Ela será perdida se você fechar o jogo.
+step = Game Boy
+offer = Você também tem o do Game Boy?
+offer_why = Com sua cópia de Pokémon Pinball para Game Boy Color você terá também as mesas Red e Blue. É opcional: você pode adicioná-la mais tarde nas opções.
+skip = CONTINUAR SEM ELA
+row = Mesas do Game Boy
+row_help = Adiciona as mesas Red e Blue com sua ROM de Game Boy Color e baixa os modelos 3D delas se faltarem.
+row_help_rom = Adiciona as mesas Red e Blue com sua ROM de Game Boy Color.
+none_title = Adicione as mesas Red e Blue
+none_why = É preciso ter sua cópia de Pokémon Pinball para Game Boy Color.
+left_title = Faltam os modelos 3D delas
+left_why = Você já pode jogar Red e Blue no modo clássico.
+done_title = Você tem tudo
+done_why = Red e Blue ficam ao lado de Ruby e Sapphire ao escolher a mesa.
+rom_row = A ROM
+rom_here = Adicionada
+rom_none = Falta
+models_row = Modelos 3D
+models_here = Baixados
+models_none = A baixar: {size}
+models_part = Faltam {left} de {total}
+models_get = BAIXAR ({size})
+
 [models]
 badge = MODELOS 3D
 step = Modelos
 title = Os Pokémon em 3D
 why = O jogo precisa deles para jogar. São baixados uma só vez: {size}.
+why_both = O jogo precisa deles para jogar, e as mesas do Game Boy têm os seus. São baixados uma só vez: {size}.
+gb_title = Os Pokémon do Game Boy em 3D
+gb_why = São para as mesas Red e Blue, que também podem ser jogadas sem eles no modo clássico. São baixados uma só vez: {size}.
 download = BAIXAR
 go_on = CONTINUAR BAIXANDO
 try_again = TENTAR DE NOVO
 part_here = {have} de {total} já baixados
-by_hand = Sem conexão, copie models.pack para:
+by_hand = Sem conexão, copie {file} para:
 connecting = Conectando…
 downloading = Baixando os Pokémon em 3D…
 checking = Verificando o arquivo…
@@ -313,7 +387,7 @@ date = A data ou a hora deste aparelho está errada. Acerte-as e tente de novo.
 server = O servidor não tem o arquivo agora. Tente mais tarde, ou procure uma versão mais nova do jogo.
 disk = Não é possível salvar o arquivo. Libere espaço e tente de novo.
 wrong = O que foi baixado não é o arquivo certo. Tente de novo, ou procure uma versão mais nova do jogo.
-wrong_copy = O models.pack na pasta do jogo está danificado ou é de outra versão.
+wrong_copy = O {file} na pasta do jogo está danificado ou é de outra versão.
 
 [update]
 badge = ATUALIZAÇÃO
@@ -511,6 +585,18 @@ head_classic = MODO CLÁSSICO
 classic_size = Tamanho da imagem
 classic_size_help = Os pixels do original, ampliados. Automático: a mesa inteira à vista, se não ficar pequena demais.
 classic_size_auto = Automático
+classic_back = Fundo
+classic_back_help = O que fica em volta da mesa: Poké Bolas, a própria mesa desfocada, uma cor lisa ou preto.
+classic_back_balls = Poké Bolas
+classic_back_blur = Mesa desfocada
+classic_back_plain = Liso
+classic_back_black = Preto
+classic_filter = Filtro
+classic_filter_help = Sobre os pixels do original: a grade da tela de um portátil, as linhas de uma TV ou bordas suavizadas. Nenhum: como são.
+classic_filter_none = Nenhum
+classic_filter_grid = Grade
+classic_filter_lines = Linhas de TV
+classic_filter_smooth = Suavização
 view = Vista
 view_help = Campo de jogo enche a tela; Máquina inteira mostra o backbox.
 view_playfield = Campo de jogo
@@ -573,7 +659,7 @@ decomp = A lógica do jogo é compilada a partir dela. Ela não declara licença
 sound_engine = O motor de som é a versão em C, feita pela comunidade, do motor de música do GBA:
 head_models = Pokémon em 3D
 models = Cada modelo mantém a licença de seu autor. O jogo os posa, recorta, repinta, simplifica e converte. Algumas das licenças não permitem uso comercial. MODELS.md, no repositório, traz o link de cada um.
-models_missing = Os arquivos destes modelos não indicam autor nem licença:
+models_missing = Estes modelos pertencem a seus respectivos autores, que os arquivos não indicam (nem uma licença), e em última instância a The Pokémon Company, Nintendo e GAME FREAK:
 head_scenery = O fundo de Littleroot Town
 scenery = Littleroot Town, a Rota 101 e Oldale Town vêm de Emerald 3DS: seu cenário em voxels e suas árvores, sob CC BY-NC-SA 4.0.
 head_libraries = Bibliotecas

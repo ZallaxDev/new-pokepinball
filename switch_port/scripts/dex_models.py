@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
 """Packs every Pokémon's 3D model for the Pokédex (src/fe_dex_model.c).
 
-    dex_models.py OUT READ_MODEL CACHE [NAME...]   models.pack's dex (only those named, for a try)
+    dex_models.py [--gameboy] OUT READ_MODEL CACHE [NAME...]   (only those named, for a try)
 
-One model per species in the game's order (species.h), standing as it comes:
+One model per species in the game's order (species.h), for models.pack's dex;
+or, with --gameboy, the Game Boy's 151 by National number (GB_NAMES; nothing for
+the 48 that are in this game too: theirs is the other pack's one,
+src/fe_dex_model.c), for models-gb.pack's dex-gb. Each stands as it comes:
 the GLB is the unchanged source model, from assets/dex or from wherever the
 boards already have it. What was mended there (primitives to skip, flat
 colours, tints) is taken from the JSON beside it; assets/dex/NAME.json holds
 what only the Pokédex needs, with these keys of catch_models.py and
 boss_models.py: skip, cut, paint, round, loose, back, tints, tint, recolour, coat,
 limit, texture, triangles, grids, face, arms, tilt, roll, bends, moves, hide, rig,
-draw, and of its own:
+draw, bleed, and of its own:
 
+  seams how far on its picture a vertex may go when the triangles are cut down to
+        the limit: for a mesh whose picture is in many pieces, where one that
+        crosses to another piece shows as a dark patch
   take  more keys to take from that JSON beside the GLB
   yaw   turns a model that does not look ahead (towards +z), in radians
   path  {"along": "y" or "z", "head": the share of its length that stays
@@ -21,6 +27,8 @@ draw, and of its own:
         an iris laid on the part under as a see-through piece, painted on
         the eye's own picture (catch_models.lay_iris()) where its colour is
         within reach of the white's (r, g, b; else what is most under it)
+  fine  how much each iris enlarges the picture it is laid on (3): less where
+        two are laid on the same one
 
 Packed models are kept in CACHE by what they are made from.
 
@@ -51,7 +59,19 @@ import boss_models as B  # noqa: E402
 import catch_models as C  # noqa: E402
 import ruby_models as R  # noqa: E402
 
-COUNT = 205
+COUNT = 205  # include/fe_menu.h's FE_DEX_COUNT
+GB_NAMES = """
+bulbasaur ivysaur venusaur charmander charmeleon charizard squirtle wartortle blastoise caterpie metapod butterfree
+weedle kakuna beedrill pidgey pidgeotto pidgeot rattata raticate spearow fearow ekans arbok pikachu raichu sandshrew
+sandslash nidoran_f nidorina nidoqueen nidoran_m nidorino nidoking clefairy clefable vulpix ninetales jigglypuff
+wigglytuff zubat golbat oddish gloom vileplume paras parasect venonat venomoth diglett dugtrio meowth persian psyduck
+golduck mankey primeape growlithe arcanine poliwag poliwhirl poliwrath abra kadabra alakazam machop machoke machamp
+bellsprout weepinbell victreebel tentacool tentacruel geodude graveler golem ponyta rapidash slowpoke slowbro magnemite
+magneton farfetchd doduo dodrio seel dewgong grimer muk shellder cloyster gastly haunter gengar onix drowzee hypno krabby
+kingler voltorb electrode exeggcute exeggutor cubone marowak hitmonlee hitmonchan lickitung koffing weezing rhyhorn
+rhydon chansey tangela kangaskhan horsea seadra goldeen seaking staryu starmie mr_mime scyther jynx electabuzz magmar
+pinsir tauros magikarp gyarados lapras ditto eevee vaporeon jolteon flareon porygon omanyte omastar kabuto kabutops
+aerodactyl snorlax articuno zapdos moltres dratini dragonair dragonite mewtwo mew""".split()
 MENDS = ("skip", "cut", "paint", "round", "loose", "back", "tints", "tint", "recolour", "coat")
 LIMIT = 9000  # triangles; nearly all the sources have fewer
 TEXTURE = 1024
@@ -65,7 +85,8 @@ def names():
     for name, number in re.findall(r"#define SPECIES_(\w+)\s+(\d+)\b", text):
         if int(number) < COUNT:
             out.setdefault(int(number), name.lower())
-    return [out[i] for i in range(COUNT)]
+    own = [out[i] for i in range(COUNT)]
+    return own + [None if name in own else name for name in GB_NAMES]
 
 
 def source(name):
@@ -158,7 +179,7 @@ POSE = ("bends", "moves", "hide", "yaw", "tilt", "roll", "draw", "face", "squash
 
 def read(glb, config):
     """The source model with its mends and its own bones."""
-    C.MAX_TRIANGLES = config.get("limit", LIMIT)
+    C.MAX_TRIANGLES, C.SEAMS = config.get("limit", LIMIT), config.get("seams")
     model = B.Model(glb, set(config.get("skip", ())), config.get("cut", ()), config.get("paint"),
                     config.get("round", ()), config.get("triangles"), config.get("loose", ()), config.get("back"))
     for cuts in config.get("split", ()):
@@ -199,7 +220,7 @@ def build(glb, config, place=None):
     spec, points = posed(model, config)
     images, maps, _, _ = B.pictures(model, {"texture": TEXTURE, **config}, {"rest": spec})
     for over, under in config.get("iris", {}).items():
-        C.lay_iris(model, points, images, maps, int(over), *(under if isinstance(under, list) else [under]))
+        C.lay_iris(model, points, images, maps, int(over), *(under if isinstance(under, list) else [under]), dx=config.get("fine", 3))
         model.parts[int(over)][1][:] = []
     # Parts with the same picture share it.
     known = {}
@@ -298,21 +319,23 @@ def start(reader, cache):
 
 CODE = b"".join(Path(m.__file__).read_bytes() for m in (B, C, R)) + Path(__file__).read_bytes()
 if __name__ == "__main__":
-    out, reader, cache = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
-    wanted = set(sys.argv[4:])
+    gameboy = sys.argv[1] == "--gameboy"
+    args = sys.argv[2:] if gameboy else sys.argv[1:]
+    out, reader, cache = Path(args[0]), args[1], Path(args[2])
+    wanted = set(args[3:])
     cache.mkdir(parents=True, exist_ok=True)
-    species = names()
+    species = names()[COUNT:] if gameboy else names()[:COUNT]
     with Pool(initializer=start, initargs=(reader, cache)) as pool:
-        made = {n: both for n, *both in pool.imap_unordered(pack, [n for n in species if not wanted or n in wanted])}
-    missing = [n for n in species if made.get(n, ((None, 0),))[0][0] is None]
+        made = {n: both for n, *both in pool.imap_unordered(pack, [n for n in species if n and (not wanted or n in wanted)])}
+    missing = [n for n in species if n and made.get(n, ((None, 0),))[0][0] is None]
     if missing and not wanted:
-        print("dex.pack: no model for " + " ".join(missing), file=sys.stderr)
-    table, blob, at = [], [], 8 + 24 * COUNT
+        print(out.name + ": no model for " + " ".join(missing), file=sys.stderr)
+    table, blob, at = [], [], 8 + 24 * len(species)
     for data, size in (entry for k in (0, 1) for n in species for entry in [made.get(n, ((None, 0), (None, 0)))[k]]):
         table.append(struct.pack("<3I", at, len(data or b""), size))
         blob.append(data or b"")
         at += len(data or b"")
     out.parent.mkdir(parents=True, exist_ok=True)
     temporary = out.with_suffix(".tmp")
-    temporary.write_bytes(b"NXD2" + struct.pack("<I", COUNT) + b"".join(table) + b"".join(blob))
+    temporary.write_bytes(b"NXD2" + struct.pack("<I", len(species)) + b"".join(table) + b"".join(blob))
     os.replace(temporary, out)

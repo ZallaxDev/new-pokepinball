@@ -1,8 +1,9 @@
 #!/bin/sh
-# Pictures of the two boards for the field select cards (fe_menu.c), taken
-# from the port's own 3D table: the host build is run headless into each
-# board and one frame of it kept, once new and once classic, then packed as
-# menu_pack.py packs.
+# Pictures of the boards for the field select cards (fe_menu.c), taken from the
+# port's own 3D table: the host build is run headless into each board and one
+# frame of it kept, once new and once classic, then packed as menu_pack.py
+# packs. The Game Boy's are only new (their classic ones are made from their
+# ROM, with the import), as Ruby's game shown on their tables: no ROM needed.
 #   scripts/menu_boards.sh BINARY OUT.pack   (and room.pack beside it)
 # It needs the game itself only (no ROM file); it takes a few seconds.
 set -e
@@ -12,8 +13,11 @@ here=$(dirname "$0")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/png"
-for board in ruby sapphire; do
+for board in red blue ruby sapphire; do
     d="$work/$board"
+    unset PINBALL_GB_RED
+    [ $board != red ] || export PINBALL_GB_RED=
+    [ $board != blue ] || export PINBALL_GB_RED=blue=1
     mkdir -p "$d"
     # The original intro and menus (their timing is known): START, START,
     # (right for Sapphire), A, A for normal speed; the frame after the
@@ -32,6 +36,7 @@ import sys
 from PIL import Image
 Image.open(sys.argv[1]).convert('RGB').crop((580, 0, 1340, 1080)).save(sys.argv[2])
 " "$d/screen_02300.bmp" "$work/png/board_$board.png"
+    case $board in red | blue) continue ;; esac
     # The same as a classic game has it, flat and whole: three pixels for each
     # of its own, as bridge/nx_rom_record.c.
     (cd "$d" && PINBALL_INTRO=original PINBALL_MENU=original PINBALL_DATA_DIR="$d" \

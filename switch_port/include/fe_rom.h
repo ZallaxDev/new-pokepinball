@@ -5,11 +5,12 @@
  * list of folders of our own or the system's (NxPlatform_PickFile), shows how
  * the import goes and what is wrong with a file, and lets it be stopped. Also
  * what is shown while the pictures are made, later (NxPlatform_RecordStart).
+ * The Game Boy tables' ROM is asked for with it too, in any build.
  */
 #include <stdbool.h>
 #include <stdint.h>
 #include "fe_step.h"
-#include "nx_gfx.h"
+typedef struct NxGfxTexture NxGfxTexture; /* nx_gfx.h */
 
 typedef enum
 {
@@ -19,16 +20,16 @@ typedef enum
     FE_ROM_PROBLEM,   /* NxRom_Problem, with A to try again and B to leave */
 } FeRomStart;
 
-#ifdef ROM_IMPORT
 bool FeRom_Active(void);
+bool FeRom_ForGameBoy(void); /* the one asked for is theirs */
 bool FeRom_Working(void); /* something is under way that is not to be cut */
-#else
-static inline bool FeRom_Active(void) { return false; }
-static inline bool FeRom_Working(void) { return false; }
-#endif
 /* path: a ROM already chosen (rom=PATH), or NULL. first: where the list of
  * folders starts. */
 void FeRom_Open(FeRomStart start, const char *path, const char *first);
+/* The same for the Game Boy tables' ROM (nx_gameboy.h), which nobody has to
+ * have: BACK or QUIT, the player left it. offer: a step of the first run, that
+ * says so; else it was asked for from a menu. */
+void FeRom_OpenGameBoy(bool offer, const char *first);
 /* DONE: the import went well; with FE_ROM_PROBLEM, to try again. */
 FeStepResult FeRom_Update(uint16_t pressed);
 /* Left from outside: what is under way is stopped, and waited for. */

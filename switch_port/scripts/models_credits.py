@@ -15,7 +15,8 @@ from the tracker (switch_port/POKEMON_3D.md: its GLB column names the file kept
 in git); author, licence, title and source from the `asset.extras` of that
 .glb, which the models' repository keeps from Sketchfab; the commit the game
 downloads from switch_port/models.lock. A model whose file names no author or
-licence is listed as missing: nothing is guessed.
+licence is listed as its respective author's and, ultimately, Pokémon's, and
+as naming none: nothing is guessed.
 
 It fails (and writes nothing) when an entry cannot be made: a row of the tracker
 without its file, a count of species other than the tracker's total, a file
@@ -31,15 +32,14 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from models_release import BRANCH, ORIGINAL, REPOSITORY, SOURCE, SOURCE_COMMIT, asset, link  # noqa: E402
+from models_release import BRANCH, KEPT, ORIGINAL, REPOSITORY, SOURCE, SOURCE_COMMIT, UNNAMED, asset, link  # noqa: E402
 
 PORT = Path(__file__).resolve().parent.parent
 ROOT = PORT.parent
 OUT = ROOT / "MODELS.md"
-SPECIES_ROW = re.compile(r"^\| *\d+ *\| *(\d+) *\|")
+SPECIES_ROW = re.compile(r"^\| *(?:\d+|—) *\| *(\d+) *\|")  # —: not one of this game's species
 TOTAL = re.compile(r"^\| Source GLB in Git \| *(\d+) *\| *(\d+) *\|")
-ROW = re.compile(r"^\| *(\d+) *\| *(\d+) *\| *([^|]+?) *\|.*?\[Git\]\((assets/[^)]+\.glb)\)")
-MISSING = "**missing**"
+ROW = re.compile(r"^\| *(\d+|—) *\| *(\d+) *\| *([^|]+?) *\|.*?\[Git\]\((assets/[^)]+\.glb)\)")
 
 HEAD = """# 3D Pokémon models
 
@@ -55,23 +55,24 @@ The game changes the models: it poses, turns and cuts them, mends or repaints so
 simplifies some meshes and converts all of them to its own format. Their textures are the same
 pictures without the loss of that folder's WebP, from the files they were optimised from, which
 the same author's earlier [{source}](https://github.com/{source}/tree/{source_commit}/models/glb/regular)
-keeps. They are not in this
+keeps ({lossy}). They are not in this
 repository or in its releases: on the first run the game downloads them, already converted, as
-one `models.pack` from the `{branch}` branch of [{fork}](https://github.com/{fork}), a fork that
+one `models.pack` (and, for who adds the Game Boy tables, a second `models-gb.pack`) from the `{branch}` branch of [{fork}](https://github.com/{fork}), a fork that
 keeps the original files ({release}). That branch carries its own `CREDITS.md` with the same rows.
 
 Author, licence and source below are what each model's file says (its glTF `asset.extras`,
-kept from Sketchfab). Where a file names nobody, the row says {missing}: the author is not
-known to this project and no licence beyond the repository's statement above has been found.
-Two models are CC BY-NC 4.0, so the models, and any build that carries them, are **not for
-commercial use**.
+kept from Sketchfab). The models whose file names nobody belong to their respective authors and,
+ultimately, to The Pokémon Company, Nintendo and GAME FREAK, and their row says so: those authors are
+not known to this project yet, and no licence beyond the repository's statement above has been found.
+{noncommercial} models are CC BY-NC 4.0, so the models, and any build that carries them, are **not for
+commercial use**. Those under CC BY-SA stay under it as they are changed here.
 
 | | Count |
 |---|---:|
 | Species | {species} |
 | Author named in the file | {named} |
 | Licence named in the file | {licensed} |
-| Author or licence **missing** | {missing_count} |
+| Author or licence not named in the file | {missing_count} |
 
 Licences named: {licences}.
 
@@ -172,8 +173,11 @@ def build(library):
             source = "[%s](%s)" % (title, extras["source"])
         rows.append("| %d | %s | [%d.glb](https://github.com/%s/blob/main/models/opt/regular/%d.glb) | %s | %s | %s |" % (
             national, name, national, ORIGINAL, national,
-            link(author) if author else MISSING, link(licence) if licence else MISSING, source))
-    text = HEAD.format(original=ORIGINAL, source=SOURCE, source_commit=SOURCE_COMMIT, fork=REPOSITORY, branch=BRANCH, release=release(), missing=MISSING,
+            link(author) or UNNAMED[0], link(licence) or UNNAMED[1], source))
+    from models_textures import origin
+    lossy = sum(origin(glb.read_bytes()) is None for glb in claimed.values())
+    text = HEAD.format(lossy="all but %d, still that folder's own" % lossy if lossy else KEPT,
+                       noncommercial=licences.get("CC-BY-NC-4.0", 0), original=ORIGINAL, source=SOURCE, source_commit=SOURCE_COMMIT, fork=REPOSITORY, branch=BRANCH, release=release(),
                        species=len(rows), named=named, licensed=licensed, missing_count=len(missing),
                        licences=", ".join("%s (%d)" % kv for kv in sorted(licences.items(), key=lambda kv: -kv[1])))
     return text + "\n".join(rows) + "\n", missing

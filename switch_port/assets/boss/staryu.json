@@ -1,0 +1,36 @@
+{
+ "tall": 31,
+ "anchor": [
+  0,
+  0
+ ],
+ "ref": "rest",
+ "texture": 512,
+ "shadow": [
+  12,
+  9
+ ],
+ "poses": {
+  "rest": {
+   "tilt": -1.32,
+   "roll": 3.24
+  },
+  "sway": {
+   "from": "rest",
+   "roll": 3.12
+  },
+  "hit": {
+   "from": "rest",
+   "scale": 1.12,
+   "tilt": -1.5,
+   "roll": 3.3,
+   "ease": 3
+  }
+ },
+ "frames": {
+  "0": "rest",
+  "1": "sway",
+  "2": "hit"
+ },
+ "size": 0.79
+}

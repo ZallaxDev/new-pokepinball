@@ -20,9 +20,11 @@ bones, moves and textures are scripts/catch_models.py's. The JSON has:
           or {"mirror": another pose, ...}: that one seen in a mirror
   recolour {part: [[a colour, another, how far from the first it reaches]]}:
           that colour and its shades become the other
+  bleed   [parts] whose picture is empty round the pieces of the mesh: their colours are
+          spread over it, which would show as lines along the seams
   coat    [shapes]: as a pose's "draw", for every pose and on the whole picture
   grids   {part: [columns, rows]} of the expression sheets
-  split   [{"part", "z": [planes], "bones": [a chain along z]}]: cross sections
+  split   [{"part", "z" or "y": [planes], "bones": [a chain along it]}]: cross sections
           for a part without any where it has to bend
   rig     bones for the models without a skeleton (or more of them), which
           "bends" then turns by name: {name: {"at": joint, "to": its end,
@@ -48,7 +50,8 @@ import re
 import struct
 import sys
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).parent))
 import catch_models as C  # noqa: E402
@@ -84,9 +87,10 @@ class Model(C.Model):
     """A source model with the JSON's own bones ("rig")."""
     rig = {}
 
-    def split(self, part, z, bones):
-        """Cut a skinned part's triangles at the planes z; the new vertices follow
-        the bones (a chain along z), each bone in its stretch, mixed round the joints."""
+    def split(self, part, bones, z=(), y=()):
+        """Cut a skinned part's triangles at the planes z (or y); the new vertices follow
+        the bones (a chain along it, downwards), each bone in its stretch, mixed round the joints."""
+        axis, planes = (1, y) if y else (2, z)
         rest, centre, size = self.rest()
         nodes = self.doc["nodes"]
         number = {C.joint_name(nodes[j].get("name", "")): k for k, j in enumerate(self.doc["skins"][0]["joints"])}
@@ -97,9 +101,9 @@ class Model(C.Model):
                 visit(child, world[i])
         for root in self.doc["scenes"][self.doc.get("scene", 0)]["nodes"]:
             visit(root, (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1))
-        at = [(world[self.doc["skins"][0]["joints"][number[b]]][14] - centre[2]) / size for b in bones]
+        at = [(world[self.doc["skins"][0]["joints"][number[b]]][12 + axis] - centre[axis]) / size for b in bones]
         points, indices, skins = self.parts[part][:3]
-        depth = [p[2] for p in rest[part]]
+        depth = [p[axis] for p in rest[part]]
         def skin(q):
             # The bone whose stretch it is in; half and half at a joint.
             k = max([0] + [i for i in range(len(at)) if at[i] >= q])
@@ -107,7 +111,7 @@ class Model(C.Model):
             t = (at[k] - q) / long
             other, w = (k - 1, .5 - t) if t < .5 and k else (k + 1, t - .5) if t >= .5 and k + 1 < len(at) else (k, 0)
             return (number[bones[k]], number[bones[other]], 0, 0, 1 - w, w, 0, 0)
-        for plane in z:
+        for plane in planes:
             made, out = {}, []
             def cut(a, b):
                 key = (min(a, b), max(a, b))
@@ -358,6 +362,8 @@ def pictures(model, config, poses):
                                       for band, f in zip(art.split(), tints[str(index)])])
         for source, target, reach in config.get("recolour", {}).get(str(index), ()):
             art = recolour(art, source, target, reach)
+        if index in config.get("bleed", ()):
+            art = bleed(art, points, model.parts[index][1])
         coat = [d for d in config.get("coat", ()) if d["part"] == index]
         if coat:
             art = C.draw_on(art, coat)
@@ -415,6 +421,27 @@ def pictures(model, config, poses):
         counts.append(count)
         shown.append(which)
     return images, maps, counts, shown
+
+
+def bleed(art, points, triangles):
+    """The colours under the triangles spread over what none of them covers."""
+    w, h = art.size
+    under = Image.new("L", art.size, 0)
+    pen = ImageDraw.Draw(under)
+    for k in range(0, len(triangles), 3):
+        pen.polygon([(points[i][1][0] % 1 * w, points[i][1][1] % 1 * h) for i in triangles[k:k + 3]], fill=255)
+    # (Its edge is already mixed with the empty colour.)
+    known = np.asarray(under.filter(ImageFilter.MinFilter(5))) > 0
+    colour = np.where(known[..., None], np.asarray(art.convert("RGB"), "f4"), 0)
+    for _ in range(64):
+        near = [(np.roll(known, step, axis), np.roll(colour, step, axis)) for axis in (0, 1) for step in (1, -1)]
+        count = sum(k.astype("f4") for k, _ in near)
+        new = ~known & (count > 0)
+        colour[new] = sum(c for _, c in near)[new] / count[new][:, None]
+        known = known | new
+        if known.all():
+            break
+    return Image.fromarray(colour.round().astype("u1"))
 
 
 def recolour(art, source, target, reach):

@@ -1,0 +1,14 @@
+{"view": {"yaw": 0.028, "pitch": -0.099, "roll": 0.005, "zoom": 3.2, "x": -0.233, "y": -0.8},
+ "arms": 0,
+ "bends": {
+  "RArm": {"aim": [0.15, -0.65, 0.85]},
+  "RForeArm": {"aim": [0.8, -0.05, 0.75]},
+  "RHand": {"aim": [1, 0.38, 0.14], "to": "RFingerB1"},
+  "LArm": {"aim": [0.42, -0.7, 0.7]},
+  "LForeArm": {"aim": [0, 0.05, 1]},
+  "LHand": {"aim": [0.05, 0.1, 1], "to": "LFingerB1"},
+  "LFingerB1": {"aim": [0, -1, 0.2], "scale": 0.72},
+  "LFingerB2": [90, 0, 0],
+  "LFingerC1": {"aim": [0, -1, 0.2], "scale": 0.72},
+  "LFingerC2": [90, 0, 0],
+  "LFingerA1": {"aim": [-0.1, -0.7, 0.8]}}}

@@ -1,5 +1,6 @@
-"""Put every 3D Pokémon in one file, models.pack: the same for every platform,
-with nothing of the game's ROM in it (src/nx_models.c reads it).
+"""Put the 3D Pokémon in one file, models.pack: the same for every platform,
+with nothing of the game's ROM in it (src/nx_models.c reads it). Those that only
+the Game Boy's tables use go in another, models-gb.pack, of the same format.
 
     models_pack.py OUT NAME=FILE...
     models_pack.py --put PACK OUT NAME=FILE...     PACK with those entries changed
@@ -9,9 +10,11 @@ with nothing of the game's ROM in it (src/nx_models.c reads it).
 The entries, each made by the script that knows it, are kept ready for the
 renderer (include/nx_boss_models.h, nx_catch_models.h, nx_table_models.h):
   table/NAME    what is always on the main boards       (ruby_models.py)
-  catch/ID      a wild encounter, by its species        (catch_models.py)
+  catch/ID      a wild encounter, by its species        (catch_models.py; from 1000 on,
+                only the Game Boy's tables have it:      gb_catch_models.py)
   boss/NAME     the bonus boards', and egg_NAME hatched (boss_models.py)
   dex           the Pokédex's and the cards', a pack of its own (dex_models.py)
+  dex-gb        the same, for the Game Boy's that are not in the game
 
 The file, little endian: "PINBALLM", FORMAT, how many entries, a CRC-32 of the
 table, 0, and the file's size (8 bytes); the table, an ENTRY each; their
@@ -26,6 +29,7 @@ import sys
 import zlib
 
 MAGIC, FORMAT = b"PINBALLM", 1
+DEX = "dex", "dex-gb"  # their models are compressed one by one
 HEAD = "<8s4IQ"
 ENTRY = "<32s4IQ"  # name; bytes in the file, whole, their CRC-32 once whole, stride; where
 
@@ -47,7 +51,7 @@ def unpack(data, size, stride):
 
 def pack(entry):
     name, data = entry
-    if name == "dex":  # its models are compressed one by one
+    if name in DEX:
         return name, data, len(data), zlib.crc32(data), 0
     stride = min((1, 4, 16, 32), key=lambda s: len(zlib.compress(sort(data, s), 5)))
     return name, zlib.compress(sort(data, stride), 9), len(data), zlib.crc32(data), stride
@@ -90,7 +94,7 @@ def main(args):
         Path(args[2]).mkdir(parents=True, exist_ok=True)
         for name, data, size, _, stride in read(args[1]):
             data = unpack(data, size, stride)
-            if name == "dex":
+            if name in DEX:
                 data = b"".join(
                     zlib.decompress(data[at:at + packed]) for at, packed, _ in struct.iter_unpack(
                         "<3I", data[8:8 + 12 * 2 * struct.unpack_from("<I", data, 4)[0]]) if packed)

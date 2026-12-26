@@ -14,6 +14,11 @@
  * decoded yet when it starts begins a frame or two late; nothing waits.
  * (Only NxMusic_WaitForDecoder's runs do: how late depends on how busy the
  * computer is, and a song that began late is late to its end.)
+ *
+ * There are two voices, each with its decoder and its ring. One plays; the
+ * other is only for a song heard now as one recording, now as another (the
+ * choice of table: NxMusicBgm.blends). They cross over, and the one that went
+ * silent keeps its place, with its ring full, to go on from there.
  */
 #include <math.h>
 #include <stdio.h>
@@ -46,7 +51,10 @@ enum
     TAPS = 16,        /* the conversion to the game's rate (as nx_platform.c's) */
     PHASES = 256,
     IN_MAX = 4096,    /* frames of the recording one game frame may take */
+    VOICES = 2,
 };
+
+#define BLEND_SECONDS 1.2f /* from one recording to the other */
 
 typedef struct
 {
@@ -62,7 +70,19 @@ static int sCount;
 static bool sLoaded;
 static bool sWaits; /* NxMusic_WaitForDecoder */
 
-/* Shared with the thread, under sLock. */
+/* A voice's recording, decoded ahead. */
+typedef struct
+{
+    int want;          /* the track wanted, -1: none */
+    unsigned wantGen;  /* one more for every start */
+    unsigned haveGen;  /* the start the ring's frames belong to */
+    int rate;          /* their rate (0 until the track is open) */
+    bool ended;        /* the recording has no more (one that does not loop) */
+    unsigned rd, wr;   /* frames taken and written, mod 2^32 */
+    int16_t ring[RING * 2];
+} Stream;
+
+/* Shared with the thread, under its lock. */
 static struct
 {
     SDL_mutex *lock;
@@ -70,14 +90,8 @@ static struct
     SDL_cond *decoded; /* the thread got further (WaitDecoded's) */
     SDL_Thread *thread;
     bool quit;
-    int want;          /* the track wanted, -1: none */
-    unsigned wantGen;  /* one more for every start */
-    unsigned haveGen;  /* the start the ring's frames belong to */
-    int rate;          /* their rate (0 until the track is open) */
-    bool ended;        /* the recording has no more (one that does not loop) */
     bool failed[MAX_TRACKS];
-    unsigned rd, wr;   /* frames taken and written, mod 2^32 */
-    int16_t ring[RING * 2];
+    Stream streams[VOICES];
 } M;
 
 /* ---- decoding (the thread's) ---- */
@@ -229,116 +243,135 @@ static bool DecoderSeek(Decoder *d, uint32_t frame)
 #endif
 }
 
-static int Work(void *unused)
+/* What the thread has of a stream. */
+typedef struct
+{
+    Decoder dec;
+    FILE *pack; /* its own: a decoder reads on from where it left the file */
+    bool open;
+    unsigned gen;
+    int track;
+    uint32_t pos; /* the next frame to decode */
+} Reader;
+
+/* One step for a stream: its song opened, or a chunk decoded. false: it has
+ * nothing to do now. */
+static bool Read(Reader *r, Stream *m)
 {
     static int16_t chunk[CHUNK * 2];
-    Decoder dec;
-    bool open = false, fresh = false;
-    unsigned gen = 0;
-    int track = -1;
-    uint32_t pos = 0; /* the next frame to decode */
-    FILE *pack = NULL;
+    unsigned space;
+    bool ended, fresh = false;
+    const Track *t;
+    int want, got;
 
-    (void)unused;
-    for (;;)
+    SDL_LockMutex(M.lock);
+    if (m->wantGen != r->gen)
     {
-        unsigned space;
-        bool ended;
-        const Track *t;
-        int want, got;
+        r->gen = m->wantGen, r->track = m->want;
+        m->haveGen = r->gen, m->rd = m->wr = 0, m->ended = false, m->rate = 0;
+        fresh = true;
+    }
+    space = RING - (m->wr - m->rd);
+    ended = m->ended;
+    SDL_UnlockMutex(M.lock);
 
+    if (fresh)
+    {
+        if (r->open)
+            DecoderClose(&r->dec);
+        r->open = false, r->pos = 0;
+        if (r->track < 0)
+            return true;
+        if (r->pack == NULL)
+            r->pack = NxPlatform_OpenBundled("music.pack");
+        r->open = r->pack != NULL && DecoderOpen(&r->dec, r->pack, &sTracks[r->track]);
         SDL_LockMutex(M.lock);
-        if (M.quit)
-        {
-            SDL_UnlockMutex(M.lock);
-            break;
-        }
-        if (M.wantGen != gen)
-        {
-            gen = M.wantGen, track = M.want;
-            M.haveGen = gen, M.rd = M.wr = 0, M.ended = false, M.rate = 0;
-            fresh = true;
-        }
-        space = RING - (M.wr - M.rd);
-        ended = M.ended;
-        SDL_UnlockMutex(M.lock);
-
-        if (fresh)
-        {
-            fresh = false;
-            if (open)
-                DecoderClose(&dec);
-            open = false, pos = 0;
-            if (track < 0)
-                continue;
-            if (pack == NULL)
-                pack = NxPlatform_OpenBundled("music.pack");
-            open = pack != NULL && DecoderOpen(&dec, pack, &sTracks[track]);
-            SDL_LockMutex(M.lock);
-            if (!open)
-                M.failed[track] = true;
-            else if (M.wantGen == gen)
-                M.rate = dec.rate;
-            SDL_CondSignal(M.decoded);
-            SDL_UnlockMutex(M.lock);
-            if (!open)
-                NxLog_Write(NX_LOG_ERROR, "music.pack: song 0x%02X could not be read: its original plays",
-                            sTracks[track].song);
-            continue;
-        }
-        if (!open || ended || space < CHUNK)
-        {
-            SDL_SemWaitTimeout(M.wake, 20);
-            continue;
-        }
-        t = &sTracks[track];
-        want = CHUNK;
-        if ((t->flags & 1) && t->loopEnd > pos && t->loopEnd - pos < (uint32_t)want)
-            want = (int)(t->loopEnd - pos);
-        got = DecoderRead(&dec, chunk, want);
-        if (got < 0)
-        {
-            /* The original takes over where the game's player is. */
-            NxLog_Write(NX_LOG_ERROR, "music.pack: song 0x%02X: a decoding error: its original plays", t->song);
-            SDL_LockMutex(M.lock);
-            M.failed[track] = true;
-            SDL_CondSignal(M.decoded);
-            SDL_UnlockMutex(M.lock);
-            DecoderClose(&dec);
-            open = false;
-            continue;
-        }
-        pos += (uint32_t)got;
-        /* At the loop's end (or the file's, if that comes first): back to
-         * its start. */
-        if ((t->flags & 1) && (pos >= t->loopEnd || got == 0))
-        {
-            if (DecoderSeek(&dec, t->loopStart))
-                pos = t->loopStart;
-            else
-                got = 0, ended = true;
-        }
-        else if (got == 0)
-            ended = true;
-        SDL_LockMutex(M.lock);
-        if (M.wantGen == gen)
-        {
-            for (int i = 0; i < got; i++)
-            {
-                unsigned at = (M.wr + (unsigned)i) & (RING - 1);
-                M.ring[at * 2] = chunk[i * 2];
-                M.ring[at * 2 + 1] = chunk[i * 2 + 1];
-            }
-            M.wr += (unsigned)got;
-            M.ended = ended;
-        }
+        if (!r->open)
+            M.failed[r->track] = true;
+        else if (m->wantGen == r->gen)
+            m->rate = r->dec.rate;
         SDL_CondSignal(M.decoded);
         SDL_UnlockMutex(M.lock);
+        if (!r->open)
+            NxLog_Write(NX_LOG_ERROR, "music.pack: song 0x%02X could not be read: its original plays",
+                        sTracks[r->track].song);
+        return true;
     }
-    if (open)
-        DecoderClose(&dec);
-    if (pack != NULL)
-        fclose(pack);
+    if (!r->open || ended || space < CHUNK)
+        return false;
+    t = &sTracks[r->track];
+    want = CHUNK;
+    if ((t->flags & 1) && t->loopEnd > r->pos && t->loopEnd - r->pos < (uint32_t)want)
+        want = (int)(t->loopEnd - r->pos);
+    got = DecoderRead(&r->dec, chunk, want);
+    if (got < 0)
+    {
+        /* The original takes over where the game's player is. */
+        NxLog_Write(NX_LOG_ERROR, "music.pack: song 0x%02X: a decoding error: its original plays", t->song);
+        SDL_LockMutex(M.lock);
+        M.failed[r->track] = true;
+        SDL_CondSignal(M.decoded);
+        SDL_UnlockMutex(M.lock);
+        DecoderClose(&r->dec);
+        r->open = false;
+        return true;
+    }
+    r->pos += (uint32_t)got;
+    /* At the loop's end (or the file's, if that comes first): back to
+     * its start. */
+    if ((t->flags & 1) && (r->pos >= t->loopEnd || got == 0))
+    {
+        if (DecoderSeek(&r->dec, t->loopStart))
+            r->pos = t->loopStart;
+        else
+            got = 0, ended = true;
+    }
+    else if (got == 0)
+        ended = true;
+    SDL_LockMutex(M.lock);
+    if (m->wantGen == r->gen)
+    {
+        for (int i = 0; i < got; i++)
+        {
+            unsigned at = (m->wr + (unsigned)i) & (RING - 1);
+            m->ring[at * 2] = chunk[i * 2];
+            m->ring[at * 2 + 1] = chunk[i * 2 + 1];
+        }
+        m->wr += (unsigned)got;
+        m->ended = ended;
+    }
+    SDL_CondSignal(M.decoded);
+    SDL_UnlockMutex(M.lock);
+    return true;
+}
+
+static int Work(void *unused)
+{
+    static Reader readers[VOICES];
+    bool quit = false;
+
+    (void)unused;
+    for (int i = 0; i < VOICES; i++)
+        readers[i].track = -1;
+    while (!quit)
+    {
+        bool busy = false;
+
+        for (int i = 0; i < VOICES; i++)
+            busy |= Read(&readers[i], &M.streams[i]);
+        if (!busy)
+            SDL_SemWaitTimeout(M.wake, 20);
+        SDL_LockMutex(M.lock);
+        quit = M.quit;
+        SDL_UnlockMutex(M.lock);
+    }
+    for (int i = 0; i < VOICES; i++)
+    {
+        if (readers[i].open)
+            DecoderClose(&readers[i].dec);
+        if (readers[i].pack != NULL)
+            fclose(readers[i].pack);
+    }
     return 0;
 }
 #endif
@@ -396,7 +429,8 @@ void NxMusic_Load(void)
     M.lock = SDL_CreateMutex();
     M.wake = SDL_CreateSemaphore(0);
     M.decoded = SDL_CreateCond();
-    M.want = -1;
+    for (int i = 0; i < VOICES; i++)
+        M.streams[i].want = -1;
     if (M.lock != NULL && M.wake != NULL && M.decoded != NULL)
         M.thread = SDL_CreateThreadWithStackSize(Work, "music", 256 * 1024, NULL);
     if (M.thread == NULL)
@@ -438,25 +472,42 @@ static int Find(int song)
     return -1;
 }
 
-bool NxMusic_Replaces(const NxMusicBgm *bgm)
+static bool CanPlay(int track)
 {
-    int i;
     bool failed;
 
-    if (sCount == 0 || bgm->classic || gNxSettings.classicMusic || (i = Find(bgm->song)) < 0)
+    if (track < 0)
         return false;
     SDL_LockMutex(M.lock);
-    failed = M.failed[i];
+    failed = M.failed[track];
     SDL_UnlockMutex(M.lock);
     return !failed;
 }
 
+/* The recording heard now, -1: none, the original plays. A Game Boy table's own
+ * first; one that is not there leaves the song's. */
+static int TrackOf(const NxMusicBgm *bgm)
+{
+    int track;
+
+    if (sCount == 0 || bgm->classic || gNxSettings.classicMusic)
+        return -1;
+    if (bgm->table && CanPlay(track = Find(bgm->table)))
+        return track;
+    return CanPlay(track = Find(bgm->song)) ? track : -1;
+}
+
+bool NxMusic_Replaces(const NxMusicBgm *bgm)
+{
+    return TrackOf(bgm) >= 0;
+}
+
 /* ---- following the music player (the game's thread) ---- */
 
-static struct
+typedef struct
 {
+    Stream *stream;
     int track;          /* the one asked for, -1: none */
-    uint32_t starts;
     unsigned gen;
     int rate;           /* the recording's, once known; the table's */
     int outRate;
@@ -467,11 +518,23 @@ static struct
     float gain;         /* the last frame's, to glide from */
     bool started;       /* a whole frame played since the start */
     double owed;        /* frames of the recording the output went without */
+} Voice;
+
+static Voice sVoices[VOICES] = {
+    {.stream = &M.streams[0], .track = -1},
+    {.stream = &M.streams[1], .track = -1},
+};
+
+static struct
+{
+    int voice;          /* the one that follows the player: the other is silent, or going */
+    float in;           /* how far it has come in over the other, 0..1 */
+    uint32_t starts;
     int volume;         /* the player's volume while it last played */
     bool faded;         /* its tracks stopped by a fade: silent till a start */
-} R = {.track = -1};
+} R = {.in = 1};
 
-static void BuildTable(int rate, int outRate)
+static void BuildTable(Voice *v, int rate, int outRate)
 {
     /* Blackman-windowed sinc, cut a little under the lower Nyquist rate. */
     float cutoff = 0.95f * (outRate < rate ? (float)outRate / rate : 1.0f);
@@ -485,67 +548,203 @@ static void BuildTable(int rate, int outRate)
             float x = (float)(k - TAPS / 2 + 1) - (float)p / PHASES;
             float w = 0.42f + 0.5f * cosf(3.14159265f * x / (TAPS / 2)) + 0.08f * cosf(2 * 3.14159265f * x / (TAPS / 2));
             float t = 3.14159265f * cutoff * x;
-            float v = (fabsf(x) >= TAPS / 2 ? 0 : w) * (x == 0 ? 1 : sinf(t) / t);
+            float h = (fabsf(x) >= TAPS / 2 ? 0 : w) * (x == 0 ? 1 : sinf(t) / t);
 
-            R.table[p][k] = v;
-            sum += v;
+            v->table[p][k] = h;
+            sum += h;
         }
         for (int k = 0; k < TAPS; k++)
-            R.table[p][k] /= sum;
+            v->table[p][k] /= sum;
     }
-    R.rate = rate, R.outRate = outRate;
+    v->rate = rate, v->outRate = outRate;
 }
 
-static void Ask(int track)
+static void Ask(Voice *v, int track)
 {
     SDL_LockMutex(M.lock);
-    M.want = track;
-    R.gen = ++M.wantGen;
+    v->stream->want = track;
+    v->gen = ++v->stream->wantGen;
     SDL_UnlockMutex(M.lock);
     SDL_SemPost(M.wake);
-    R.track = track;
-    R.started = false, R.owed = 0, R.volume = 64, R.faded = false;
+    v->track = track;
+    v->started = false, v->owed = 0;
     /* The conversion starts from silence. */
-    memset(R.inL, 0, sizeof(R.inL));
-    memset(R.inR, 0, sizeof(R.inR));
-    R.have = TAPS;
-    R.pos = TAPS / 2 - 1;
+    memset(v->inL, 0, sizeof(v->inL));
+    memset(v->inR, 0, sizeof(v->inR));
+    v->have = TAPS;
+    v->pos = TAPS / 2 - 1;
+}
+
+/* The song started, or another plays: from its beginning, at once. */
+static void Start(int track)
+{
+    Voice *other = &sVoices[!R.voice];
+
+    Ask(&sVoices[R.voice], track);
+    if (other->track >= 0)
+        Ask(other, -1);
+    other->gain = 0;
+    R.in = 1, R.volume = 64, R.faded = false;
+}
+
+/* The same song goes on as another recording: that one comes in over this,
+ * from where it was left (or its beginning). */
+static void Blend(int track)
+{
+    R.voice = !R.voice;
+    R.in = 1 - R.in; /* (turned back halfway: from the levels they are at) */
+    if (sVoices[R.voice].track != track)
+        Ask(&sVoices[R.voice], track), sVoices[R.voice].gain = 0, R.in = 0;
 }
 
 /* The frames of the recording still to take for this many of the output. */
-static int Needed(int frames, float step)
+static int Needed(const Voice *v, int frames, float step)
 {
-    int need = (int)(R.pos + (frames - 1) * (double)step) + TAPS / 2 + 1 - R.have;
+    int need = (int)(v->pos + (frames - 1) * (double)step) + TAPS / 2 + 1 - v->have;
 
-    return need > IN_MAX + TAPS - R.have ? IN_MAX + TAPS - R.have : need;
+    return need > IN_MAX + TAPS - v->have ? IN_MAX + TAPS - v->have : need;
 }
 
 /* With M.lock held: until the thread has all that this output takes, or the
  * recording ends before, or cannot be read. */
-static void WaitDecoded(int track, int frames, int rate)
+static void WaitDecoded(const Voice *v, int frames, int rate)
 {
-    while (!M.failed[track])
+    const Stream *m = v->stream;
+
+    while (!M.failed[v->track])
     {
-        if (M.haveGen == R.gen && M.rate != 0 &&
-            (M.ended || (int)(M.wr - M.rd) >= Needed(frames, (float)M.rate / rate)))
+        if (m->haveGen == v->gen && m->rate != 0 &&
+            (m->ended || (int)(m->wr - m->rd) >= Needed(v, frames, (float)m->rate / rate)))
             break;
         SDL_SemPost(M.wake);
         SDL_CondWait(M.decoded, M.lock);
     }
 }
 
+/* Adds a voice to the output, as much of it as part says (0..1). false: its
+ * song cannot start yet. */
+static bool MixVoice(Voice *v, int16_t *stereo, int frames, int rate, int volume, float part)
+{
+    Stream *m = v->stream;
+    int rate0, need, got = 0, out;
+    float gain, step = 0;
+    bool wake = false, ended = false;
+
+    /* Pull rate, skip owed frames, and copy what this output needs in one lock. */
+    SDL_LockMutex(M.lock);
+    if (sWaits)
+        WaitDecoded(v, frames, rate);
+    rate0 = m->haveGen == v->gen ? m->rate : 0;
+    if (rate0 != 0)
+    {
+        step = (float)rate0 / rate;
+        if (v->owed >= 1)
+        {
+            unsigned filled = m->wr - m->rd, skip = (unsigned)v->owed;
+
+            if (skip > filled)
+                skip = filled;
+            m->rd += skip;
+            v->owed -= skip;
+        }
+        need = Needed(v, frames, step);
+        if (need > 0)
+        {
+            unsigned filled = m->wr - m->rd;
+
+            got = need < (int)filled ? need : (int)filled;
+            for (int i = 0; i < got; i++)
+            {
+                unsigned at = (m->rd + (unsigned)i) & (RING - 1);
+                v->inL[v->have + i] = m->ring[at * 2];
+                v->inR[v->have + i] = m->ring[at * 2 + 1];
+            }
+            m->rd += (unsigned)got;
+            v->have += got;
+        }
+        ended = m->ended && m->wr == m->rd;
+        wake = !m->ended && (RING - (m->wr - m->rd)) >= CHUNK;
+    }
+    SDL_UnlockMutex(M.lock);
+    if (rate0 == 0)
+        return false; /* not open yet: the song begins a frame later */
+    if (wake)
+        SDL_SemPost(M.wake);
+    if (rate0 != v->rate || rate != v->outRate)
+        BuildTable(v, rate0, rate);
+    /* Not enough decoded for a song's first frame: it waits, so that it
+     * starts whole, unless the recording has ended. Later, a short ring
+     * (the thread held up) leaves the rest of the frame silent. */
+    if (!v->started && (int)(v->pos + (frames - 1) * (double)step) + TAPS / 2 >= v->have && !ended)
+        return false;
+
+    /* The song's level, its player's volume and fades, the game's volume:
+     * glided across the frame. */
+    gain = sTracks[v->track].gain * volume / 64.0f * gNxSettings.volume / 100.0f * part;
+    float gainStep = (gain - v->gain) / (float)frames;
+    float g = v->gain;
+    for (out = 0; out < frames; out++)
+    {
+        int base = (int)v->pos;
+        float frac = (float)(v->pos - base) * PHASES, t, l = 0, r = 0;
+        int phase = (int)frac;
+        const float *h0, *h1, *xL, *xR;
+
+        if (base + TAPS / 2 >= v->have)
+        {
+            v->owed += (frames - out) * (double)step; /* the ring ran short */
+            break;
+        }
+        t = frac - phase;
+        h0 = v->table[phase], h1 = v->table[phase + 1];
+        xL = &v->inL[base - TAPS / 2 + 1];
+        xR = &v->inR[base - TAPS / 2 + 1];
+        for (int k = 0; k < TAPS; k++)
+        {
+            float h = h0[k] + (h1[k] - h0[k]) * t;
+            l += xL[k] * h;
+            r += xR[k] * h;
+        }
+        g += gainStep;
+        int mL = stereo[out * 2] + (int)lrintf(l * g);
+        int mR = stereo[out * 2 + 1] + (int)lrintf(r * g);
+        stereo[out * 2] = (int16_t)(mL > 32767 ? 32767 : mL < -32768 ? -32768 : mL);
+        stereo[out * 2 + 1] = (int16_t)(mR > 32767 ? 32767 : mR < -32768 ? -32768 : mR);
+        v->pos += step;
+    }
+    v->gain = gain;
+    v->started = true;
+    /* Keep the frames the next output needs. */
+    {
+        int drop = (int)v->pos - (TAPS / 2 - 1);
+
+        if (drop > 0)
+        {
+            if (drop > v->have)
+                drop = v->have;
+            memmove(v->inL, &v->inL[drop], (size_t)(v->have - drop) * sizeof(float));
+            memmove(v->inR, &v->inR[drop], (size_t)(v->have - drop) * sizeof(float));
+            v->have -= drop;
+            v->pos -= drop;
+        }
+    }
+    return true;
+}
+
 void NxMusic_Mix(int16_t *stereo, int frames, int rate)
 {
     NxMusicBgm bgm;
-    int track, rate0, need, got = 0, out;
-    float gain, step;
+    Voice *now = &sVoices[R.voice], *other;
+    int track;
 
-    if (sCount == 0)
+    if (sCount == 0 || frames <= 0)
         return;
     NxBridge_MusicBgm(&bgm);
-    track = NxMusic_Replaces(&bgm) ? Find(bgm.song) : -1;
-    if (track != R.track || (track >= 0 && bgm.starts != R.starts))
-        Ask(track);
+    track = TrackOf(&bgm);
+    if (track >= 0 && now->track >= 0 && track != now->track && bgm.blends && bgm.starts == R.starts)
+        Blend(track);
+    else if (track != now->track || (track >= 0 && bgm.starts != R.starts))
+        Start(track);
     R.starts = bgm.starts;
     if (track < 0 || bgm.paused)
         return;
@@ -558,103 +757,17 @@ void NxMusic_Mix(int16_t *stereo, int frames, int rate)
     if (R.faded)
         return;
 
-    /* Pull rate, skip owed frames, and copy what this output needs in one lock. */
-    bool wake = false, ended = false;
-    SDL_LockMutex(M.lock);
-    if (sWaits)
-        WaitDecoded(track, frames, rate);
-    rate0 = M.haveGen == R.gen ? M.rate : 0;
-    if (rate0 != 0)
+    now = &sVoices[R.voice], other = &sVoices[!R.voice];
+    if (R.in >= 1)
     {
-        step = (float)rate0 / rate;
-        if (R.owed >= 1)
-        {
-            unsigned filled = M.wr - M.rd, skip = (unsigned)R.owed;
-
-            if (skip > filled)
-                skip = filled;
-            M.rd += skip;
-            R.owed -= skip;
-        }
-        need = Needed(frames, step);
-        if (need > 0)
-        {
-            unsigned filled = M.wr - M.rd;
-
-            got = need < (int)filled ? need : (int)filled;
-            for (int i = 0; i < got; i++)
-            {
-                unsigned at = (M.rd + (unsigned)i) & (RING - 1);
-                R.inL[R.have + i] = M.ring[at * 2];
-                R.inR[R.have + i] = M.ring[at * 2 + 1];
-            }
-            M.rd += (unsigned)got;
-            R.have += got;
-        }
-        ended = M.ended && M.wr == M.rd;
-        wake = !M.ended && (RING - (M.wr - M.rd)) >= CHUNK;
-    }
-    SDL_UnlockMutex(M.lock);
-    if (rate0 == 0)
-        return; /* not open yet: the song begins a frame later */
-    if (wake)
-        SDL_SemPost(M.wake);
-    if (rate0 != R.rate || rate != R.outRate)
-        BuildTable(rate0, rate);
-    /* Not enough decoded for a song's first frame: it waits, so that it
-     * starts whole, unless the recording has ended. Later, a short ring
-     * (the thread held up) leaves the rest of the frame silent. */
-    if (!R.started && (int)(R.pos + (frames - 1) * (double)step) + TAPS / 2 >= R.have && !ended)
+        MixVoice(now, stereo, frames, rate, bgm.volume, 1);
         return;
-
-    /* The song's level, its player's volume and fades, the game's volume:
-     * glided across the frame. */
-    gain = sTracks[track].gain * bgm.volume / 64.0f * gNxSettings.volume / 100.0f;
-    float gainStep = (gain - R.gain) / (float)frames;
-    float g = R.gain;
-    for (out = 0; out < frames; out++)
-    {
-        int base = (int)R.pos;
-        float frac = (float)(R.pos - base) * PHASES, t, l = 0, r = 0;
-        int phase = (int)frac;
-        const float *h0, *h1, *xL, *xR;
-
-        if (base + TAPS / 2 >= R.have)
-        {
-            R.owed += (frames - out) * (double)step; /* the ring ran short */
-            break;
-        }
-        t = frac - phase;
-        h0 = R.table[phase], h1 = R.table[phase + 1];
-        xL = &R.inL[base - TAPS / 2 + 1];
-        xR = &R.inR[base - TAPS / 2 + 1];
-        for (int k = 0; k < TAPS; k++)
-        {
-            float h = h0[k] + (h1[k] - h0[k]) * t;
-            l += xL[k] * h;
-            r += xR[k] * h;
-        }
-        g += gainStep;
-        int mL = stereo[out * 2] + (int)lrintf(l * g);
-        int mR = stereo[out * 2 + 1] + (int)lrintf(r * g);
-        stereo[out * 2] = (int16_t)(mL > 32767 ? 32767 : mL < -32768 ? -32768 : mL);
-        stereo[out * 2 + 1] = (int16_t)(mR > 32767 ? 32767 : mR < -32768 ? -32768 : mR);
-        R.pos += step;
     }
-    R.gain = gain;
-    R.started = true;
-    /* Keep the frames the next output needs. */
-    {
-        int drop = (int)R.pos - (TAPS / 2 - 1);
-
-        if (drop > 0)
-        {
-            if (drop > R.have)
-                drop = R.have;
-            memmove(R.inL, &R.inL[drop], (size_t)(R.have - drop) * sizeof(float));
-            memmove(R.inR, &R.inR[drop], (size_t)(R.have - drop) * sizeof(float));
-            R.have -= drop;
-            R.pos -= drop;
-        }
-    }
+    /* Crossing over, as loud all along; the other waits for this one to be
+     * decoded, and at the end stays where it is. */
+    if (MixVoice(now, stereo, frames, rate, bgm.volume, sinf(R.in * 1.5707963f)))
+        R.in += (float)frames / (rate * BLEND_SECONDS);
+    if (R.in > 1)
+        R.in = 1;
+    MixVoice(other, stereo, frames, rate, bgm.volume, R.in >= 1 ? 0 : cosf(R.in * 1.5707963f));
 }

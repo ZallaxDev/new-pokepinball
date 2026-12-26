@@ -8,7 +8,7 @@ logo_5 269 627
 logo_6 219 51
 logo_ball 83 7
 logo_trail 83 7
-logo_outline 0 0
-logo_base 0 0
+logo_outline -12 -12
+logo_base -12 -12
 logo_shadow -60 -60
 pokeball 0 0

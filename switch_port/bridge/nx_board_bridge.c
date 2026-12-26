@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <time.h>
 #include "global.h"
+#include "gb_table.h"
 #include "main.h"
 #include "m4a.h"
 #include "gba/m4a_internal.h"
@@ -36,9 +37,12 @@
 #include "platform/dma.h"
 #include "platform/framedraw.h"
 #include "nx_platform.h"
+#include "nx_gb_cries.h"
 #include "nx_table.h"
 #include "nx_settings.h"
 #include "fe_board.h"
+#include "fe_gb.h"
+#include "nx_gb_species.h"
 #include "nx_boss_models.h"
 #include "nx_classic.h"
 
@@ -163,6 +167,7 @@ static const BoardSprites *CurrentBoardSprites(void);
 // picture rests at 96, 300; 48 x 32).
 #define PORTRAIT_WINDOW_X 96
 #define PORTRAIT_WINDOW_Y 300
+#define AREA_SELECTED_STARS_OUT 11 // stageTimer (UpdateBoardIntroMode: the fourth frameset)
 
 static bool8 PortraitGroup(int group)
 {
@@ -1178,6 +1183,22 @@ static u8 RubyCatchActor(unsigned species)
     }
 }
 
+// Whose model the Pokémon on the board has. A Game Boy table's: the same one's, if
+// this game has it on its boards too (its catchIndex); if not, its own (fe_gb.h).
+static u16 CatchSpecies(const struct PinballGame *game)
+{
+    int species = ON_GB_BOARD ? GbSpecies_InRuby(game->currentSpecies) : game->currentSpecies;
+
+    if (ON_GB_BOARD && (species >= SPECIES_NONE || gSpeciesInfo[species].catchIndex == 0))
+        return FE_GB_SPECIES + game->currentSpecies;
+    return species;
+}
+
+static u8 CatchActor(const struct PinballGame *game)
+{
+    return RubyCatchActor(CatchSpecies(game));
+}
+
 #include "nx_nuzleaf_bridge.h"
 
 static void FillActors(void)
@@ -1242,8 +1263,8 @@ static void FillActors(void)
                 : game->boardState == MAIN_BOARD_STATE_CATCH_EM_MODE
                   && (game->boardSubState != CATCH_EM_SUBSTATE_ANIMATE_MON_APPEAR || game->catchRevealFrameId > 2)))
         {
-            actor->rubyMon = RubyCatchActor(game->currentSpecies);
-            actor->catchSpecies = game->currentSpecies;
+            actor->rubyMon = CatchActor(game);
+            actor->catchSpecies = CatchSpecies(game);
             actor->tilePose[0] = RubyTilePose(VRAM_ + (OBJ_VRAM_ADDR_CATCH_MON_ENTITY_TILES - VRAM),
                 gCatchSpriteGfxBuffer[0], SIZE_OF_VRAM_CATCH_MON_ENTITY_TILES, 3);
             actor->tilePose[1] = gMain.fieldFrameCount % 50;
@@ -1313,7 +1334,7 @@ static void FillActors(void)
             const u8 *tiles = VRAM_ + (OBJ_VRAM_ADDR_PIKA_MON_AT_LEFT_SIDE_TILES - VRAM)
                               + side * SIZE_OF_VRAM_PIKA_MON_TILES;
             bool8 pair = gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES;
-            if (side && pair)
+            if (side && pair && gGbTable == GB_TABLE_NONE)
             {
                 actor->rubyMon = NX_MON_PICHU;
                 actor->tilePose[0] = RubyTilePose(tiles, gPichuSaverTilesGfx, SIZE_OF_VRAM_PIKA_MON_TILES, 6);
@@ -1490,6 +1511,19 @@ static void FillActors(void)
             actor->panel = group == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM]
                                 || group == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM]
                                ? NX_PANEL_BAR : NX_PANEL_PICTURE;
+            actor->clipX0 = PORTRAIT_WINDOW_X;
+            actor->clipY0 = PORTRAIT_WINDOW_Y;
+            actor->clipX1 = PORTRAIT_WINDOW_X + 48;
+            actor->clipY1 = PORTRAIT_WINDOW_Y + 32;
+        }
+        // The area roulette's end: a dither, then white, over the picture, and
+        // the first stars, still inside it (the first three of gAreaRouletteOam-
+        // Framesets): the display's. The rest fly over the table.
+        if (gMain.selectedField < MAIN_FIELD_COUNT && game->stageTimer < AREA_SELECTED_STARS_OUT
+            && group == gMain.fieldSpriteGroups[FIELD_SG_INITIAL_LOCATION_SELECTED_FX])
+        {
+            actor->kind = NX_ACTOR_FLAT;
+            actor->panel = NX_PANEL_PICTURE;
             actor->clipX0 = PORTRAIT_WINDOW_X;
             actor->clipY0 = PORTRAIT_WINDOW_Y;
             actor->clipX1 = PORTRAIT_WINDOW_X + 48;
@@ -1999,12 +2033,14 @@ static void CaptureWholeBoardActors(void)
     static struct PinballGame savedGame;
     static struct Main savedMain;
     static struct BoardConfig savedConfig;
+    static struct GbTableState savedGbState; // (a Game Boy table's: the end of a ball writes in it)
     static u8 savedOam[256 * 8];
     static u8 savedPalette[PLTT_SIZE];
 
     memcpy(&savedGame, gCurrentPinballGame, sizeof(savedGame));
     memcpy(&savedMain, &gMain, sizeof(savedMain));
     memcpy(&savedConfig, &gBoardConfig, sizeof(savedConfig));
+    memcpy(&savedGbState, &gGbState, sizeof(savedGbState));
     // gOamBuffer and the IntrMain_Buffer after it (ram_bss.s); the
     // compiler is not told where the pointer comes from.
     u8 *oamArea;
@@ -2070,6 +2106,7 @@ static void CaptureWholeBoardActors(void)
     memcpy(gCurrentPinballGame, &savedGame, sizeof(savedGame));
     memcpy(&gMain, &savedMain, sizeof(savedMain));
     memcpy(&gBoardConfig, &savedConfig, sizeof(savedConfig));
+    memcpy(&gGbState, &savedGbState, sizeof(savedGbState));
     memcpy(oamArea, savedOam, sizeof(savedOam));
     memcpy(PLTT, savedPalette, sizeof(savedPalette));
 }
@@ -2193,6 +2230,8 @@ static unsigned SpriteTiles(unsigned attr0, unsigned attr1)
 }
 
 #include "nx_drain_bridge.h"
+#include "nx_red_table_bridge.h"
+#include "nx_gb_bonus_bridge.h"
 #include "nx_boss_bridge.h"
 
 // The score's tiles in the HUD row, as UpdateFrameProcess8_HudUpdate_AllBoards
@@ -2326,7 +2365,7 @@ static int BackglassOf(const struct PinballGame *game)
         return NX_BACKGLASS_LOGO;
     }
     // The Pokémon on the board, or the one just caught.
-    return NxFrontend_MonPortrait(game->currentSpecies, SPECIES_DEX_CAUGHT, sTable.backglassPicture)
+    return NxFrontend_MonPortrait(ON_GB_BOARD ? FE_GB_SPECIES + game->currentSpecies : game->currentSpecies, SPECIES_DEX_CAUGHT, sTable.backglassPicture)
                ? NX_BACKGLASS_PICTURE : NX_BACKGLASS_LOGO;
 }
 
@@ -2472,6 +2511,18 @@ static void FillTableState(void)
     sTable.ball.x = ball->positionQ8.x / 256.0f;
     sTable.ball.y = (ball->positionQ8.y + game->spoinkPullbackYDistance * 256) / 256.0f;
     sTable.ball.z = 0;
+    // Sharpedo's: held under the open mouth for eight frames, the ball is
+    // drawn on its way in, and out of it for the four before it is let go
+    // (AnimateSharpedoCatchSequence).
+    sTable.ball.mouth = 0;
+    if (gMain.selectedField == FIELD_RUBY && gNxSettings.pokemon3d && game->ballCatchState == TRAP_CATCH_HOLE)
+    {
+        int left = game->modeAnimTimer;
+        if (left > 104 && left <= 112)
+            sTable.ball.mouth = 1 - (left - 105) * (left - 105) / 64.0f;
+        else if (left > 16 && left <= 20)
+            sTable.ball.mouth = (left - 16) / 4.0f;
+    }
     // Carry the visible ball to the lip of the open jaw, then back
     // onto the water. The game still owns its position and hidden ticks.
     if (gMain.selectedField == FIELD_SAPPHIRE && gNxSettings.pokemon3d)
@@ -2585,6 +2636,8 @@ static void FillTableState(void)
                             && game->coinSpritePos[c].y <= 160 ? game->coinBounceTimer[c] : 0;
     sTable.fadeOverlay = (REG_BLDCNT & (BLDCNT_TGT1_BG0 | BLDCNT_TGT1_OBJ)) == (BLDCNT_TGT1_BG0 | BLDCNT_TGT1_OBJ);
     sTable.nextTable = NextTable();
+    if (sTable.nextTable >= 0)
+        sTable.nextTable = TableOf(sTable.nextTable);
     if (REG_BLDCNT & (BLDCNT_TGT1_BG3 | BLDCNT_TGT1_BD))
     {
         float amount = (REG_BLDY & 31) > 16 ? 1 : (REG_BLDY & 31) / 16.0f;
@@ -2795,6 +2848,8 @@ void NxBoard_Update(void)
         NxPlatform_Trace("bridge:bosses", t);
         sBoardFrame.objPalette = sSandboxObjPalette;
         sSandboxPaletteValid = FALSE;
+        FillGbTable(&sTable, gCurrentPinballGame);
+        FillBonusTable(&sTable);
         NxVideo_SetBoardFrame(&sBoardFrame, &sTable);
         sBoardShown = TRUE;
     }
@@ -2833,7 +2888,14 @@ SANDBOXED_VOID(m4aSongNumStartOrChange, (u16 n), (n))
 SANDBOXED_VOID(m4aSongNumStartOrContinue, (u16 n), (n))
 SANDBOXED_VOID(m4aSongNumStop, (u16 n), (n))
 SANDBOXED_VOID(m4aSongNumContinue, (u16 n), (n))
-SANDBOXED_VOID(m4aMPlayAllStop, (void), ())
+void __real_m4aMPlayAllStop(void);
+void __wrap_m4aMPlayAllStop(void)
+{
+    if (gPortSandbox)
+        return;
+    NxGbCries_Stop();
+    __real_m4aMPlayAllStop();
+}
 SANDBOXED_VOID(m4aMPlayAllContinue, (void), ())
 SANDBOXED_VOID(m4aMPlayStop, (struct MusicPlayerInfo *info), (info))
 SANDBOXED_VOID(m4aMPlayContinue, (struct MusicPlayerInfo *info), (info))

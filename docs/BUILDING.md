@@ -14,7 +14,7 @@ game's data and 3D models into the program, and needs files this repository does
 This repository does not contain the decompilation. `upstream.lock` pins a commit of
 [pret/pokepinballrs](https://github.com/pret/pokepinballrs), and `patches/pokepinballrs/` holds
 the port's changes to it. The bootstrap fetches that one commit into `build/upstream`, applies the
-patches, and copies `switch_port/`, `android_port/` and `3ds_port/` into it. **Everything is
+patches, and copies `switch_port/`, `android_port/`, `3ds_port/` and the notices into it. **Everything is
 built in `build/upstream`.**
 
 `build/upstream` is generated: edit files in the clone, then run the bootstrap again. It copies

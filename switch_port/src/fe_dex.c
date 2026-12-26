@@ -10,26 +10,26 @@
  * by link, a silhouette when only seen, a question mark when unseen. With the
  * 3D Pokémon off, or without its model, the game's portrait, edge-smoothed
  * (fe_smooth) and floating, in the same four ways.
+ *
+ * With the Game Boy's ROM there is a second collection (fe_dex_gb.h): a
+ * selector chooses the one the list and the viewer show, FeMenuState holding
+ * that one's list. Its Pokémon stand as models too, or as that ROM's pictures
+ * where the pack has none (they can be a download of their own).
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "fe_draw.h"
+#include "fe_gb.h"
 #include "fe_smooth.h"
 #include "fe_ui.h"
 #include "fe_dex.h"
+#include "fe_dex_gb.h"
 #include "fe_dex_model.h"
 #include "fe_board.h"
 #include "nx_gfx.h"
 #include "nx_settings.h"
-
-typedef struct
-{
-    const char *name, *category, *number;
-    int feet, inches, pounds10;
-    const char *text;
-} FeDexEntry;
 
 #ifdef ROM_IMPORT
 /* The entries are made from the player's ROM (FeDex_Import, game.pack's
@@ -88,12 +88,19 @@ enum
 #define LEAVE .12f /* the model shown before shrinks away; then the next is read */
 #define FOOT .2f   /* where on its picture it stands, from the bottom */
 
+#define GB_KEY 1000 /* the second collection's, where the screen remembers one */
+
 static float sListRows = 7; /* how many rows the list shows */
 
 static struct
 {
     bool on;
     float enterT, swapT, detailK, popupK, scroll;
+    /* The second collection is the one shown; since when this one has been
+     * (its list comes in then); the selector's light, 0 the first .. 1. */
+    bool gb;
+    float listT, side;
+    /* (Of the species: + GB_KEY in the second collection.) */
     int selected, popup;
     /* The portrait shown (and the one leaving, for the swap), smoothed. */
     NxGfxTexture *picture[2];
@@ -112,21 +119,24 @@ static void FreePortrait(int i)
     S.portrait[i] = -1;
 }
 
-/* Slot 0 holds the species' portrait, smoothed (the old one moves to 1).
- * Keyed by what is known of it too: the game colours it by that. */
+/* Slot 0 holds the species' portrait, smoothed (the old one moves to 1); in
+ * the second collection, that ROM's picture of it. Keyed by what is known of
+ * it too: the game colours it by that. */
 static void LoadPortrait(int species, int flag)
 {
     uint8_t rgba[48 * 32 * 4];
     uint32_t palette[256];
     uint8_t *big, *pixels;
-    int colours, key = species * 8 + flag, n = 48 * SMOOTH * 32 * SMOOTH;
+    int colours, key = (species + (S.gb ? GB_KEY : 0)) * 8 + flag, n = 48 * SMOOTH * 32 * SMOOTH;
 
     if (S.portrait[0] == key)
         return;
     FreePortrait(1);
     S.picture[1] = S.picture[0], S.portrait[1] = S.portrait[0];
     S.picture[0] = NULL, S.portrait[0] = -1;
-    if (!NxFrontend_DexPortrait(species, rgba))
+    if (S.gb)
+        FeDexGb_Portrait(species, flag == DEX_SEEN, rgba);
+    else if (!NxFrontend_DexPortrait(species, rgba))
         return;
     memset(palette, 0, sizeof(palette));
     big = FeSmooth_Upscale(rgba, 48, 32, SMOOTH, false, palette, &colours);
@@ -164,13 +174,20 @@ _Static_assert(FE_DEX_TEXTS == FE_DEX_COUNT, "scripts/texts.py's DEX_COUNT is no
 
 int FeDex_Number(int species)
 {
+    if (species >= FE_GB_SPECIES && species < FE_GB_SPECIES_END)
+        return species - FE_GB_SPECIES + 1;
     return species >= 0 && species < FE_DEX_COUNT ? atoi(kFeDex[species].number) : 0;
 }
 
 const char *FeDex_Name(int species)
 {
+    /* (In the player's language, as the Pokédex has them.) */
+    if (species >= FE_GB_SPECIES && species < FE_GB_SPECIES_END)
+        return FeText_DexGb(species - FE_GB_SPECIES, FE_DEX_NAME, NxFrontend_GbName(species));
     return species >= 0 && species < FE_DEX_COUNT ? FeText_Dex(species, FE_DEX_NAME, kFeDex[species].name) : "";
 }
+
+_Static_assert(FE_DEX_GB_TEXTS == FE_DEX_GB_COUNT, "scripts/texts.py's species of texts/dex_gb");
 
 void FeDex_Reset(void)
 {
@@ -187,9 +204,19 @@ void FeDex_Shutdown(void)
 
 /* ---------- pieces ---------- */
 
+static const FeDexEntry *Entry(int species)
+{
+    return S.gb ? FeDexGb_Entry(species) : &kFeDex[species];
+}
+
+static const char *Text(int species, int field, const char *game)
+{
+    return S.gb ? FeText_DexGb(species, field, game) : FeText_Dex(species, field, game);
+}
+
 static const char *Number(int species, char buf[8])
 {
-    const char *n = kFeDex[species].number;
+    const char *n = Entry(species)->number;
 
     if (n[0] == 0)
         return "---";
@@ -199,7 +226,7 @@ static const char *Number(int species, char buf[8])
 
 static const char *Name(int species, int flag)
 {
-    return flag == DEX_UNSEEN ? "?????" : FeDex_Name(species);
+    return flag == DEX_UNSEEN ? "?????" : Text(species, FE_DEX_NAME, Entry(species)->name);
 }
 
 /* Text wrapped into lines of at most width (FeUi_BreakLine); the lines drawn
@@ -325,7 +352,7 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
     /* A short stage, a 3:4 picture: the entry's panel goes down over the facts
      * too, or its letters would have to be tiny. */
     bool low = !gFeUi.land && stageH < 360;
-    const FeDexEntry *e = &kFeDex[sp];
+    const FeDexEntry *e = Entry(sp);
     char num[8], buf[160];
     FeMat card = FeUi_T(cx, y + h / 2);
 
@@ -374,6 +401,9 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
         {
             float pwid = fminf(w * .66f, stageH * 1.3f);
 
+            /* (A model before it, in the second collection.) */
+            if (S.gb && gNxSettings.pokemon3d && S.model >= 0 && S.model != S.selected)
+                Model(cx, py, w - 12, stageH * .84f / (1 - FOOT), 0, a);
             Portrait(1, cx - sw * 120, stageCy - stageH * .04f, pwid, 1, a * (1 - fade));
             Portrait(0, cx, stageCy - stageH * .04f, pwid, sw, a * fade);
         }
@@ -405,11 +435,15 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
             char number[16];
 
             FeTextf(TX_FORMAT_FEET_INCHES, values[0], sizeof(values[0]), e->feet, e->inches);
-            FeText_Tenths(number, sizeof(number), e->pounds10);
+            /* (The Game Boy's are whole pounds, but the lightest.) */
+            if (S.gb && e->pounds10 % 10 == 0)
+                snprintf(number, sizeof(number), "%d", e->pounds10 / 10);
+            else
+                FeText_Tenths(number, sizeof(number), e->pounds10);
             FeTextf(TX_FORMAT_POUNDS, values[1], sizeof(values[1]), number);
         }
         if (known)
-            snprintf(values[2], sizeof(values[2]), "%s", FeText_Dex(sp, FE_DEX_CATEGORY, e->category));
+            snprintf(values[2], sizeof(values[2]), "%s", Text(sp, FE_DEX_CATEGORY, e->category));
         for (int i = 0; i < 3; i++)
         {
             float fx = x + pad + fw / 2 + i * (fw + 14);
@@ -461,7 +495,7 @@ static void Viewer(const FeMenuState *st, float x, float y, float w, float h, fl
         FeMat m = FeUi_T(cx, py);
 
         float size = gFeUi.land ? 30 : 32, lineH = gFeUi.land ? 42 : 46;
-        const char *text = FeText_Dex(sp, FE_DEX_TEXT, e->text);
+        const char *text = Text(sp, FE_DEX_TEXT, e->text);
 
         /* (Smaller letters if a language's text needs more lines than the panel has.) */
         while (size > 20 && (FeUi_CountLines(text, w - pad * 2 - 68, size, FE_FONT_BOLD) - 1) * lineH > ph - 100)
@@ -488,7 +522,7 @@ static void List(const FeMenuState *st, float x, float y, float w, float h, floa
 
     /* Seen and caught, as bars filling up. */
     {
-        float py = y + pad + 28, fill = FeUi_OutCubic(FeUi_Tw(gFeUi.t - S.enterT, .2f, 1.2f));
+        float py = y + pad + 28, fill = FeUi_OutCubic(FeUi_Tw(gFeUi.t - S.listT, .2f, 1.2f));
         float lw, rw, bx0, bx1;
 
         /* (Each in half the card at most: the bar goes if there is no room.) */
@@ -530,7 +564,7 @@ static void List(const FeMenuState *st, float x, float y, float w, float h, floa
             float fadeTop = FeUi_Clamp01((ry - rowH / 2 - listTop) / edge + .3f);
             float fadeBottom = FeUi_Clamp01((listTop + listH - ry - rowH / 2) / edge + .3f);
             float ra = a * fminf(fadeTop, fadeBottom);
-            float in = FeUi_Spring(gFeUi.t - S.enterT - .1f - FeUi_Clamp01((ry - listTop) / listH) * .35f, .5f);
+            float in = FeUi_Spring(gFeUi.t - S.listT - .1f - FeUi_Clamp01((ry - listTop) / listH) * .35f, .5f);
             bool sel = i == st->dex.selected;
             int flag = st->dex.flags[i];
             char num[8];
@@ -556,6 +590,42 @@ static void List(const FeMenuState *st, float x, float y, float w, float h, floa
     }
 }
 
+/* ---------- the selector ---------- */
+
+/* Which collection the screen shows, its two names side by side between L and
+ * R: no wider than width, centred on (cx, cy). */
+static void Selector(float cx, float cy, float width, float alpha)
+{
+    const char *names[2] = {FeText(TX_DEX_RUBY_SAPPHIRE), FeText(TX_DEX_RED_BLUE)};
+    float glyphs = FeUi_ByTouch() ? 0 : 76, room = width - 2 * glyphs - 20 - 8 - 4 * 30, size = 30, h = 68, widths[2], total, x;
+
+    total = FeUi_TextWidth(names[0], size, FE_FONT_BLACK) + FeUi_TextWidth(names[1], size, FE_FONT_BLACK);
+    if (total > room)
+        size *= room / total;
+    for (int i = 0; i < 2; i++)
+        widths[i] = FeUi_TextWidth(names[i], size, FE_FONT_BLACK) + 60;
+    total = widths[0] + widths[1] + 28;
+    x = cx - total / 2 + 10;
+    S.side = gNxSettings.reduceMotion ? S.gb : FeUi_Approach(S.side, S.gb, .06f);
+    FeUi_Shadow(FeUi_T(cx, cy + 8), total, h + 20, (h + 20) / 2, 24, FE_HEX(0x0a1a44, .2f * alpha));
+    FeUi_Box(FeUi_T(cx, cy), total, h + 20, (h + 20) / 2, FE_WHITE, FE_WHITE, FE_WHITE, 0, alpha);
+    {
+        float w = FeUi_Lerp(widths[0], widths[1], S.side);
+        float mx = FeUi_Lerp(x + widths[0] / 2, x + widths[0] + 8 + widths[1] / 2, S.side);
+
+        FeUi_Box(FeUi_T(mx, cy), w, h, h / 2, FE_BLUE_TOP, FE_BLUE_BOTTOM, FE_WHITE, 0, alpha);
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        FeUi_Text(names[i], FE_ID, x + widths[i] / 2, cy, size, FE_FONT_BLACK,
+                  FeUi_Mix(FE_NAVY, FE_WHITE, i ? S.side : 1 - S.side), .5f, alpha);
+        FeUi_Hit(FE_HIT_TAB, i, x + widths[i] / 2, cy, widths[i] + 8, h + 20);
+        x += widths[i] + 8;
+    }
+    FeUi_Glyph(FE_BTN_L, cx - total / 2 - 42, cy, 44, alpha);
+    FeUi_Glyph(FE_BTN_R, cx + total / 2 + 42, cy, 44, alpha);
+}
+
 /* ---------- the screen ---------- */
 
 /* The list's row in its middle: the selection, held back at the ends so
@@ -569,38 +639,51 @@ static float ScrollGoal(const FeMenuState *st)
 
 static void Follow(const FeMenuState *st)
 {
-    int sel = st->dex.selected;
+    bool gb = FeDexGb_Shown(), other = gb != S.gb;
+    int sel = st->dex.selected, key = sel + (gb ? GB_KEY : 0), species = gb ? FE_GB_SPECIES + sel : sel;
 
+    S.gb = gb;
     if (!S.on)
     {
         S.on = true;
-        S.enterT = gFeUi.t;
+        S.enterT = S.listT = gFeUi.t;
+        S.side = gb;
         S.swapT = gFeUi.t - 1;
         S.scroll = ScrollGoal(st);
-        S.selected = sel;
+        S.selected = key;
         S.detailK = S.popupK = 0;
         S.popup = -1;
         FreePortrait(1);
     }
-    if (sel != S.selected)
+    else if (other)
     {
-        S.selected = sel;
+        S.listT = gFeUi.t;
+        S.scroll = ScrollGoal(st);
+        S.detailK = 0;
+    }
+    if (key != S.selected)
+    {
+        S.selected = key;
         S.swapT = gFeUi.t;
     }
     if (st->dex.flags[sel] != DEX_UNSEEN)
     {
         /* Read once the list rests on it: not while it runs past. */
-        if (gNxSettings.pokemon3d && S.model != sel && S.noModel != sel && gFeUi.t - S.swapT >= LEAVE)
+        if (gNxSettings.pokemon3d && S.model != key && S.noModel != key && gFeUi.t - S.swapT >= LEAVE)
         {
-            FeDexModelState state = FeDexModel_Load(sel);
+            FeDexModelState state = FeDexModel_Load(species);
 
             if (state == FE_DEX_MODEL_READY)
-                S.model = sel, S.modelT = gFeUi.t;
+                S.model = key, S.modelT = gFeUi.t;
             else if (state == FE_DEX_MODEL_NONE)
-                S.model = -1, S.noModel = sel;
+                S.model = -1, S.noModel = key;
         }
-        S.modelFlag = st->dex.flags[S.model >= 0 ? S.model : sel];
-        S.picture2d = !gNxSettings.pokemon3d || S.noModel == sel;
+        /* (One leaving from the other collection stays as it was.) */
+        if (S.model < 0 || (S.model >= GB_KEY) == gb)
+            S.modelFlag = st->dex.flags[S.model >= 0 ? S.model % GB_KEY : sel];
+        S.picture2d = !gNxSettings.pokemon3d || S.noModel == key || (gb && !FeDexModel_Has(species));
+        if (!S.picture2d && S.portrait[0] >= 0 && FeDexGb_Available())
+            FreePortrait(0), FreePortrait(1); /* (a picture before it: not the one that leaves next) */
         if (S.picture2d)
             LoadPortrait(sel, st->dex.flags[sel]);
     }
@@ -616,18 +699,28 @@ static void Follow(const FeMenuState *st)
 
 void FeDex_Draw(const FeMenuState *st)
 {
-    bool land = gFeUi.land;
+    bool land = gFeUi.land, both;
     float w = gFeUi.w, h = gFeUi.h;
 
     if (st->dex.selected < 0 || st->dex.selected >= FE_DEX_COUNT)
         return;
     Follow(st);
     FeUi_MenuBackground(0);
-    FeUi_Badge(FeText(TX_DEX_TITLE), w / 2, land ? 76 : 110, FeUi_Clamp01((gFeUi.t - S.enterT) * 3));
+    both = FeDexGb_Available();
+    if (!both)
+        FeUi_Badge(FeText(TX_DEX_TITLE), w / 2, land ? 76 : 110, FeUi_Clamp01((gFeUi.t - S.enterT) * 3));
     if (land)
     {
         float top = 160, bottom = h - 130, vw = fminf(860, w * .46f);
 
+        if (both)
+        {
+            /* The title over the viewer, the selector over the list. */
+            float in = FeUi_Clamp01((gFeUi.t - S.enterT) * 3);
+
+            FeUi_BadgeFit(FeText(TX_DEX_TITLE), 60 + vw / 2, 76, in, vw);
+            Selector((60 + vw + 36 + w - 60) / 2, 76, w - 120 - vw - 36, in);
+        }
         Viewer(st, 60, top, vw, bottom - top, 1);
         List(st, 60 + vw + 36, top, w - 120 - vw - 36, bottom - top, 1);
     }
@@ -637,6 +730,14 @@ void FeDex_Draw(const FeMenuState *st)
          * with no rows (a 3:4 picture). */
         float top = 200, vh = fminf(h * .5f, h - 820);
 
+        if (both)
+        {
+            float in = FeUi_Clamp01((gFeUi.t - S.enterT) * 3);
+
+            FeUi_Badge(FeText(TX_DEX_TITLE), w / 2, 94, in);
+            Selector(w / 2, 208, w - 80, in);
+            top = 276, vh -= 40;
+        }
         Viewer(st, 40, top, w - 80, vh, 1);
         List(st, 40, top + vh + 26, w - 80, h - 170 - top - vh - 26, 1);
     }

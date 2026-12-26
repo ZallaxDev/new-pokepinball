@@ -87,7 +87,7 @@ def menu_logo():
     shadow = pic('logo_shadow')
     out.alpha_composite(shadow.resize((shadow.width * 2, shadow.height * 2), Image.LANCZOS),
                         (m + at['logo_shadow'][0], m + at['logo_shadow'][1] + 22))
-    out.alpha_composite(pic('logo_base'), (m, m))
+    out.alpha_composite(pic('logo_base'), (m + at['logo_base'][0], m + at['logo_base'][1]))
     out.alpha_composite(pic('logo_4'), (m + at['logo_4'][0], m + at['logo_4'][1]))
     return out, m
 

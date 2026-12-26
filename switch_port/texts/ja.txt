@@ -55,6 +55,10 @@ ball_speed = ボールのはやさ
 speed_normal = ふつう
 speed_slow = おそい
 
+[close]
+question = ゲームを終了しますか？
+text = きろくはセーブされています。
+
 [area]
 forest = 森
 plains = 草原
@@ -65,6 +69,27 @@ volcano = 火山
 lake = みずうみ
 wilderness = あれち
 ruins = いせき
+
+# The areas of the Game Boy game's tables, as its games call the places.
+[gb_area]
+pallet = マサラタウン
+viridian_city = トキワシティ
+viridian_forest = トキワのもり
+pewter = ニビシティ
+mt_moon = おつきみやま
+cerulean = ハナダシティ
+vermilion_seaside = クチバのうみべ
+vermilion_streets = クチバのまち
+rock_mountain = いわやま
+lavender = シオンタウン
+celadon = タマムシシティ
+cycling_road = サイクリングロード
+fuchsia = セキチクシティ
+safari = サファリゾーン
+saffron = ヤマブキシティ
+seafoam = ふたごじま
+cinnabar = グレンじま
+indigo = セキエイこうげん
 
 [ball]
 poke = モンスターボール
@@ -216,6 +241,8 @@ page = ページ
 entry = 説明
 delete = ずかんを消しますか？
 delete_text = 見たポケモンも、つかまえたポケモンも、すべて消えます。
+ruby_sapphire = ルビー・サファイア
+red_blue = レッド・ブルー
 
 [language]
 badge = 言語
@@ -290,16 +317,63 @@ drives = ドライブ
 filter_gba = ゲームボーイアドバンスのROM
 filter_all = すべてのファイル
 
+[gameboy]
+badge = ゲームボーイのフィールド
+title = このフィールドには別のROMが必要です
+why = ゲームボーイカラー版『ポケモンピンボール』のフィールドです。お持ちの北米版（.gbcファイル）をえらんでください。
+empty = ここには.gbcや.gbのファイルもフォルダもありません。
+not_game_text = 「{file}」はゲームボーイカラー版『ポケモンピンボール』ではありません。
+region_text = このファイルは{region}版です。必要なのは北米版で、そのコードはVPHEです。
+long_text = 元の1 MBより大きいので、このROMは変えられています。正確なコピーが必要です。
+zip_text = 「{file}」から.gbcファイルを取り出して、それをえらんでください。
+filter = ゲームボーイカラーのROM
+red = レッド
+blue = ブルー
+console = ゲームボーイカラー
+page = レッドとブルー
+page_back = ルビーとサファイア
+add = ROMをえらぶ
+add_text = ここで遊ぶには、お持ちのゲームボーイカラー版『ポケモンピンボール』が必要です。
+saved = セーブデータ
+go_on = つづきから
+new = さいしょから
+save_help = ゲームを残して、この台から続けられる。
+unsaved = ゲームをほぞんできませんでした。空きをふやしてください。終了すると消えます。
+step = ゲームボーイ
+offer = ゲームボーイ版もお持ちですか？
+offer_why = お持ちのゲームボーイカラー版『ポケモンピンボール』があれば、REDとBLUEのフィールドでも遊べます。なくてもかまいません。あとで「せってい」から追加できます。
+skip = なしでつづける
+row = ゲームボーイのフィールド
+row_help = ゲームボーイカラー版のROMでREDとBLUEのフィールドを追加します。3Dモデルがなければダウンロードします。
+row_help_rom = ゲームボーイカラー版のROMでREDとBLUEのフィールドを追加します。
+none_title = REDとBLUEを追加しよう
+none_why = お持ちのゲームボーイカラー版『ポケモンピンボール』が必要です。
+left_title = 3Dモデルがまだありません
+left_why = REDとBLUEは、もうクラシックモードで遊べます。
+done_title = すべてそろっています
+done_why = REDとBLUEは、フィールドをえらぶときRUBYとSAPPHIREのとなりにあります。
+rom_row = ROM
+rom_here = 追加ずみ
+rom_none = なし
+models_row = 3Dモデル
+models_here = ダウンロードずみ
+models_none = 未ダウンロード：{size}
+models_part = のこり{left}（全部で{total}）
+models_get = ダウンロード（{size}）
+
 [models]
 badge = 3Dモデル
 step = モデル
 title = 3Dのポケモン
 why = 遊ぶのに必要です。ダウンロードは一度だけ：{size}。
+why_both = 遊ぶのに必要です。ゲームボーイのフィールド用もあります。ダウンロードは一度だけ：{size}。
+gb_title = ゲームボーイの3Dポケモン
+gb_why = REDとBLUEのフィールド用です。なくてもクラシックモードで遊べます。ダウンロードは一度だけ：{size}。
 download = ダウンロード
 go_on = ダウンロードをつづける
 try_again = もう一度ためす
 part_here = {total}のうち{have}はダウンロードずみ
-by_hand = 通信できないときは、models.packをここにコピーしてください：
+by_hand = 通信できないときは、{file}をここにコピーしてください：
 connecting = 接続しています…
 downloading = 3Dのポケモンをダウンロードしています…
 checking = ファイルをチェックしています…
@@ -313,7 +387,7 @@ date = この本体の日付か時刻が正しくありません。なおして�
 server = いまサーバーにファイルがありません。あとでためすか、ゲームの新しいバージョンをさがしてください。
 disk = ファイルを保存できません。空きを作って、もう一度ためしてください。
 wrong = ダウンロードしたものが正しいファイルではありません。もう一度ためすか、ゲームの新しいバージョンをさがしてください。
-wrong_copy = ゲームのフォルダにあるmodels.packがこわれているか、ちがうバージョンです。
+wrong_copy = ゲームのフォルダにある{file}がこわれているか、ちがうバージョンです。
 
 [update]
 badge = アップデート
@@ -511,6 +585,18 @@ head_classic = クラシックモード
 classic_size = 画面サイズ
 classic_size_help = 元のピクセルを大きくする。自動：小さすぎなければ、台全体が見える大きさ。
 classic_size_auto = 自動
+classic_back = 背景
+classic_back_help = 台のまわり：モンスターボール、ぼかした台、無地、または黒。
+classic_back_balls = モンスターボール
+classic_back_blur = ぼかした台
+classic_back_plain = 無地
+classic_back_black = 黒
+classic_filter = フィルター
+classic_filter_help = 元のピクセルにかける効果：携帯ゲーム機の画面のマス目、テレビのライン、またはなめらかなふち。なし：そのまま。
+classic_filter_none = なし
+classic_filter_grid = マス目
+classic_filter_lines = テレビのライン
+classic_filter_smooth = なめらか
 view = 視点
 view_help = プレイフィールドは台を画面いっぱいに、マシン全体はバックボックスまで見せる。
 view_playfield = プレイフィールド
@@ -573,7 +659,7 @@ decomp = ゲームのロジックはこれからコンパイルされていま�
 sound_engine = サウンドエンジンは、コミュニティが作ったGBAの音楽エンジンのC言語版です：
 head_models = 3Dポケモン
 models = 各モデルは作者のライセンスのままです。ゲームでは、ポーズをつけ、一部を切り取り、色をぬり直し、シンプルにし、変換しています。ライセンスの中には営利目的の利用を認めないものもあります。リポジトリのMODELS.mdに、それぞれへのリンクがあります。
-models_missing = 次のモデルのファイルには、作者もライセンスも書かれていません：
+models_missing = 次のモデルはそれぞれの作者のもので、最終的にはThe Pokémon Company、Nintendo、GAME FREAKに属します（ファイルには、作者もライセンスも書かれていません）：
 head_scenery = ミシロタウンの はいけい
 scenery = ミシロタウン、101ばんどうろ、コトキタウンは Emerald 3DS からのものです。ボクセルの けしきと 木は CC BY-NC-SA 4.0 です。
 head_libraries = ライブラリ

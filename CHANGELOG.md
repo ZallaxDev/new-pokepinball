@@ -3,6 +3,67 @@
 All notable changes for players and for people building the project. Contributors are credited
 on the change they made.
 
+## 2.0.0 — December 2026
+
+The two tables of *Pokémon Pinball* for Game Boy Color, Red and Blue, join Ruby and Sapphire. They
+come from the player's own ROM of that game (the American version, `VPHE`), as Ruby and Sapphire do
+from theirs; without it, the rest of the game is as it was.
+
+### The Red and Blue tables
+
+- **Remastered**: both tables on Ruby and Sapphire's engine and physics, in 3D and with new art, with
+  the old game's walls, targets, areas and Pokémon. Their bonus boards are remade too: Diglett,
+  Gengar and Mewtwo from Red; Meowth, Seel and Mewtwo from Blue.
+- Where the two games differ, the rules of these tables are mostly the old one's: what counts as a hit,
+  what starts travel and evolution, the wild Pokémon of each area, where an evolution's items lie, the
+  ball's upgrades, and the goals and times of the bonus boards.
+- On the bonus boards the blows, the coins and the Pokémon sound as in the old game, from the ROM.
+- **Classic**: the original game's tables just as they were, played by their own ROM on mGBA's Game
+  Boy core, with their own saved games and scores.
+- The 151 Pokémon to catch, in 3D. The 103 that Ruby and Sapphire lack have their cries from the ROM.
+- A second collection in the Pokédex, for Red and Blue, which also reads what was caught in the
+  classic tables.
+- Remastered songs of their own. The original music goes on being heard in classic mode.
+- Saved games and high scores for each table, kept apart from Ruby and Sapphire's.
+
+### Adding them
+
+- The game asks once, on its first run, whether the player has that ROM too, and it can be passed
+  over. It can be added later from the Red and Blue page, where the table is chosen, or in Options.
+- The 3D Pokémon that only these tables use are a second download (`models-gb.pack`), offered only to
+  those who add the ROM.
+
+### Changed
+
+- Classic mode, on every table: new backgrounds around the picture (Poké Balls, the table blurred, a
+  plain colour or black) and filters over the original's pixels (a portable's screen grid, a
+  television's lines or smoothing).
+- On PC, Escape goes back in the menus, opens and closes the pause in a game, and asks before closing
+  the program. It used to close it at once.
+- START pauses the game during the questions on the table too.
+
+### Fixed
+
+- The saved game is no longer lost if the power fails while it is being written, and with a full
+  disk the last good one is kept and the write is tried again.
+- Android: vibration on phones and consoles where nothing was felt, with the finger or a controller.
+- The button that answers a question on the table, or closes the pause, no longer moves the flippers
+  or nudges the table as well.
+- Ruby: Sharpedo swallows the ball and spits it out; the ball used to vanish under its mouth.
+- The flash and the stars of the area roulette lie on the table's display.
+- The white border of the title's logo is whole at its left side.
+- The credits say whose the 3D models are when their files name no author.
+- The final score on the game over screen is the score: over 16.7 million it could be shown a
+  little off (999,999,999,999 as 999,999,995,904), beside the right one in the high scores.
+
+### Building
+
+- The game can be built from this repository again. In 1.0.0 `upstream_bootstrap.py` left out the
+  notices that the credits screen is made from, and the build stopped at `NOTICE.md`.
+- mGBA's Game Boy core (0.10.5, MPL-2.0) is in `switch_port/third_party/mgba/`, only the files it
+  needs.
+- `gbrom=FILE` adds the Game Boy ROM from the command line.
+
 ## 1.0.0 — December 2026
 
 [Download](../../releases/tag/v1.0.0)

@@ -238,7 +238,7 @@ void FeUi_Prompts(const int *buttons, const char *const *words, int count, float
  * so while the finger plays, the D-pad's left out). */
 void FeUi_TapButtons(const int *buttons, const char *const *words, int count, float alpha);
 
-/* Where in the first run this is: its three parts as numbers, the one now
+/* Where in the first run this is: its four parts as numbers, the one now
  * (from 1) with its name; at the left, or centred in portrait. */
 void FeUi_Steps(int now, const char *name, float y);
 

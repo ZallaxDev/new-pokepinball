@@ -83,6 +83,22 @@
 #include "kecleon_model.h"
 #endif
 
+#if __has_include("gbred_model.h")
+#include "gbred_model.h"
+#endif
+#if __has_include("gbblue_model.h")
+#include "gbblue_model.h"
+#endif
+#if __has_include("gbdiglett_model.h") && __has_include("gbgengar_model.h") && __has_include("gbmewtwo_model.h") \
+    && __has_include("gbmeowth_model.h") && __has_include("gbseel_model.h")
+#include "gbdiglett_model.h"
+#include "gbgengar_model.h"
+#include "gbmewtwo_model.h"
+#include "gbmeowth_model.h"
+#include "gbseel_model.h"
+#define HAVE_GB_BONUS
+#endif
+
 #define BOARD_WIDTH 256.0f
 
 typedef struct
@@ -116,9 +132,17 @@ typedef struct
     unsigned floorShadowPairCount;
 } TableData;
 
-#define TABLE_COUNT 8 /* by the game's field order */
+#define GBA_TABLES 8  /* by the game's field order */
+#define TABLE_COUNT NX_TABLE_COUNT /* and the Game Boy's (nx_red_table.h) */
+/* Their models have all there is of them. */
+#define GB_RED_DATA(colour) {.floorRows = 512, .backdrop = colour, .wallHeight = 16, .cabinetHeight = 24, .length = 466}
+#define GB_BONUS_DATA(colour) {.floorRows = 384, .backdrop = colour, .wallHeight = 16, .cabinetHeight = 14, .length = 304}
+#define GB_TABLES_DATA                                                                                           \
+    [NX_TABLE_GB_RED] = GB_RED_DATA(0x5A0A20), [NX_TABLE_GB_BLUE] = GB_RED_DATA(0x061A5C), [NX_TABLE_GB_DIGLETT] = GB_BONUS_DATA(0x2A1408),                              \
+    [NX_TABLE_GB_GENGAR] = GB_BONUS_DATA(0x0C1030), [NX_TABLE_GB_MEWTWO] = GB_BONUS_DATA(0x08181E), \
+    [NX_TABLE_GB_MEOWTH] = GB_BONUS_DATA(0x3A1606), [NX_TABLE_GB_SEEL] = GB_BONUS_DATA(0x06284E)
 #ifdef ROM_IMPORT
-static TableData sTables[TABLE_COUNT]; /* LoadImported */
+static TableData sTables[TABLE_COUNT] = {GB_TABLES_DATA}; /* the rest: LoadImported */
 #else
 #define TABLE(Name, NAME)                                                                                        \
     {k##Name##FloorTexture, NAME##_TEXTURE_ROWS, NAME##_LIVE_ART, NAME##_BACKDROP, k##Name##RampTexture, NAME##_RAMP_TEXTURE_ROWS, \
@@ -134,6 +158,7 @@ static TableData sTables[TABLE_COUNT]; /* LoadImported */
 static const TableData sTables[TABLE_COUNT] = {
     TABLE(Ruby, RUBY),         TABLE(Sapphire, SAPPHIRE), TABLE(Dusclops, DUSCLOPS), TABLE(Kecleon, KECLEON),
     TABLE(Kyogre, KYOGRE),     TABLE(Groudon, GROUDON),   TABLE(Rayquaza, RAYQUAZA), TABLE(Spheal, SPHEAL),
+    GB_TABLES_DATA
 };
 #endif
 static const TableData *sData = &sTables[0];
@@ -184,6 +209,19 @@ static const ModelData sModels[TABLE_COUNT] = {
 #ifdef KECLEON_MODEL_MACHINE
     [3] = MODEL(Kecleon, KECLEON, NULL),
 #endif
+#ifdef GBRED_MODEL_MACHINE
+    [NX_TABLE_GB_RED] = MODEL(GbRed, GBRED, NULL),
+#endif
+#ifdef GBBLUE_MODEL_MACHINE
+    [NX_TABLE_GB_BLUE] = MODEL(GbBlue, GBBLUE, NULL),
+#endif
+#ifdef HAVE_GB_BONUS
+    [NX_TABLE_GB_DIGLETT] = MODEL(GbDiglett, GBDIGLETT, NULL),
+    [NX_TABLE_GB_GENGAR] = MODEL(GbGengar, GBGENGAR, NULL),
+    [NX_TABLE_GB_MEWTWO] = MODEL(GbMewtwo, GBMEWTWO, NULL),
+    [NX_TABLE_GB_MEOWTH] = MODEL(GbMeowth, GBMEOWTH, NULL),
+    [NX_TABLE_GB_SEEL] = MODEL(GbSeel, GBSEEL, NULL),
+#endif
 };
 #if defined(ROM_IMPORT) && !(defined(HAVE_RUBY_MODEL) && defined(SAPPHIRE_MODEL_MACHINE) && defined(DUSCLOPS_MODEL_MACHINE) \
                              && defined(KECLEON_MODEL_MACHINE) && defined(KYOGRE_MODEL_MACHINE)                          \
@@ -204,14 +242,35 @@ static bool SkyPillar(void)
     return sTable == 6 && sTableModel;
 }
 
+bool NxTable_HasModel(int table)
+{
+    return table >= 0 && table < TABLE_COUNT && sModels[table].tops != NULL;
+}
+
+/* The Game Boy's Red and Blue. */
+static bool GbTable(void)
+{
+    return sTable == NX_TABLE_GB_RED || sTable == NX_TABLE_GB_BLUE;
+}
+
+static bool GbBlueTable(void)
+{
+    return sTable == NX_TABLE_GB_BLUE;
+}
+
+static bool GbBonusTable(void)
+{
+    return sTable > NX_TABLE_GB_BLUE;
+}
+
 static bool BonusCabinet(void)
 {
-    return sTable == 2 || sTable == 3 || PoolBoard() || SkyPillar();
+    return sTable == 2 || sTable == 3 || PoolBoard() || SkyPillar() || GbBonusTable();
 }
 
 static bool OnBonusBoard(void)
 {
-    return sTable >= 2;
+    return sTable >= 2 && !GbTable();
 }
 
 /* The drain below the pool continues under the front bar. */
@@ -802,6 +861,8 @@ static float RampCorner(int x, int y)
 
 float NxTable_RampHeightAt(float x, float y)
 {
+    if (sData->rampCell == 0) /* (a table without ramps) */
+        return 0;
     int cx = (int)x / sData->rampCell, cy = (int)y / sData->rampCell, h = 0;
 
     for (int dy = -1; dy <= 1; dy++)
@@ -993,8 +1054,8 @@ static bool BuildTops(Mesh *mesh, unsigned bit, float h)
     unsigned quads;
 
     memset(mesh, 0, sizeof(*mesh));
-    if (BonusCabinet() && sTableModel && bit == COVER_FLOOR)
-        return true; /* Bonus cabinets include their own floor. */
+    if ((BonusCabinet() || GbTable()) && sTableModel && bit == COVER_FLOOR)
+        return true; /* Bonus cabinets include their own floor, and so does the Game Boy's. */
     if (sTable == 1 && sTableModel && bit == COVER_FLOOR)
     {
         /* Wire rails leave the sand visible even under the ramp mask. */
@@ -1722,6 +1783,12 @@ static bool HasMachine(void)
     if (sTable == 3 && sTableModel)
         return true;
 #endif
+#ifdef GBRED_MODEL_MACHINE
+    if (GbTable() && sTableModel)
+        return true;
+#endif
+    if (GbBonusTable() && sTableModel)
+        return true;
     return false;
 }
 
@@ -1732,7 +1799,11 @@ static bool BuildSling(Mesh *mesh, unsigned remaining)
 {
     static const float kick[] = {0, 0.6f, 2.4f, 4.1f, 1.7f};
     const float h = HasMachine() ? 7.5f : sData->wallHeight;
-    const bool ruby = sTable == 0;
+    const bool ruby = sTable == 0 || GbTable();
+    /* Its ends, the band's way and its side towards the ball. */
+    const bool gb = GbTable();
+    const float x0 = gb ? 62.2f : 68.7f, y0 = gb ? 334.5f : 343, dx = gb ? 14.8f : 18.6f, dy = gb ? 29.6f : 28;
+    const float sideX = gb ? .891f : .835f, sideY = gb ? -.454f : -.55f;
     enum
     {
         SPANS = 8,
@@ -1746,27 +1817,36 @@ static bool BuildSling(Mesh *mesh, unsigned remaining)
         /* Same lit colours as the wedge tiles. Keep the bevel visible. */
         static const float cap[][2] = {{67.6f, 344.4f}, {68.2f, 343.7f}, {85.8f, 370.4f},
                                        {85.2f, 373.0f}, {69.5f, 362.4f}, {67.6f, 362.4f}};
+        static const float gbCap[][2] = {{60.4f, 336.6f}, {61.6f, 336.2f}, {76.4f, 364.0f}, {74.6f, 363.4f}, {60.6f, 351.6f}, {60.2f, 344.0f}};
+        const float (*shape)[2] = gb ? gbCap : cap;
         Colour(255, ruby ? 218 : 255, ruby ? 153 : 255);
         for (unsigned i = 0; i < 6; i++)
-            Vert(mesh, cap[i][0], cap[i][1], h + .18f, 0, 0, 0, 0, 1);
+            Vert(mesh, shape[i][0], shape[i][1], h + .18f, 0, 0, 0, 0, 1);
         for (unsigned i = 1; i < 5; i++)
             Tri(mesh, 0, i, i + 1);
     }
     if (remaining)
         Colour(ruby ? 255 : 96, ruby ? 147 : 255, ruby ? 12 : 168);
+    else if (GbBlueTable()) /* white, as the old table's edge */
+        Colour(246, 252, 248);
     else if (ruby)
         Colour(201, 12, 57);
     else
         Colour(5, 159, 60);
     for (unsigned i = 0; i <= SPANS; i++)
     {
-        float t = (float)i / SPANS, bow = kick[remaining] * 4 * t * (1 - t);
-        float x = 68.7f + 18.6f * t + .835f * bow, y = 343 + 28 * t - .55f * bow;
+        /* (The Red table's has no posts to end in: it is rounded off.) */
+        float t = (float)i / SPANS;
+        if (gb && (i == 1 || i == SPANS - 1))
+            t = i == 1 ? .035f : .965f;
+        float bow = kick[remaining] * 4 * t * (1 - t);
+        float thick = gb && (i == 0 || i == SPANS) ? .05f : 1;
+        float x = x0 + dx * t + sideX * bow, y = y0 + dy * t + sideY * bow;
         for (unsigned j = 0; j < SIDES; j++)
         {
             float a = 2 * (float)M_PI * j / SIDES;
-            float nx = .835f * cosf(a), ny = -.55f * cosf(a), nz = sinf(a);
-            Vert(mesh, x + nx, y + ny, h - 1.65f + nz * 1.4f, 0, 0, nx, ny, nz);
+            float nx = sideX * cosf(a), ny = sideY * cosf(a), nz = sinf(a);
+            Vert(mesh, x + nx * thick, y + ny * thick, h - 1.65f + nz * 1.4f * thick, 0, 0, nx, ny, nz);
         }
         if (i)
             JoinRings(mesh, SIDES);
@@ -2012,6 +2092,16 @@ static Mat4 Scaling(float x, float y, float z)
     Mat4 r = Identity();
     r.m[0] = x, r.m[5] = y, r.m[10] = z;
     return r;
+}
+
+static Mat4 TurnAbout(int axis, float angle)
+{
+    Mat4 m = Scaling(1, 1, 1);
+    int a = (axis + 1) % 3, b = (axis + 2) % 3;
+    m.m[4 * a + a] = m.m[4 * b + b] = cosf(angle);
+    m.m[4 * a + b] = sinf(angle);
+    m.m[4 * b + a] = -m.m[4 * a + b];
+    return m;
 }
 
 static Mat4 RotationZ(float a)
@@ -3280,7 +3370,7 @@ bool NxTable_Import(const uint8_t *rom)
     NxRomFlippers flippers;
     bool good = table != NULL && sprites != NULL && NxRom_Begin("tables");
 
-    for (int i = 0; good && i < TABLE_COUNT; i++)
+    for (int i = 0; good && i < GBA_TABLES; i++)
         good = NxRomTables_Make(rom, i, sModels[i].heights, sModels[i].heightRows, table)
             && NxRom_Write(table, sizeof(*table));
     good = good && NxRom_End() && NxRomTables_Flippers(rom, &flippers)
@@ -3292,7 +3382,7 @@ bool NxTable_Import(const uint8_t *rom)
     }
     free(table);
     free(sprites);
-    for (int i = 0; good && i < TABLE_COUNT; i++)
+    for (int i = 0; good && i < GBA_TABLES; i++)
     {
         size_t top = CabinetPixels(i, false), second = CabinetPixels(i, true);
         uint16_t *art = malloc((top + second) * 2);
@@ -3334,8 +3424,8 @@ static void LoadImported(void)
 
     if (tables != NULL)
         return;
-    tables = LoadEntry("tables", TABLE_COUNT * sizeof(*tables));
-    for (int i = 0; i < TABLE_COUNT; i++)
+    tables = LoadEntry("tables", GBA_TABLES * sizeof(*tables));
+    for (int i = 0; i < GBA_TABLES; i++)
     {
         const NxRomTable *t = &tables[i];
 
@@ -3652,7 +3742,31 @@ enum
 };
 static int sLoadStep = LOAD_DONE;
 
+/* The floor: the table's own art, or the Game Boy ones' model's. */
+static bool BuildFloor(void)
+{
+#ifdef GBRED_MODEL_FLOOR
+    if (sTable == NX_TABLE_GB_RED && sTableModel != NULL)
+        return BuildModelPart(&sFloorTops, kGbRedModelFloor, kGbRedModelFloorColours, GBRED_MODEL_FLOOR);
+#endif
+#ifdef GBBLUE_MODEL_FLOOR
+    if (sTable == NX_TABLE_GB_BLUE && sTableModel != NULL)
+        return BuildModelPart(&sFloorTops, kGbBlueModelFloor, kGbBlueModelFloorColours, GBBLUE_MODEL_FLOOR);
+#endif
+#ifdef HAVE_GB_BONUS
+    if (GbBonusTable())
+        return sTable == NX_TABLE_GB_DIGLETT ? BuildModelPart(&sFloorTops, kGbDiglettModelFloor, kGbDiglettModelFloorColours, GBDIGLETT_MODEL_FLOOR)
+             : sTable == NX_TABLE_GB_GENGAR ? BuildModelPart(&sFloorTops, kGbGengarModelFloor, kGbGengarModelFloorColours, GBGENGAR_MODEL_FLOOR)
+             : sTable == NX_TABLE_GB_MEOWTH ? BuildModelPart(&sFloorTops, kGbMeowthModelFloor, kGbMeowthModelFloorColours, GBMEOWTH_MODEL_FLOOR)
+             : sTable == NX_TABLE_GB_SEEL   ? BuildModelPart(&sFloorTops, kGbSeelModelFloor, kGbSeelModelFloorColours, GBSEEL_MODEL_FLOOR)
+                                            : BuildModelPart(&sFloorTops, kGbMewtwoModelFloor, kGbMewtwoModelFloorColours, GBMEWTWO_MODEL_FLOOR);
+#endif
+    return BuildTops(&sFloorTops, COVER_FLOOR, 0);
+}
+
 #include "nx_drain.h"
+#include "nx_red_draw.h"
+#include "nx_gb_bonus_draw.h"
 
 /* The next step of making the table: false once it is whole. */
 static bool LoadTableStep(int table)
@@ -3673,7 +3787,8 @@ static bool LoadTableStep(int table)
     case LOAD_FREE:
         break;
     case LOAD_FLOOR:
-        sFloorTex = ArtTexture(256, sData->floorRows, sData->floor, false, NXG_SAMPLE_LINEAR);
+        if (sData->floor != NULL)
+            sFloorTex = ArtTexture(256, sData->floorRows, sData->floor, false, NXG_SAMPLE_LINEAR);
         NxPlatform_Trace("load:floor", t);
         return ++sLoadStep < LOAD_DONE;
     case LOAD_FLOOR_SHADOWS:
@@ -3708,9 +3823,11 @@ static bool LoadTableStep(int table)
         {
             const unsigned short *topTexture = sTableModel->topTexture, *rampTopTexture = sTableModel->rampTopTexture;
 #ifdef ROM_IMPORT
-            unsigned short *cabinet = LoadCabinet(sTable);
+            /* (The Game Boy's tables' is ours: nothing of it is imported.) */
+            unsigned short *cabinet = sTable < GBA_TABLES ? LoadCabinet(sTable) : NULL;
 
-            topTexture = cabinet, rampTopTexture = cabinet + sTableModel->textureWidth * sTableModel->textureRows;
+            if (cabinet != NULL)
+                topTexture = cabinet, rampTopTexture = cabinet + sTableModel->textureWidth * sTableModel->textureRows;
             t = NxPlatform_Trace("load:cabinetread", t);
 #endif
             sModelTopTex = ArtTexture(sTableModel->textureWidth, sTableModel->textureRows, topTexture, true,
@@ -3749,6 +3866,8 @@ static bool LoadTableStep(int table)
         MeshFree(&sPlants[i]);
     for (unsigned i = 0; i < sizeof(sIceTrap) / sizeof(sIceTrap[0]); i++)
         MeshFree(&sIceTrap[i]);
+    FreeGbRed();
+    FreeGbBonus();
     DeleteTexture(&sModelTopTex);
     DeleteTexture(&sModelRampTex);
     DeleteTexture(&sShopTex);
@@ -3769,7 +3888,7 @@ static bool LoadTableStep(int table)
     sData = &sTables[sTable];
     sTableModel = sModels[sTable].tops != NULL ? &sModels[sTable] : NULL;
 
-    if (sTable == 0 || sTable == 1)
+    if (sTable == 0 || sTable == 1 || GbTable())
         for (unsigned i = 0; i < 5; i++)
             if (!BuildSling(&sSling[i], i))
                 NxPlatform_Fatal("no memory for slingshots");
@@ -3779,7 +3898,7 @@ static bool LoadTableStep(int table)
 
 meshes:
     if ((!sTableModel && !BuildWalls(&sWalls, sData->walls, sData->wallCount))
-        || !BuildTops(&sFloorTops, COVER_FLOOR, 0) || !BuildDrain())
+        || !BuildFloor() || !BuildDrain())
         NxPlatform_Fatal("no memory for the table");
     sBackglassFound = false;
     if (sTableModel != NULL)
@@ -3851,6 +3970,10 @@ meshes:
                                            kSapphireModelIndicatorColours, SAPPHIRE_MODEL_INDICATOR))
             NxPlatform_Fatal("no memory for the Pelipper indicator");
 #endif
+        if (GbTable() && !BuildGbRed())
+            NxPlatform_Fatal("no memory for the Game Boy's table");
+        if (GbBonusTable() && !BuildGbBonus())
+            NxPlatform_Fatal("no memory for the bonus board");
         if (HasMachine() && !BonusCabinet())
             RemoveFixedGrip(&sModelSides);
         if (table == 1)
@@ -4062,7 +4185,7 @@ static float ReliefUnder(float x0, float x1, float y)
 
 static bool RubyActor(const NxTableActor *actor)
 {
-    return sTable == 0 && sTableModel != NULL && actor->support != NX_SUPPORT_DEFAULT;
+    return (sTable == 0 || GbTable()) && sTableModel != NULL && actor->support != NX_SUPPORT_DEFAULT;
 }
 
 #include "ruby_models.h"
@@ -5109,21 +5232,13 @@ static float SurfaceUnder(const NxTableState *state, float x, float y, float z)
     return ReliefAt(lroundf(x - state->shakeX), lroundf(y));
 }
 
-/* The last model placed, stood on what is seen at its feet: from the height of
- * its lowest point, down the line of sight to the first relief or the floor.
- * It stays where it was in the picture, and its shadow starts at its feet
- * instead of under a body in the air. By the usual camera's line, whatever its
- * tilt. share: 1 all the way, less for one still coming down to it. */
-static void StandMon(const NxTableState *state, float share)
+/* The height of the lowest point of a pose's mesh. */
+static float MonLowest(unsigned pose)
 {
     static float lowest[MON_MESH_COUNT];
     static unsigned counted[MON_MESH_COUNT];
-    unsigned pose = sMons[sMonCount - 1].pose;
     const Mesh *mesh = &sMonMeshes[pose];
-    float *m = sMons[sMonCount - 1].model.m;
 
-    if (mesh->vertices == NULL || !mesh->vertexCount)
-        return;
     if (counted[pose] != mesh->vertexCount)
     {
         lowest[pose] = mesh->vertices[0].z;
@@ -5131,10 +5246,25 @@ static void StandMon(const NxTableState *state, float share)
             lowest[pose] = fminf(lowest[pose], mesh->vertices[i].z);
         counted[pose] = mesh->vertexCount;
     }
+    return lowest[pose];
+}
+
+/* The last model placed, stood on what is seen at its feet: from the height of
+ * its lowest point, down the line of sight to the first relief or the floor.
+ * It stays where it was in the picture, and its shadow starts at its feet
+ * instead of under a body in the air. By the usual camera's line, whatever its
+ * tilt. share: 1 all the way, less for one still coming down to it. */
+static void StandMon(const NxTableState *state, float share)
+{
+    unsigned pose = sMons[sMonCount - 1].pose;
+    float *m = sMons[sMonCount - 1].model.m;
+
+    if (sMonMeshes[pose].vertices == NULL || !sMonMeshes[pose].vertexCount)
+        return;
 
     // Within the relief (a shelf it stands on), first straight up out of it.
     float slope = tanf(DEFAULT_PITCH * (float)M_PI / 180);
-    float feet = m[14] + m[10] * lowest[pose], y = m[13], z = feet;
+    float feet = m[14] + m[10] * MonLowest(pose), y = m[13], z = feet;
     while (z < feet + 16 && SurfaceUnder(state, m[12], y, z) > z)
         z += .25f;
     if (z == feet)
@@ -5162,6 +5292,11 @@ static void SideEffect(float x, float y, float z, float s, float c, float up, fl
 }
 
 static bool BallPosition(const NxTableState *state, float p[3], float *base);
+
+/* Sharpedo's mouth, while it is open: before its teeth, and inside. The ball
+ * it takes goes by the first to the second. */
+static bool sMouthOpen;
+static float sMouth[2][3];
 static float LostRamp(float t, float a, float b);
 
 static bool CatchPose(unsigned pose)
@@ -5393,7 +5528,7 @@ enum { INCUBATOR_Y = 83, INCUBATOR_TOP = 82 };
  * and shading, with the nose turned left above the SAVER lettering. */
 static void PrepareSaver(void)
 {
-    unsigned boss = sTable == 0 ? NX_BOSS_LATIOS : NX_BOSS_LATIAS;
+    unsigned boss = sTable == 1 ? NX_BOSS_LATIAS : NX_BOSS_LATIOS;
     const NxBossModel *m = BossModel(boss);
     if (!m || !m->poseCount || !m->vertexCount || !m->indexCount || !BossTexture(boss))
         return;
@@ -5510,7 +5645,9 @@ static float NuzleafLane(float x)
 static bool PlaceSideMons(const NxTableState *state, const NxTableActor *actor, const ActorCell *cell,
                           float y, float z, float s, float c, float caveFoot)
 {
-    if (sMonCount >= MON_LIMIT || actor->rubyMon == NX_MON_ZIGZAGOON || CatchMesh(actor) != MON_MESH_COUNT)
+    // (A wild encounter that models.pack lacks keeps its sprite.)
+    if (sMonCount >= MON_LIMIT || actor->rubyMon == NX_MON_ZIGZAGOON || actor->rubyMon == NX_MON_CATCH_ANY
+        || CatchMesh(actor) != MON_MESH_COUNT)
         return false;
     if (actor->rubyMon == NX_MON_SAPPHIRE_WAILMER)
     {
@@ -5651,12 +5788,24 @@ static bool PlaceSideMons(const NxTableState *state, const NxTableActor *actor, 
             z += .5f;
         }
 #endif
+#ifdef GBRED_MODEL_MACHINE
+        if (GbTable())
+        {
+            // In its niche, at the outlane's foot.
+            static const float niche[2] = GBRED_NICHE;
+            x = (actor->x < 120 ? niche[0] : 2 * GBRED_AXIS - niche[0]) + state->shakeX;
+            y = niche[1] + state->shakeY, z = GBRED_STEP;
+        }
+#endif
         PlaceMon((pichu ? MON_PICHU : MON_PIKACHU) + k, x, y, z, s, c, 4, 4,
                  pichu ? -.12f : .07f, pichu && k == 1 ? .94f : 1);
         // The charge goes with it: the arc over its body, the ring at its feet.
-        const float *m = sMons[sMonCount - 1].model.m;
+        float *m = sMons[sMonCount - 1].model.m;
         float airY = m[13], airZ = m[14];
-        StandMon(state, 1);
+        if (!GbTable())
+            StandMon(state, 1);
+        else if (sMonMeshes[sMons[sMonCount - 1].pose].vertexCount)
+            m[13] = y, m[14] = z - m[10] * MonLowest(sMons[sMonCount - 1].pose);
         y += m[13] - airY;
         z += m[14] - airZ;
         if (flash)
@@ -5783,6 +5932,17 @@ static bool PlaceSideMons(const NxTableState *state, const NxTableActor *actor, 
             up -= 13;
         }
         PlaceMon(pose, x, y, z, s, c, up, depth, angle, stretch);
+        if (pose == MON_SHARPEDO_BITE)
+        {
+            /* In the pose's own mesh (BuildSideMon): its face is to y. */
+            static const float kAt[2][2] = {{22, -5}, {4, 2}};
+            const float *m = sMons[sMonCount - 1].model.m;
+
+            sMouthOpen = true;
+            for (int at = 0; at < 2; at++)
+                for (int k = 0; k < 3; k++)
+                    sMouth[at][k] = m[4 + k] * kAt[at][0] + m[8 + k] * kAt[at][1] + m[12 + k];
+        }
     }
     return sMonCount != first;
 }
@@ -5891,6 +6051,7 @@ static void BuildActorQuads(const NxBoardFrame *frame, const NxTableState *state
     float s = sinf(CAMERA_PITCH), c = cosf(CAMERA_PITCH);
 
     sMonCount = 0;
+    sMouthOpen = false;
     sCatchBlendShown = false;
     unsigned wakes = 0;
     memset(sU.pond, 0, sizeof(sU.pond));
@@ -6377,7 +6538,7 @@ static Mat4 FlipperModel(const NxTableState *state, unsigned side)
     /* Mirror at half-pixel 95, as in the collision map.
      * The original sprite overlaps the rail at its pivot. Let the
      * moving face clear the top of the guide on either type of board. */
-    float height = sTable <= 1 ? (HasMachine() ? 8.5f : sData->wallHeight + 1) : FLIPPER_HEIGHT;
+    float height = !OnBonusBoard() ? (HasMachine() ? 8.5f : sData->wallHeight + 1) : FLIPPER_HEIGHT;
     Mat4 model = Scaling(side ? -1 : 1, 1, height / FLIPPER_HEIGHT);
     model.m[12] = state->flipperOriginX[side] + state->shakeX + (side ? 47.5f : 0);
     model.m[13] = state->flipperOriginY + state->shakeY;
@@ -6409,6 +6570,7 @@ static void BoardOutline(const Mesh *mesh, float width)
     bool opaque = sTex0Opaque, white = sTex0White;
     UseProgram(NXG_PROG_POKEMON);
     sU.mode = 1;
+    sU.alphaRef = 0; /* the board's cut-out: to pokemon.frag, how much of it dissolves */
     sState.blend = NXG_BLEND_NONE;
     sState.depth = NXG_DEPTH_TEST_ONLY;
     Material(1, 1, 1, width);
@@ -6621,7 +6783,8 @@ static float LostDepth(const NxTableBall *ball)
 
 static float BallScale(const NxTableBall *ball)
 {
-    return ball->scale * (gNxSettings.reduceMotion ? 1 : 1 - .75f * LostRamp(ball->lostTick, 32, 62));
+    return ball->scale * (sMouthOpen ? 1 - .5f * ball->mouth : 1)
+           * (gNxSettings.reduceMotion ? 1 : 1 - .75f * LostRamp(ball->lostTick, 32, 62));
 }
 
 static float BallFade(const NxTableBall *ball)
@@ -6674,6 +6837,13 @@ static bool BallPosition(const NxTableState *state, float p[3], float *base)
     p[2] = *base + BALL_RADIUS * BallScale(ball) + ball->lift + LostLift(ball->lostTick) - LostDepth(ball);
     // The open-ball tiles sit at the head of the upright beam. Lift
     // both halves together, keeping the contact shadow on the floor.
+    if (sMouthOpen)
+        for (int i = 0; i < 3; i++)
+        {
+            float t = ball->mouth, u = 1 - t;
+
+            p[i] = u * u * p[i] + 2 * u * t * sMouth[0][i] + t * t * sMouth[1][i];
+        }
     p[0] += 4 * ball->opening;
     p[2] += 20 * ball->opening;
     return !ball->hidden && BallFade(ball) > 0;
@@ -6856,6 +7026,8 @@ static void DrawBall(const NxTableState *state)
     float over = p[2] - base, scale = BallScale(&state->ball), fade = BallFade(&state->ball);
     /* Taken up into the saver's hands: from the floor to under it there. */
     float carried = fminf(1, state->ball.lift / 24), shadow = 1 - LostDepth(&state->ball) / 28;
+    if (sMouthOpen) /* (swallowed, it has none) */
+        shadow *= 1 - state->ball.mouth;
     shadow *= fabsf(1 - 2 * carried);
     if (carried > .5f)
         base += state->ball.lift, over -= state->ball.lift;
@@ -6995,25 +7167,33 @@ static uint8_t sBackglassFrom; /* the last thing it showed: NX_BACKGLASS_* */
 static NxGfxTexture *sPictureTex; /* the state's backglassPicture */
 static uint8_t sPicture[48 * 32 * 4];
 
-/* Whether the whole backglass is in the picture, with some room to spare
- * before it is used and none before it is left: it does not go back and forth
- * at the edge. */
-static bool BackglassInView(void)
+/* Whether the backglass shows what happens on the table: always in play,
+ * wherever the camera looks, so that it never changes as it comes into view. */
+static bool BackglassLive(void)
 {
-    float edge = sBackglassOn > 0 ? 1 : .96f;
+    return sBackglassFound && sTableModel != NULL && gNxSettings.pokemon3d && gNxSettings.remastered && !sFlightActive
+        && DisplayShown();
+}
 
-    if (!sBackglassFound || sTableModel == NULL || !gNxSettings.pokemon3d || !gNxSettings.remastered || sFlightActive
-        || !DisplayOnScreen())
-        return false;
+/* How much of the backglass is in the picture: 0 nothing, 1 some, 2 the
+ * whole of it, with some room to spare before it counts as whole and none
+ * before it stops: it does not go back and forth at the edge. */
+static int BackglassVisible(void)
+{
+    float edge = sBackglassSeen ? 1 : .96f;
+    int out[4] = {0}, whole = 1;
+
     for (int i = 0; i < 4; i++)
     {
         float p[3], q[4];
         BackglassPoint(i & 1 ? BACKGLASS_WIDTH : 0, i & 2 ? BACKGLASS_HEIGHT : 0, p);
         Transform(&sViewProjection, p, q);
-        if (q[3] <= 0 || fabsf(q[0] / q[3]) > edge || fabsf(q[1] / q[3]) > edge)
-            return false;
+        whole &= q[3] > 0 && fabsf(q[0]) <= edge * q[3] && fabsf(q[1]) <= edge * q[3];
+        out[0] += q[0] > q[3], out[1] += q[0] < -q[3], out[2] += q[1] > q[3], out[3] += q[1] < -q[3];
     }
-    return true;
+    if (whole)
+        return 2;
+    return out[0] < 4 && out[1] < 4 && out[2] < 4 && out[3] < 4;
 }
 
 bool NxTable_BackglassInView(void)
@@ -7049,17 +7229,19 @@ static void BackglassQuad(const float c[4][4])
     Tri(&sBackLeds, k[0], k[2], k[3]);
 }
 
-/* What happens on the table, on the backglass while it is in view, over the
- * logo with its light down: what the board's central display shows, or a
+/* What happens on the table, on the backglass, over the logo with its light
+ * down: what the board's central display shows, or a
  * picture of its own, twice as large. */
 static void DrawBackglass(const NxTableState *state)
 {
-    bool on = (sBackglassSeen = BackglassInView())
-              && (state->backglass == NX_BACKGLASS_SQUARE ? sLeds.indexCount != 0 : state->backglass == NX_BACKGLASS_PICTURE);
+    bool live = BackglassLive();
+    int visible = live ? BackglassVisible() : 0;
+    bool on = live && (state->backglass == NX_BACKGLASS_SQUARE ? sLeds.indexCount != 0 : state->backglass == NX_BACKGLASS_PICTURE);
     TableUniforms saved = sU;
     NxGfxState savedState = sState;
     const Mesh *from[] = {&sLeds, &sLedBars};
 
+    sBackglassSeen = visible == 2 && DisplayOnScreen();
     if (on)
         sBackglassFrom = state->backglass;
     if (on && sBackglassFrom == NX_BACKGLASS_PICTURE && memcmp(sPicture, state->backglassPicture, sizeof(sPicture)) != 0)
@@ -7068,7 +7250,7 @@ static void DrawBackglass(const NxTableState *state)
         NxGfx_Upload(sPictureTex, 0, 0, 0, LED_WIDTH, LED_HEIGHT, sPicture, 0);
     }
     sBackglassOn = fminf(1, fmaxf(0, sBackglassOn + (on ? 1 : -1) / 14.f));
-    if (sBackglassOn <= 0 || !sBackLeds.vertices)
+    if (sBackglassOn <= 0 || !sBackLeds.vertices || (live && !visible))
         return;
     sBackLeds.vertexCount = sBackLeds.indexCount = 0;
     sColour[3] = 128; /* (led.frag: the panel's own black) */
@@ -7795,6 +7977,9 @@ static void DrawShadowCasters(const NxTableState *state)
         memcpy(sDepthU.mvp, mvp.m, sizeof(sDepthU.mvp));
         DrawMesh(FlipperMesh(state, side));
     }
+    DrawGbDepth(state, &sLightViewProjection, true);
+    DrawGbBonusDepth(state, &sLightViewProjection, true);
+    memcpy(sDepthU.model, model.m, sizeof(sDepthU.model));
     if (Uploaded(&sCanopy))
     {
         Mat4 canopy = CanopyModel(state);
@@ -8074,6 +8259,9 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
         DrawMesh(&solidSides);
         DrawMesh(&sShop);
         DrawMesh(&sShopSign);
+        DrawGbDepth(state, &sViewProjection, false);
+        DrawGbBonusDepth(state, &sViewProjection, false);
+        memcpy(sDepthU.mvp, sU.mvp, sizeof(sDepthU.mvp));
         /* (The tower only in its place: rising, its shader cuts it at the front.) */
         if (sTable == 0 || (SkyPillar() && !state->towerShift))
             DrawMesh(&sModelLiveTops);
@@ -8121,6 +8309,8 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
     }
     else if (PoolBoard() && sTableModel)
         Textured(sLayerTex[0]);
+    else if ((GbTable() || GbBonusTable()) && sTableModel)
+        Textured(sModelRampTex);
     else
         FloorTextured();
     /* The floor has no cutout. Reuse its shape sampler for remastered detail. */
@@ -8152,6 +8342,12 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
     sU.emission = 0;
     if (sTableModel != NULL)
     {
+        /* (Before the ink, which stands on it.) */
+        if (GbTable() || GbBonusTable())
+        {
+            Textured(sModelRampTex);
+            DrawMesh(&sModelRampTops);
+        }
         BoardOutline(&solidSides, .38f);
         BoardOutline(&sShop, .38f);
         BoardOutline(&sShopSign, .38f);
@@ -8183,12 +8379,13 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
         }
 #endif
         Textured(sModelRampTex);
-        if (sU.rubyLight[0])
+        if (sU.rubyLight[0] && !GbTable())
             sU.mode = 5;
         /* Bonus cabinets use the spare ramp sheet for backlit artwork. */
         if (BonusCabinet())
             SetLight(false);
-        DrawMesh(&sModelRampTops);
+        if (!GbTable() && !GbBonusTable())
+            DrawMesh(&sModelRampTops);
         if (Uploaded(&sCanopy))
         {
             Mat4 canopy = CanopyModel(state);
@@ -8340,6 +8537,8 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
         DrawMesh(&sRampSides);
         DrawMesh(&sWalls);
     }
+    DrawGbRed(state);
+    DrawGbBonus(state);
     DrawDisplay(state);
     DrawBackglass(state);
 
@@ -8349,13 +8548,13 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
     DrawPlants(state, false);
     DrawBoulders(state, false);
     Finish(true);
-    if (sTable == 0 || sTable == 1)
+    if (!OnBonusBoard())
     {
         DrawLauncher(state);
         for (unsigned side = 0; side < 2; side++)
         {
             Mat4 local = Scaling(side ? -1 : 1, 1, 1);
-            local.m[12] = side ? 240 : 0;
+            local.m[12] = side ? GbTable() ? 239.5f : 240 : 0;
             Mat4 sling = Multiply(&model, &local);
             Model(&sling);
             float light = state->sling[side] ? 1.1f : 1;
@@ -8443,7 +8642,7 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
         DrawMesh(&sDecals);
     /* Standing sprites are flat cut-outs of things with volume: a little
      * depth towards the camera keeps them out of the walls they touch. */
-    if (sTable == 0 && sTableModel)
+    if ((sTable == 0 || GbTable()) && sTableModel)
         sState.depthSlope = -1, sState.depthBias = -4;
     else
         sState.depthSlope = -2, sState.depthBias = -64;
@@ -8510,8 +8709,13 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
             Mat4 flat = Translation(0, 0, 1.2f), press = Scaling(1, 1, .008f);
             flat = Multiply(&flat, &press);
             flat = Multiply(&flat, &sMons[i].model);
-            Material(.34f, .34f, .5f, .48f);
-            sU.mode = 0, sU.glow = 0;
+            const float *own = sBosses[k].tint;
+            bool plain = sTable == NX_TABLE_GB_SEEL; // of one colour (mode 1's ink, by its own)
+            if (plain)
+                Material(own[0], own[1], own[2], .48f);
+            else
+                Material(.34f, .34f, .5f, .48f);
+            sU.mode = plain, sU.glow = 0;
             sU.alphaRef = 1 - sBosses[k].drowned * sMons[i].fade;
             sState.depth = NXG_DEPTH_LEQUAL;
             Model(&flat);
@@ -9071,6 +9275,10 @@ static const struct
     {.74f, 10.3f, 20.0f}, /* Groudon */
     {.725f, 10.9f, 20.0f}, /* Rayquaza */
     {.74f, 10.0f, 17.4f}, /* Spheal */
+    {.42f, 10.1f, 18.4f}, /* the Game Boy's Red: Ruby's, not measured */
+    {.42f, 10.1f, 18.4f}, /* and Blue: the same */
+    /* Their five bonus boards: Groudon's, not measured either. */
+    {.74f, 10.3f, 20.0f}, {.74f, 10.3f, 20.0f}, {.74f, 10.3f, 20.0f}, {.74f, 10.3f, 20.0f}, {.74f, 10.3f, 20.0f},
 };
 #define SCENE_MS 11.2f      /* the scene's share of a 60th of a second, with some room */
 #define SCENE_FIXED_MS 3.3f /* of its time, what does not go with its size */
@@ -9137,7 +9345,7 @@ static void SceneSize(int width, int height, int *sceneWidth, int *sceneHeight, 
     /* Four fully shaded samples also smooth alpha-tested sprites, reflections
      * and lamps. The linear resolve at pixel centres averages each 2x2 block.
      * Keep manual resolutions, low-memory mode and native high-DPI output. */
-    if (sTable == 0 && gNxSettings.resolution == NX_RES_AUTO && *samples == 4 &&
+    if ((sTable == 0 || GbTable()) && gNxSettings.resolution == NX_RES_AUTO && *samples == 4 &&
         NxSettings_Art() == NX_ART_HQ && width <= 1920 && height <= 1080)
     {
         *sceneWidth = width * 2;
@@ -9373,6 +9581,8 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
         DumpPalette(frame);
     }
 #endif
+    UpdateGbRed(state);
+    UpdateGbBonus(state);
     UpdateBallRotation(&state->ball, frame->entered);
     UpdateTelevision(state, frame->entered);
     if (frame->entered)

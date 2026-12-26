@@ -7,6 +7,7 @@
 
 #include "fe_draw.h"
 #include "nx_classic.h"
+#include "nx_classic_look.h"
 #include "nx_gfx.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
@@ -79,6 +80,7 @@ bool NxClassic_Init(void)
 void NxClassic_Shutdown(void)
 {
     NxGfx_DestroyTexture(&sPicture);
+    NxClassicLook_Shutdown();
 }
 
 void NxClassic_Window(const NxClassicFrame *f, uint32_t out[240 * 160])
@@ -245,14 +247,21 @@ static void DrawPicture(const NxClassicView *v, int table, int scale, NxGfxTextu
     const int framed = v->width < table ? v->width : table;
     const float fw = (float)(framed * scale), fx = (float)((width - framed * scale) / 2);
     const float half = .5f / (float)v->height;
+    const NxClassicPicture picture = {.texture = sPicture, .textureWidth = TEXTURE_COLUMNS, .textureHeight = NX_CLASSIC_ROWS,
+                                      .uv = {0, 0, (float)v->width * px, (float)v->height * py},
+                                      .x = x, .y = y, .w = w, .h = h, .scale = scale};
+    NxClassicPicture framedPicture = picture;
 
     /* (one pixel left over goes all to the foot, or to the right) */
     DrawStrip(FILL_AT, v, half, half, 0, 0, (float)width, y, width, height);
     DrawStrip(FILL_AT, v, 1 - half, 1 - half, 0, y + h, (float)width, (float)height - y - h, width, height);
     DrawStrip(FILL_AT, v, 0, 1, 0, y, (float)width, h, width, height);
+    framedPicture.x = fx, framedPicture.w = fw;
+    framedPicture.uv[0] = (float)((v->width - framed) / 2) * px, framedPicture.uv[2] = framedPicture.uv[0] + (float)framed * px;
+    NxClassicLook_Back(&framedPicture, target, width, height);
     if (fx > 0 || y > 0)
         DrawFrame(v, scale, fx, y, fw, h, target, width, height);
-    NxTable_DrawImageOver(sPicture, (float[4]){0, 0, (float)v->width * px, (float)v->height * py}, x, y, w, h, width, height);
+    NxClassicLook_Picture(&picture, width, height);
 }
 
 /* Whether a sprite crosses the table's sides, or the GBA screen's. */

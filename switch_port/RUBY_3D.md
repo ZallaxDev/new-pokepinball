@@ -182,6 +182,25 @@ the two idle frames alternate (1 in 25 games), preview with `IDLE_VARIANT=1`.
 Preview with `sh switch_port/scripts/ruby_actor_preview.sh catchid<game ID>`,
 and add `BOARD=sapphire` for the Sapphire board.
 
+### The Game Boy's wild encounters
+
+A Pokémon of the Game Boy's tables that Ruby and Sapphire have as a wild
+encounter keeps that figure (`CatchSpecies` in `bridge/nx_board_bridge.c`).
+The others have only `assets/gb_catch/NAME.json`, their two poses:
+[gb_catch_models.py](scripts/gb_catch_models.py) puts them on the Pokédex's
+model, with everything mended there, and its header says the keys, which are a
+card's. The entry is as the others', `catch/1000` + National − 1, so
+`catch/N` with N from 1000 on is what only those tables need. `box` is where the
+sprite's drawing sits, written with the player's ROM
+(`PINBALL_GB_ROM=FILE gb_catch_models.py --measure NAME`), so that the build
+does not need it. Pose beside the sprite with:
+
+```bash
+PINBALL_GB_ROM=FILE python3 scripts/pose_gb_catch.py show NAME OUT.png
+```
+
+On those tables the debug action `catchid` takes the National number minus 1.
+
 ## Adding a Pokémon
 
 1. **Capture a reference.** Find the sprite group in
@@ -202,7 +221,9 @@ and add `BOARD=sapphire` for the Sapphire board.
    file for all the platforms that is not part of the program
    ([`models_pack.py`](scripts/models_pack.py) has its format,
    [`nx_models.c`](src/nx_models.c) reads it): nothing of the ROM may be in
-   it. For one that is always on a main board, add its name to `SET_SRCS` in
+   it. What only the Game Boy's tables use goes into `models-gb.pack` instead,
+   which nothing may depend on: whoever lacks their ROM never has it (`GB_BOSS_NAMES`
+   and `GB_PACK_ENTRIES` in `switch_port/Makefile`). For one that is always on a main board, add its name to `SET_SRCS` in
    `switch_port/Makefile` and to `NX_SET_*` (`include/nx_table_models.h`,
    with its name in `NxSetModel_Load`), and in `scripts/ruby_models.py` a
    matching `pack_to()` call in `models()`; the GLBs are passed by position, the decoder
@@ -290,7 +311,7 @@ the tools call it `egg_NAME`. Without its JSON the sprite stays.
 
 ## The Pokédex
 
-Each of the 205 stands as its model comes and turns on itself, once every 9 seconds (still with `reduce_motion`). There are no poses or gestures. [`dex_models.py`](scripts/dex_models.py) packs them all into one entry of `models.pack`, and [`fe_dex_model.c`](src/fe_dex_model.c) reads one species at a time on a thread, so that changing the selection does not stop the picture. The model is lit and inked by `fe_model`, with the light of the wild encounters, in a multisampled picture of its own that the page lays on the stage.
+Each of the 205, and of the 103 of the Game Boy's 151 that are not among them, stands as its model comes and turns on itself, once every 9 seconds (still with `reduce_motion`). There are no poses or gestures. [`dex_models.py`](scripts/dex_models.py) packs the 205 into one entry of `models.pack` and the 103 into one of `models-gb.pack`, and [`fe_dex_model.c`](src/fe_dex_model.c) reads one species at a time on a thread, so that changing the selection does not stop the picture. The model is lit and inked by `fe_model`, with the light of the wild encounters, in a multisampled picture of its own that the page lays on the stage.
 
 The source is the GLB the boards already use, or `assets/dex/NAME.glb` for the species that are on no board. The mends of the board's JSON (`skip`, `paint`, `tints`...) are taken over, and `assets/dex/NAME.json` holds what only the Pokédex needs: arms lowered, a model that did not look ahead (`yaw`), a long body laid along a curve (`path`). The header of the script lists the keys. To mend one, change its JSON and build: only that species is packed again. A `box` that lowers arms must end below the head and leave out loose pieces beside them (`part`, `island`); check the head from behind too. Where the "arms" are not arms (Staryu's points), set `"arms": 0`.
 
@@ -298,7 +319,7 @@ Eyes that look like cut paper, or an iris over its lid, are an iris the source l
 
 ## The cards
 
-The boards' framed pictures (evolution choice, "caught!", banners and the bonus boards' results) show the model in place of the 48 x 32 portrait, in the same frame, on white, posed and framed as the portrait is. The chosen card's model sways about 6° each way and the others stay still, all of them with `reduce_motion`. Unseen species keep the "?", and `pokemon_3d 0` the portrait.
+The boards' framed pictures (evolution choice, "caught!", banners and the bonus boards' results) show the model in place of the 48 x 32 portrait, in the same frame, on white, posed and framed as the portrait is (a [Game Boy's](POKEMON_3D.md#red-and-blue) as that game's own portrait). The chosen card's model sways about 6° each way and the others stay still, all of them with `reduce_motion`. Unseen species keep the "?", and `pokemon_3d 0` the portrait.
 
 `assets/card/NAME.json` holds each pose, over the Pokédex's configuration of the same model:
 

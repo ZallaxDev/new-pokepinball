@@ -40,14 +40,19 @@ bool NxAndroid_IsPicked(const char *path);
 bool NxAndroid_Install(const char *path, const char *sha256);
 int NxAndroid_InstallAnswer(void);
 
-/* The phone's own vibrator (nx_rumble.c, Rumble.java): what it can do (0
- * none, 1 on and off only, 2 with its strength, 3 knocks of the vibrator's
- * own at a strength); a knock of ms milliseconds where its length can be
- * chosen, at strength 1-255 (level 1-3 where the strength cannot be set);
- * the game's motor stopped (a knock of the vibrator's own plays out); a
- * stop, at once. */
+/* Android's vibrators (nx_rumble.c, Rumble.java): what the device's own can
+ * do (0 none, 1 on and off only, 2 with its strength, 3 knocks of the
+ * vibrator's own at a strength, 4 clicks of the maker's own); where the
+ * connected controllers' rumble goes, looked at again, and what they are; a
+ * knock there of ms milliseconds where its length can be chosen, at strength
+ * 1-255 (level 1-3 where the strength cannot be set); the game's motor
+ * stopped (a knock may play out); a stop, at once. */
+#define NX_RUMBLE_DEVICE 1
+#define NX_RUMBLE_PADS 2
 int NxAndroid_RumbleKind(void);
-void NxAndroid_RumbleStart(int ms, int strength, int level);
+int NxAndroid_RumbleRoute(char *pads, size_t size);
+void NxAndroid_RumbleDevice(char *name, size_t size);
+void NxAndroid_RumbleStart(int where, int ms, int strength, int level);
 void NxAndroid_RumbleEnd(void);
 void NxAndroid_RumbleStop(void);
 

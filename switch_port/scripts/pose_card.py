@@ -18,7 +18,9 @@
                                      the pose from the front, its left side and above
     pose_card.py bones NAME          its parts, bones and present pose
 
-Draws with the game's shader on an EGL context; no window.
+Draws with the game's shader on an EGL context; no window. The portraits of the
+Game Boy's Pokémon (dex_models.py's GB_NAMES) come from that game's ROM:
+PINBALL_GB_ROM=FILE.
 """
 import ctypes
 import json
@@ -61,7 +63,7 @@ def shader(kind, name):
     def text(path):
         return re.sub(r'#include "(.+)"', lambda m: text(path.parent / m[1]), path.read_text())
     it = GL.glCreateShader(kind)
-    GL.glShaderSource(it, "#version 450\n" + text(HERE / "shaders" / name))
+    GL.glShaderSource(it, "#version 450\n#define MED\n" + text(HERE / "shaders" / name))
     GL.glCompileShader(it)
     if not GL.glGetShaderiv(it, GL.GL_COMPILE_STATUS):
         raise RuntimeError(GL.glGetShaderInfoLog(it))
@@ -190,7 +192,23 @@ def mesh(name, card=None):
     return rows, triangles, atlas, config.get("tint", (1, 1, 1)), place[1] / place[3]
 
 
+def gb_portrait(name):
+    """Index and colours of its picture in the Game Boy's Pokédex (src/nx_gb_mons.c)."""
+    rom = Path(os.environ["PINBALL_GB_ROM"]).read_bytes()
+    def far(table):  # a pointer of three bytes in bank 4
+        a, b, bank = rom[4 * 0x4000 + (table & 0x3fff) + 3 * D.GB_NAMES.index(name):][:3]
+        return bank * 0x4000 + ((a | b << 8) & 0x3fff)
+    tiles = np.frombuffer(rom, "u1", 24 * 16, far(0x6b50)).reshape(4, 6, 8, 2)
+    second = np.frombuffer(rom, "u1", 24, far(0x6d15)).reshape(4, 6) & 1
+    bits = np.unpackbits(tiles, axis=-1).reshape(4, 6, 8, 2, 8)
+    index = bits[..., 0, :] + 2 * bits[..., 1, :] + 4 * second[..., None, None]
+    return index.transpose(0, 2, 1, 3).reshape(32, 48), np.frombuffer(rom, "<u2", 8, far(0x6eda))
+
+
 def portrait(name):
+    if name not in D.names()[:D.COUNT]:
+        index, colours = gb_portrait(name)
+        return cut_out(index, colours, False)
     text = (HERE.parent / "data/graphics/mon_portraits.inc").read_text()
     files = re.findall(r"mon_portraits/(\w+)_portrait.4bpp", text)
     file = HERE.parent / "graphics/mon_portraits" / (files[D.names().index(name)] + "_portrait.4bpp")
@@ -198,9 +216,13 @@ def portrait(name):
     colours = np.frombuffer(file.with_suffix(".gbapal").read_bytes(), "<u2")
     # As bridge/nx_frontend_bridge.c's NxFrontend_MonPortrait: 3 x 2 blocks of 2 x 2 tiles; colour 0 is clear.
     index = np.stack([tiles & 15, tiles >> 4], 1).reshape(2, 3, 2, 2, 8, 8).transpose(0, 2, 4, 1, 3, 5).reshape(32, 48)
+    return cut_out(index, colours, index == 0)
+
+
+def cut_out(index, colours, empty):
     rgb = np.stack([(colours[index] >> k & 31) * 255 // 31 for k in (0, 5, 10)], -1)
     # The white round the Pokémon is painted: what reaches it from the border.
-    white = (rgb.min(-1) >= 246) | (index == 0)
+    white = (rgb.min(-1) >= 246) | empty
     clear = np.zeros((34, 50), bool)
     clear[[0, -1]] = clear[:, [0, -1]] = True
     for _ in range(200):

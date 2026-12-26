@@ -43,6 +43,10 @@ static const NxBossModel *BossModel(unsigned boss)
  * its sprite. */
 bool NxTable_HasBoss(unsigned boss)
 {
+    static unsigned sOfGen;
+
+    if (sOfGen != NxModels_Generation()) /* (a new file: what the other lacked may be there) */
+        memset(sBossMissing, 0, sizeof(sBossMissing)), sOfGen = NxModels_Generation();
     return gNxSettings.pokemon3d && boss < NX_BOSS_COUNT && !sBossMissing[boss] && NxBossModel_Exists(boss);
 }
 
@@ -77,7 +81,7 @@ static void PrepareBoss(int table, unsigned i)
 {
     unsigned boss;
 
-    if (!gNxSettings.pokemon3d || table < 0 || table >= 8 || i >= sizeof kNxTableBosses[0])
+    if (!gNxSettings.pokemon3d || table < 0 || table >= (int)(sizeof kNxTableBosses / sizeof kNxTableBosses[0]) || i >= sizeof kNxTableBosses[0])
         return;
     boss = kNxTableBosses[table][i];
     if (boss < NX_BOSS_COUNT && NxBossModel_Exists(boss))
@@ -352,16 +356,6 @@ static bool MoveBoss(unsigned i, const NxBossModel *m, const NxTableBoss *boss, 
         }
     }
     return sBosses[i].fade > .02f;
-}
-
-static Mat4 TurnAbout(int axis, float angle)
-{
-    Mat4 m = Scaling(1, 1, 1);
-    int a = (axis + 1) % 3, b = (axis + 2) % 3;
-    m.m[4 * a + a] = m.m[4 * b + b] = cosf(angle);
-    m.m[4 * a + b] = sinf(angle);
-    m.m[4 * b + a] = -m.m[4 * a + b];
-    return m;
 }
 
 #ifdef SAPPHIRE_MODEL_MACHINE

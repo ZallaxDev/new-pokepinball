@@ -52,6 +52,8 @@ glass_copy    table.vert      glass_copy.frag
 display       table.vert      display.frag
 led           table.vert      led.frag
 flat          flat.vert       flat.frag
+classic_back  flat.vert       classic_back.frag
+classic_picture flat.vert     classic_picture.frag
 scale2x       quad.vert       scale2x.frag
 floor_shadow  quad.vert       floor_shadow.frag
 glow          quad.vert       glow.frag

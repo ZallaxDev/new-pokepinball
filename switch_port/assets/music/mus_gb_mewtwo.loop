@@ -1,0 +1,10 @@
+# mus_gb_mewtwo.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 170.3 bpm: 42 bars, from the bar at 18.427 s to the like one at 77.625 s.
+# Two of the original's rounds (25 bars) less 8 bars: its theme comes twice in
+# each, 8 bars apart, and this goes from a second time to a first one. A plain
+# jump just before the beat, no fade.
+loop_start = 883401     # 18.404 s
+loop_end = 3724974      # 77.604 s: from here on from loop_start
+gain_db = -4.6          # its level beside the game's sounds (its own: -18.4 dBFS RMS)
+method = hand

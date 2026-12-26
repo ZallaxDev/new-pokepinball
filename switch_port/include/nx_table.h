@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "nx_red_table.h"
+
 /*
  * The 3D table on one screen: what the bridge reads
  * from the game's state each frame on a board (bridge/nx_board_bridge.c), and
@@ -23,6 +25,7 @@ typedef struct
     float fallX, fallY; /* on past the drain's edge, where the game holds it */
     float lift;  /* above what it rolls on, its shadow left there */
     float scale; /* 1 = normal size */
+    float mouth; /* how far into Sharpedo's open mouth it is drawn, 0 to 1 */
     float spin;  /* radians */
     bool hidden;
     bool scriptedSpin; /* keep the capture animation aligned with its beam */
@@ -143,7 +146,7 @@ typedef struct
 
 enum { NX_ROPE_LEFT, NX_ROPE_STRAIGHT, NX_ROPE_RIGHT, NX_ROPE_LOOP, NX_ROPE_COUNT };
 
-#define NX_TABLE_MAX_BOSSES 12 /* eight Sapphire residents plus visitors and transitions */
+#define NX_TABLE_MAX_BOSSES 32 /* the Diglett of the Game Boy's bonus board and Dugtrio */
 
 /* A bonus board's Pokémon in 3D (include/nx_boss_models.h), in place of its
  * sprite. The renderer keeps each one's pose from frame to frame by slot. */
@@ -207,7 +210,7 @@ typedef struct
 
 typedef struct NxTableState
 {
-    int table; /* the game's field order: 0 Ruby, 1 Sapphire, ... */
+    int table; /* the game's field order: 0 Ruby, 1 Sapphire, ...; NX_TABLE_GB_RED */
     NxTableBall ball;
     uint8_t backglass; /* NX_BACKGLASS_* */
     uint8_t backglassPicture[48 * 32 * 4]; /* RGBA; clear where the logo shows through */
@@ -281,12 +284,16 @@ typedef struct NxTableState
         float tip;    /* 0 upright .. 1 lying across the gap */
         uint8_t pose; /* of its model: 0, 1 standing, 2 .. 4 thrown, 5 sat, 6 .. 9 teetering, 10 .. 12 lying */
     } nuzleaf;
+    NxGbRed gbRed; /* NX_TABLE_GB_RED's own */
+    NxGbBonus gbBonus; /* NX_TABLE_GB_DIGLETT's and the others' */
     unsigned bossCount, bossTick; /* the game's frames on this board */
     NxTableBoss bosses[NX_TABLE_MAX_BOSSES];
 } NxTableState;
 
 /* Whether a bonus board's Pokémon (NX_BOSS_*) is drawn in 3D. */
 bool NxTable_HasBoss(unsigned boss);
+/* Whether a table (NxTableState.table) has its model in this build. */
+bool NxTable_HasModel(int table);
 /* The wild encounter (its species, -1: none) and the NX_BOSS_* (NX_BOSS_COUNT:
  * none) that may come out soon, for their models to be read meanwhile. */
 void NxTable_Expect(int species, unsigned boss);

@@ -1,0 +1,765 @@
+# The Pokédex's second collection in German: the 151 of the Game Boy's Pokémon Pinball
+# (Red and Blue), by National number ([species] as ORDER.txt names it). scripts/texts.py
+# reads this; English has no table here, its texts come from the player's ROM of that game.
+#
+#   name      the official German names
+#   category  the official category, without the word Pokémon
+#   text      the entry, translated by us from the English one: one paragraph, no line breaks
+#
+# Names and categories: PokéAPI's pokemon_species_names.csv (github.com/PokeAPI/pokeapi,
+# data/v2/csv), the names of the official games, read 2026-12-25.
+
+[bulbasaur]
+name = Bisasam
+category = Samen
+text = Bei der Geburt wurde Bisasam ein seltsamer Samen auf den Rücken gepflanzt. Die Pflanze keimt und wächst mit ihm heran.
+
+[ivysaur]
+name = Bisaknosp
+category = Samen
+text = Wird die Knospe auf Bisaknosps Rücken groß, kann es sich anscheinend nicht mehr auf die Hinterbeine stellen.
+
+[venusaur]
+name = Bisaflor
+category = Samen
+text = Bisaflors Pflanze blüht, wenn sie Sonnenenergie aufnimmt. Es bleibt immer in Bewegung, um Sonnenlicht zu suchen.
+
+[charmander]
+name = Glumanda
+category = Echsen
+text = Glumanda mag es offensichtlich heiß. Wenn es regnet, soll Dampf aus seiner Schweifspitze strömen.
+
+[charmeleon]
+name = Glutexo
+category = Flammen
+text = Schwingt Glutexo seinen brennenden Schweif, treibt es die Temperatur in unerträgliche Höhen.
+
+[charizard]
+name = Glurak
+category = Flammen
+text = Glurak speit Feuer, das sogar Felsbrocken schmelzen kann. Es ist dafür bekannt, ungewollt Waldbrände auszulösen.
+
+[squirtle]
+name = Schiggy
+category = Minikröten
+text = Nach der Geburt schwillt Schiggys Rücken an und wird zu einem harten Panzer. Aus dem Maul sprüht es kräftig Schaum.
+
+[wartortle]
+name = Schillok
+category = Kröten
+text = Schillok lauert oft im Wasser auf arglose Beute. Schwimmt es schnell, hält es mit Bewegungen der Ohren das Gleichgewicht.
+
+[blastoise]
+name = Turtok
+category = Panzertier
+text = Turtok ist ein brutales Pokémon mit Hochdruck-Wasserdüsen am Panzer. Es nutzt sie für Tackles mit hohem Tempo.
+
+[caterpie]
+name = Raupy
+category = Wurm
+text = Raupys kurze Füße haben Saugnäpfe an den Spitzen. Damit klettert es unermüdlich Hänge und Wände hinauf.
+
+[metapod]
+name = Safcon
+category = Kokon
+text = Solange seine Hülle weich ist, kann man Safcon leicht angreifen, denn sein schwacher, zarter Körper ist dann ungeschützt.
+
+[butterfree]
+name = Smettbo
+category = Falter
+text = Im Kampf schlägt Smettbo rasend schnell mit den Flügeln und verteilt so hochgiftigen Staub in der Luft.
+
+[weedle]
+name = Hornliu
+category = Raupe
+text = Hornliu findet man oft in Wäldern, wo es Blätter frisst. Auf dem Kopf trägt es einen spitzen Giftstachel.
+
+[kakuna]
+name = Kokuna
+category = Kokon
+text = Kokuna kann sich kaum bewegen. Es kann nur seine Hülle härten, um sich vor Fressfeinden zu schützen.
+
+[beedrill]
+name = Bibor
+category = Giftbiene
+text = Bibor fliegt sehr schnell und greift mit den großen Giftstacheln an seinen Vorderbeinen und seinem Hinterleib an.
+
+[pidgey]
+name = Taubsi
+category = Kleinvogel
+text = Taubsi sieht man oft in Wäldern und Hainen. Dicht am Boden wirbelt es mit Flügelschlägen Sand auf, der die Sicht raubt.
+
+[pidgeotto]
+name = Tauboga
+category = Vogel
+text = Tauboga verteidigt sein weitläufiges Revier sehr entschlossen. Nach jedem Eindringling pickt es wild.
+
+[pidgeot]
+name = Tauboss
+category = Vogel
+text = Auf der Jagd gleitet Tauboss rasend schnell dicht über das Wasser und schnappt sich arglose Beute wie Karpador.
+
+[rattata]
+name = Rattfratz
+category = Maus
+text = Wenn Rattfratz angreift, beißt es in alles. Es ist klein und sehr flink, und man sieht es an vielen Orten.
+
+[raticate]
+name = Rattikarl
+category = Maus
+text = Mit seinen Schnurrhaaren hält Rattikarl das Gleichgewicht. Schneidet man sie ab, wird es offenbar langsamer.
+
+[spearow]
+name = Habitak
+category = Kleinvogel
+text = Habitak frisst Insekten im Grasland. Mit seinen kurzen Flügeln muss es sehr schnell schlagen, um in der Luft zu bleiben.
+
+[fearow]
+name = Ibitak
+category = Pickvogel
+text = Mit seinen riesigen, prächtigen Flügeln kann Ibitak in der Luft bleiben, ohne je zum Ausruhen landen zu müssen.
+
+[ekans]
+name = Rettan
+category = Schlange
+text = Rettan bewegt sich lautlos und heimlich. Die Eier von Vögeln wie Taubsi und Habitak verschlingt es im Ganzen.
+
+[arbok]
+name = Arbok
+category = Kobra
+text = Man munkelt, dass sich die grimmigen Warnzeichen auf Arboks Bauch von Gegend zu Gegend unterscheiden.
+
+[pikachu]
+name = Pikachu
+category = Maus
+text = Kommen mehrere Pikachu zusammen, kann sich ihre Elektrizität aufstauen und Gewitter auslösen.
+
+[raichu]
+name = Raichu
+category = Maus
+text = Raichus langer Schweif dient als Erdung. So schützt es sich vor seiner eigenen Hochspannung.
+
+[sandshrew]
+name = Sandan
+category = Maus
+text = Sandan gräbt sich in trockenen Gegenden fern vom Wasser tief in den Boden ein. Es kommt nur zur Nahrungs­suche heraus.
+
+[sandslash]
+name = Sandamer
+category = Maus
+text = Bei Gefahr rollt sich Sandamer zu einer Stachelkugel zusammen. So kann es rollend angreifen oder fliehen.
+
+[nidoran_f]
+name = Nidoran♀
+category = Giftdorn
+text = Nidoran♀ ist zwar klein, aber seine Giftstacheln machen es gefährlich. Das Weibchen hat kleinere Hörner.
+
+[nidorina]
+name = Nidorina
+category = Giftdorn
+text = Das Horn des Weibchens wächst langsam. Nidorina bevorzugt körperliche Angriffe wie Kratzen und Beißen.
+
+[nidoqueen]
+name = Nidoqueen
+category = Bohrer
+text = Nidoqueens harte Schuppen bieten starken Schutz. Mit seinem wuchtigen Körper führt es kraftvolle Attacken aus.
+
+[nidoran_m]
+name = Nidoran♂
+category = Giftdorn
+text = Nidoran♂ stellt die Ohren auf, um Gefahr zu spüren. Je größer seine Hörner, desto stärker das Gift, das es absondert.
+
+[nidorino]
+name = Nidorino
+category = Giftdorn
+text = Nidorino ist aggressiv und greift schnell an. Das Horn auf seinem Kopf sondert ein starkes Gift ab.
+
+[nidoking]
+name = Nidoking
+category = Bohrer
+text = Im Kampf schlägt Nidoking mit seinem starken Schweif zu, umschlingt die Beute und bricht ihr die Knochen.
+
+[clefairy]
+name = Piepi
+category = Feen
+text = Mit seinem zauberhaften, niedlichen Wesen hat Piepi viele Verehrer. Es ist selten und lebt nur in manchen Gegenden.
+
+[clefable]
+name = Pixi
+category = Feen
+text = Pixi ist ein scheues Feen-Pokémon, das man selten sieht. Sobald es Menschen spürt, läuft es weg und versteckt sich.
+
+[vulpix]
+name = Vulpix
+category = Fuchs
+text = Bei der Geburt hat Vulpix nur einen Schweif. Wenn es älter wird, teilt er sich von der Spitze her.
+
+[ninetales]
+name = Vulnona
+category = Fuchs
+text = Vulnona ist sehr klug und sehr rachsüchtig. Wer einen seiner vielen Schweife packt, riskiert einen tausendjährigen Fluch.
+
+[jigglypuff]
+name = Pummeluff
+category = Ballon
+text = Leuchten Pummeluffs riesige Augen auf, singt es eine rätselhaft sanfte Melodie, die seine Gegner in den Schlaf wiegt.
+
+[wigglytuff]
+name = Knuddeluff
+category = Ballon
+text = Knuddeluffs Körper ist weich und gummiartig. Wird es wütend, saugt es Luft ein und bläst sich zu gewaltiger Größe auf.
+
+[zubat]
+name = Zubat
+category = Fledermaus
+text = Zubat bildet Kolonien an Orten, an denen es immer dunkel ist. Mit Ultraschall erkennt es Ziele und nähert sich ihnen.
+
+[golbat]
+name = Golbat
+category = Fledermaus
+text = Hat Golbat einmal zugeschlagen, entzieht es dem Opfer unaufhörlich Energie, selbst wenn es zum Fliegen zu schwer wird.
+
+[oddish]
+name = Myrapla
+category = Unkraut
+text = Tagsüber hält Myrapla sein Gesicht im Boden vergraben. Nachts wandert es umher und sät seine Samen aus.
+
+[gloom]
+name = Duflor
+category = Unkraut
+text = Was aus Duflors Mund trieft, ist kein Speichel. Es ist ein Nektar, mit dem es Beute anlockt.
+
+[vileplume]
+name = Giflor
+category = Blumen
+text = Je größer Giflors Blüten­blätter, desto mehr giftigen Pollen enthalten sie. Sein großer Kopf ist schwer und kaum hochzuhalten.
+
+[paras]
+name = Paras
+category = Pilz
+text = Paras gräbt, um an Baumwurzeln zu saugen. Die Pilze auf seinem Rücken wachsen, indem sie dem Insekt Nährstoffe entziehen.
+
+[parasect]
+name = Parasek
+category = Pilz
+text = Parasek besteht aus Wirt und Parasit: Der Pilz hat die Kontrolle über das Insekt übernommen. Es bevorzugt feuchte Orte.
+
+[venonat]
+name = Bluzuk
+category = Insekt
+text = Bluzuk lebt im Schatten hoher Bäume und frisst dort Insekten. Nachts wird es von Licht angezogen.
+
+[venomoth]
+name = Omot
+category = Giftmotte
+text = Die staubartigen Schuppen auf Omots Flügeln zeigen durch ihre Farbe an, welche Arten von Gift es besitzt.
+
+[diglett]
+name = Digda
+category = Maulwurf
+text = Digda lebt etwa einen Meter unter der Erde und frisst dort Pflanzenwurzeln. Manchmal zeigt es sich an der Oberfläche.
+
+[dugtrio]
+name = Digdri
+category = Maulwurf
+text = Digdri ist ein Team aus Digda-Drillingen. Es gräbt 100 km tief unter der Erde und löst so gewaltige Erdbeben aus.
+
+[meowth]
+name = Mauzi
+category = Katzen
+text = Mauzi liebt runde Dinge. Jede Nacht streift es durch die Straßen und sucht nach verlorenem Kleingeld.
+
+[persian]
+name = Snobilikat
+category = Rassekatzen
+text = Snobilikats Fell hat zwar viele Bewunderer, doch als Haustier ist es schwierig, weil es launisch und gemein ist.
+
+[psyduck]
+name = Enton
+category = Enten
+text = Während das listige Enton seine Gegner mit leerem Blick einlullt, setzt es psychokinetische Kräfte ein.
+
+[golduck]
+name = Entoron
+category = Enten
+text = Man sieht Entoron oft elegant an Seeufern schwimmen. Häufig wird es mit dem japanischen Ungeheuer Kappa verwechselt.
+
+[mankey]
+name = Menki
+category = Schwein/Affe
+text = Menki wird äußerst schnell wütend. Eben noch ganz friedlich, schlägt es im nächsten Moment wild um sich.
+
+[primeape]
+name = Rasaff
+category = Schwein/Affe
+text = Rasaff ist immer wütend und obendrein hartnäckig. Es jagt seine Beute so lange, bis es sie gefangen hat.
+
+[growlithe]
+name = Fukano
+category = Welpen
+text = Fukano beschützt sein Revier sehr sorgsam. Es bellt und beißt, um Eindringlinge daraus zu vertreiben.
+
+[arcanine]
+name = Arkani
+category = Legendär
+text = Arkani wird seit alter Zeit für seine Schönheit bewundert. Es läuft so leichtfüßig, als hätte es Flügel.
+
+[poliwag]
+name = Quapsel
+category = Kaulquappen
+text = Mit seinen frisch gewachsenen Beinen kann Quapsel nicht rennen. Anscheinend schwimmt es lieber, als das Stehen zu üben.
+
+[poliwhirl]
+name = Quaputzi
+category = Kaulquappen
+text = Quaputzi kann im Wasser und an Land leben. An Land schwitzt es, damit sein Körper schleimig bleibt.
+
+[poliwrath]
+name = Quappo
+category = Kaulquappen
+text = Quappo beherrscht das Kraulen und das Brustschwimmen. Selbst die besten menschlichen Schwimmer überholt es mühelos.
+
+[abra]
+name = Abra
+category = Psi
+text = Abra kann Gedanken lesen. So erkennt es drohende Gefahr und bringt sich mit Teleport in Sicherheit.
+
+[kadabra]
+name = Kadabra
+category = Psi
+text = Kadabras Körper sendet besondere Alphawellen aus. Schon in seiner Nähe bekommt man davon Kopfschmerzen.
+
+[alakazam]
+name = Simsala
+category = Psi
+text = Simsalas Gehirn leistet mehr als ein Supercomputer. Sein Intelligenz­quotient soll bei 5.000 liegen.
+
+[machop]
+name = Machollo
+category = Kraftprotz
+text = Machollo liebt es, seine Muskeln aufzubauen. Es trainiert alle Arten von Kampfkunst, um noch stärker zu werden.
+
+[machoke]
+name = Maschock
+category = Kraftprotz
+text = Maschocks muskulöser Körper ist so stark, dass es seine Bewegungen nur mit einem Gürtel beherrscht, der seine Kraft drosselt.
+
+[machamp]
+name = Machomei
+category = Kraftprotz
+text = Mit seinen gewaltigen Muskeln teilt Machomei Schläge aus, die das Opfer bis hinter den Horizont befördern können.
+
+[bellsprout]
+name = Knofensa
+category = Blume
+text = Knofensa ist ein fleisch­fressendes Pokémon, das Insekten fängt und frisst. Mit den Wurzelfüßen saugt es die nötige Feuchtigkeit auf.
+
+[weepinbell]
+name = Ultrigaria
+category = Fliegentod
+text = Ultrigaria spuckt Giftpuder, um den Gegner bewegungsunfähig zu machen. Dann erledigt es ihn mit einem Schwall Säure.
+
+[victreebel]
+name = Sarzenia
+category = Fliegentod
+text = Sarzenia soll in riesigen Kolonien tief im Dschungel leben. Allerdings ist von dort noch nie jemand zurückgekehrt.
+
+[tentacool]
+name = Tentacha
+category = Quallen
+text = Tentacha treibt in seichten Meeren. Angler, die es versehentlich am Haken haben, bestraft es oft mit seiner brennenden Säure.
+
+[tentacruel]
+name = Tentoxa
+category = Quallen
+text = Normalerweise hält Tentoxa seine Tentakel kurz. Auf der Jagd streckt es sie aus, um Beute zu umschlingen und festzuhalten.
+
+[geodude]
+name = Kleinstein
+category = Gestein
+text = Kleinstein findet man auf Feldern und in Bergen. Oft hält man es für einen Felsen und tritt darauf oder stolpert darüber.
+
+[graveler]
+name = Georok
+category = Gestein
+text = Georok rollt Hänge hinunter, um voranzukommen. Es überrollt jedes Hindernis, ohne zu bremsen oder die Richtung zu ändern.
+
+[golem]
+name = Geowaz
+category = Urgestein
+text = Geowaz’ felsartiger Körper ist äußerst hart. Selbst Dynamit­explosionen übersteht es mühelos und unbeschadet.
+
+[ponyta]
+name = Ponita
+category = Feuerpferd
+text = Ponitas Hufe sind zehnmal härter als Diamanten. In kurzer Zeit kann es alles völlig platt trampeln.
+
+[rapidash]
+name = Gallopa
+category = Feuerpferd
+text = Gallopa misst sich sehr gern mit anderen. Es jagt allem nach, was schnell ist, weil es auf ein Wettrennen hofft.
+
+[slowpoke]
+name = Flegmon
+category = Schnarcher
+text = Flegmon ist unglaublich langsam und schwer von Begriff. Greift man es an, spürt es den Schmerz erst nach 5 Sekunden.
+
+[slowbro]
+name = Lahmus
+category = Symbiose
+text = Das Muschas, das sich an Flegmons Schweif festgesetzt hat, soll sich von den Essensresten seines Wirts ernähren.
+
+[magnemite]
+name = Magnetilo
+category = Magnet
+text = Magnetilo schwebt, indem es die Schwerkraft aufhebt. Es taucht ohne Vorwarnung auf und setzt Attacken wie Donnerwelle ein.
+
+[magneton]
+name = Magneton
+category = Magnet
+text = Magneton besteht aus mehreren verbundenen Magnetilo. Sie tauchen häufig auf, wenn Sonnenflecken aufflammen.
+
+[farfetchd]
+name = Porenta
+category = Wildenten
+text = Die Lauchstange, die Porenta hält, ist seine Waffe. Es führt sie ganz ähnlich wie ein Schwert aus Metall.
+
+[doduo]
+name = Dodu
+category = Duovogel
+text = Dodu ist ein Vogel, der schlecht fliegt, dafür aber schnell läuft. Es hinterlässt riesige Fußabdrücke.
+
+[dodrio]
+name = Dodri
+category = Trivogel
+text = Mit seinen drei Gehirnen führt Dodri komplizierte Pläne aus. Während zwei Köpfe schlafen, bleibt einer wach.
+
+[seel]
+name = Jurob
+category = Seehund
+text = Das vorstehende Horn auf Jurobs Kopf ist sehr hart. Damit rammt es sich durch dickes Eis.
+
+[dewgong]
+name = Jugong
+category = Seehund
+text = Jugong speichert Wärme in seinem Körper. Selbst in eiskaltem Wasser schwimmt es gleichmäßig mit 15 km/h.
+
+[grimer]
+name = Sleima
+category = Schlamm
+text = Sleima taucht an schmutzigen Orten auf. Es gedeiht, indem es verseuchten Schlamm aufsaugt, den Fabriken ablassen.
+
+[muk]
+name = Sleimok
+category = Schlamm
+text = Sleimok ist dick mit dreckigem, widerlichem Schlamm bedeckt. Es ist so giftig, dass sogar seine Fußspuren Gift enthalten.
+
+[shellder]
+name = Muschas
+category = Muschel
+text = Muschas’ harte Schale wehrt jede Art von Angriff ab. Nur wenn sie offen steht, ist es verwundbar.
+
+[cloyster]
+name = Austos
+category = Muschel
+text = Wird Austos angegriffen, schießt es seine Hörner in schnellen Salven ab. Sein Inneres hat noch nie jemand gesehen.
+
+[gastly]
+name = Nebulak
+category = Gas
+text = Das gasförmige Nebulak ist fast unsichtbar. Es hüllt sein Ziel ein und schläfert es ein, ohne dass es etwas merkt.
+
+[haunter]
+name = Alpollo
+category = Gas
+text = Weil Alpollo durch feste Mauern gleiten kann, soll es aus einer anderen Dimension stammen.
+
+[gengar]
+name = Gengar
+category = Schatten
+text = Bei Vollmond ahmt Gengar gern die Schatten von Menschen nach und lacht über ihren Schreck.
+
+[onix]
+name = Onix
+category = Felsnatter
+text = Während Onix wächst, härten die Gesteinsteile seines Körpers aus. Sie ähneln dann Diamanten, sind aber schwarz.
+
+[drowzee]
+name = Traumato
+category = Hypnose
+text = Traumato schläfert Gegner ein und frisst dann ihre Träume. Von schlechten Träumen wird es gelegentlich krank.
+
+[hypno]
+name = Hypno
+category = Hypnose
+text = Sieht Hypno einem Gegner in die Augen, setzt es eine Mischung aus Psycho-Attacken wie Hypnose und Konfusion ein.
+
+[krabby]
+name = Krabby
+category = Krabben
+text = Krabbys Scheren sind nicht nur starke Waffen. Beim Seitwärtsgehen hält es mit ihnen auch das Gleichgewicht.
+
+[kingler]
+name = Kingler
+category = Kneifer
+text = Kinglers große Schere drückt mit 10.000 PS zu. Weil sie so riesig ist, lässt sie sich aber nur schwer einsetzen.
+
+[voltorb]
+name = Voltobal
+category = Ball
+text = Voltobal findet man meist in Kraftwerken. Man hält es leicht für einen Pokéball, und viele bekamen schon einen Schlag.
+
+[electrode]
+name = Lektrobal
+category = Ball
+text = Lektrobal speichert elektrische Energie unter sehr hohem Druck. Oft explodiert es beim kleinsten Anlass oder ganz ohne Grund.
+
+[exeggcute]
+name = Owei
+category = Ei
+text = Owei werden oft mit Eiern verwechselt. Stört man sie, sammeln sie sich schnell und greifen im Schwarm an.
+
+[exeggutor]
+name = Kokowei
+category = Palmfrucht
+text = Der Legende nach fällt Kokowei in seltenen Fällen einer seiner Köpfe ab und lebt dann als Owei weiter.
+
+[cubone]
+name = Tragosso
+category = Einsam
+text = Weil Tragosso seinen Schädelhelm nie abnimmt, hat noch niemand das wahre Gesicht dieses Pokémon gesehen.
+
+[marowak]
+name = Knogga
+category = Knochenfan
+text = Der Knochen in seiner Hand ist Knoggas wichtigste Waffe. Es wirft ihn geschickt wie einen Bumerang, um Ziele auszuschalten.
+
+[hitmonlee]
+name = Kicklee
+category = Kicker
+text = Hat Kicklee es eilig, werden seine Beine immer länger. Dann läuft es geschmeidig mit besonders langen, federnden Schritten.
+
+[hitmonchan]
+name = Nockchan
+category = Puncher
+text = Nockchan scheint nichts zu tun, teilt dabei aber blitzschnelle Schlagserien aus, die man unmöglich sehen kann.
+
+[lickitung]
+name = Schlurp
+category = Schlecker
+text = Schlurps Zunge lässt sich ausstrecken wie die eines Chamäleons. Leckt es Gegner ab, hinterlässt das ein Kribbeln.
+
+[koffing]
+name = Smogon
+category = Giftwolken
+text = Weil Smogon mehrere Arten giftiger Gase in seinem Körper speichert, explodiert es leicht ohne Vorwarnung.
+
+[weezing]
+name = Smogmog
+category = Giftwolken
+text = Wo zwei Arten von Giftgas zusammenkommen, können 2 Smogon über viele Jahre zu einem Smogmog verschmelzen.
+
+[rhyhorn]
+name = Rihorn
+category = Stachler
+text = Rihorns massige Knochen sind 1000-mal härter als die eines Menschen. Mühelos schleudert es einen Anhänger durch die Luft.
+
+[rhydon]
+name = Rizeros
+category = Bohrer
+text = Rizeros ist durch eine panzer­artige Haut geschützt. So kann es in rund 2000 °C heißer, flüssiger Lava leben.
+
+[chansey]
+name = Chaneira
+category = Ei
+text = Chaneira ist selten und schwer zu finden. Es soll allen Glück bringen, denen es gelingt, eines zu bekommen.
+
+[tangela]
+name = Tangela
+category = Ranken
+text = Tangelas ganzer Körper ist in breite Ranken gehüllt, die an Seetang erinnern. Beim Gehen wackeln sie hin und her.
+
+[kangaskhan]
+name = Kangama
+category = Muttertier
+text = Bis es 3 Jahre alt ist, wagt sich Kangamas Junges nur selten aus dem schützenden Beutel seiner Mutter.
+
+[horsea]
+name = Seeper
+category = Drachen
+text = Seeper ist dafür bekannt, fliegende Insekten von der Wasser­oberfläche aus mit gezielten Tintenstrahlen abzuschießen.
+
+[seadra]
+name = Seemon
+category = Drachen
+text = Seemon kann rückwärts schwimmen, indem es schnell mit den flügelartigen Brustflossen und dem kräftigen Schweif schlägt.
+
+[goldeen]
+name = Goldini
+category = Goldfisch
+text = Goldinis Schwanzflosse wallt wie ein elegantes Ballkleid. Das hat ihm den Spitznamen „Wasserkönigin“ eingebracht.
+
+[seaking]
+name = Golking
+category = Goldfisch
+text = Im Herbst, zur Laichzeit, sieht man Golking kraftvoll Flüsse und Bäche hinaufschwimmen.
+
+[staryu]
+name = Sterndu
+category = Sternform
+text = Sterndu ist ein rätselhaftes Pokémon. Jedes Körperteil, das es im Kampf verliert, lässt es mühelos nachwachsen.
+
+[starmie]
+name = Starmie
+category = Mysteriös
+text = Der Kern in Starmies Mitte leuchtet in den sieben Farben des Regenbogens. Manche Menschen schätzen ihn als Edelstein.
+
+[mr_mime]
+name = Pantimos
+category = Sperren
+text = Stört man Pantimos bei seiner Pantomime, ohrfeigt es den Störenfried mit seinen breiten Händen.
+
+[scyther]
+name = Sichlor
+category = Mantis
+text = Sichlor ist flink und schnell wie ein Ninja. So kann es den Eindruck erwecken, es gäbe mehrere Sichlor.
+
+[jynx]
+name = Rossana
+category = Humanotyp
+text = Rossana wiegt beim Gehen verführerisch die Hüften. Es kann Menschen dazu bringen, im Gleichtakt mitzutanzen.
+
+[electabuzz]
+name = Elektek
+category = Elektro
+text = Elektek lebt meist in der Nähe von Kraftwerken. Streunt es davon, kann es in Städten große Stromausfälle verursachen.
+
+[magmar]
+name = Magmar
+category = Brenner
+text = Magmars Körper brennt ständig mit einem orangefarbenen Schein. So kann es sich zwischen Flammen perfekt verstecken.
+
+[pinsir]
+name = Pinsir
+category = Kneifkäfer
+text = Kann Pinsir seine Beute nicht mit den Zangen zerquetschen, wirbelt es sie herum und schleudert sie mit Wucht fort.
+
+[tauros]
+name = Tauros
+category = Wildbullen
+text = Hat Tauros einen Gegner im Visier, stürmt es wütend los und peitscht dabei seinen Körper mit seinen langen Schweifen.
+
+[magikarp]
+name = Karpador
+category = Fisch
+text = In ferner Vergangenheit war Karpador etwas stärker als seine furchtbar schwachen Nachfahren von heute.
+
+[gyarados]
+name = Garados
+category = Grausam
+text = Garados sieht man in freier Wildbahn selten. Es ist riesig und bösartig und kann in seiner Wut ganze Städte zerstören.
+
+[lapras]
+name = Lapras
+category = Transport
+text = Lapras wurde so stark gejagt, dass es fast ausgestorben ist. Es kann Menschen über das Wasser tragen.
+
+[ditto]
+name = Ditto
+category = Transform
+text = Ditto kann den Gencode eines Gegners kopieren und sich so augenblicklich in ein Ebenbild dieses Gegners verwandeln.
+
+[eevee]
+name = Evoli
+category = Evolutions
+text = Evolis Gencode ist unregelmäßig. Ist es der Strahlung von Elementsteinen ausgesetzt, kann es mutieren.
+
+[vaporeon]
+name = Aquana
+category = Blubbblasen
+text = Aquana lebt nahe am Wasser. Sein langer Schweif trägt eine Flosse und wird oft für den einer Meerjungfrau gehalten.
+
+[jolteon]
+name = Blitza
+category = Blitz
+text = Blitza sammelt negative Ionen aus der Atmosphäre, um Blitze mit 10.000 Volt abzufeuern.
+
+[flareon]
+name = Flamara
+category = Feuer
+text = Speichert Flamara Wärme in seinem Körper, kann seine Temperatur auf über 870 °C steigen.
+
+[porygon]
+name = Porygon
+category = Virtuell
+text = Porygon ist ein Pokémon, das ganz aus Programmcode besteht. Es kann sich im Cyberspace frei bewegen.
+
+[omanyte]
+name = Amonitas
+category = Spiralen
+text = Amonitas ist längst ausgestorben, kann aber in seltenen Fällen genetisch aus Fossilien wiederbelebt werden.
+
+[omastar]
+name = Amoroso
+category = Spiralen
+text = Amoroso ist ein Pokémon der Urzeit. Es starb aus, als es wegen seiner schweren Schale keine Beute mehr fangen konnte.
+
+[kabuto]
+name = Kabuto
+category = Schaltier
+text = Kabuto wurde aus einem Fossil wiederbelebt, das man dort fand, wo vor Urzeiten der Meeresgrund war.
+
+[kabutops]
+name = Kabutops
+category = Schaltier
+text = Kabutops’ glatte Form ist ideal zum Schwimmen. Es schlitzt Beute mit den Klauen auf und saugt ihr die Körpersäfte aus.
+
+[aerodactyl]
+name = Aerodactyl
+category = Fossil
+text = Aerodactyl ist ein wildes Pokémon der Urzeit. Mit Reißzähnen, die gezackt sind wie eine Säge, geht es dem Gegner an die Kehle.
+
+[snorlax]
+name = Relaxo
+category = Tagträumer
+text = Relaxo ist sehr faul. Es frisst und schläft nur. Je mehr sein runder Körper an Masse gewinnt, desto träger wird es.
+
+[articuno]
+name = Arktos
+category = Eis
+text = Arktos ist ein legendäres Vogel-Pokémon. Es soll Todgeweihten erscheinen, die sich in eisigen Bergen verirrt haben.
+
+[zapdos]
+name = Zapdos
+category = Elektro
+text = Zapdos ist ein legendäres Vogel-Pokémon. Es soll aus den Wolken auftauchen und dabei gewaltige Blitze herabschleudern.
+
+[moltres]
+name = Lavados
+category = Flammen
+text = Lavados ist als legendärer Feuervogel bekannt. Jeder Schlag seiner Flügel lässt blendend helle Flammen auflodern.
+
+[dratini]
+name = Dratini
+category = Drachen
+text = Dratini galt lange als Sagengestalt, bis man vor Kurzem eine kleine Kolonie entdeckte, die unter Wasser lebt.
+
+[dragonair]
+name = Dragonir
+category = Drachen
+text = Dragonir ist ein mystisches Pokémon, das eine sanfte Aura ausstrahlt. Es hat die Fähigkeit, das Klima zu verändern.
+
+[dragonite]
+name = Dragoran
+category = Drachen
+text = Dragoran ist ein Meeres-Pokémon, das man äußerst selten sieht. Es soll so intelligent sein wie ein Mensch.
+
+[mewtwo]
+name = Mewtu
+category = Genmutanten
+text = Ein Wissenschaftler erschuf Mewtu nach jahrelangen grauenvollen Experimenten, bei denen er Gene spleißte und DNA veränderte.
+
+[mew]
+name = Mew
+category = Neue Art
+text = Mew ist so selten, dass viele Fachleute es noch immer für ein Trugbild halten. Weltweit haben es nur wenige Menschen gesehen.

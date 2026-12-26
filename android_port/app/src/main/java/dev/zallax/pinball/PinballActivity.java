@@ -32,11 +32,24 @@ public class PinballActivity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         String args = getIntent().getStringExtra("args");
-        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        if (!debuggable || args == null || args.trim().isEmpty()) {
+        if (!debuggable() || args == null || args.trim().isEmpty()) {
             return new String[0];
         }
         return args.trim().split("\\s+");
+    }
+
+    private boolean debuggable() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    /**
+     * Test runs too: how the screen is held, whatever the phone's sensor says
+     * (ActivityInfo's values: --ei orientation 0 lying, 1 standing). adb
+     * cannot turn every phone's screen.
+     */
+    @Override
+    public void setRequestedOrientation(int orientation) {
+        super.setRequestedOrientation(debuggable() ? getIntent().getIntExtra("orientation", orientation) : orientation);
     }
 
     @Override
@@ -70,14 +83,7 @@ public class PinballActivity extends SDLActivity {
     public int controllers() {
         int count = 0;
         for (int id : InputDevice.getDeviceIds()) {
-            InputDevice device = InputDevice.getDevice(id);
-            if (device == null || device.isVirtual()
-                    || device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
-                continue;
-            }
-            int sources = device.getSources();
-            if ((sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
-                    || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK) {
+            if (Rumble.isController(InputDevice.getDevice(id))) {
                 count++;
             }
         }
@@ -124,7 +130,7 @@ public class PinballActivity extends SDLActivity {
         }
     }
 
-    /* ── Rumble: the phone's vibrator (Rumble.java), for the native side ── */
+    /* ── Rumble: Android's vibrators (Rumble.java), for the native side ── */
 
     private Rumble rumble;
 
@@ -135,13 +141,26 @@ public class PinballActivity extends SDLActivity {
         return rumble;
     }
 
-    /** Rumble.NONE, ON_OFF, AMPLITUDE or PRIMITIVE. */
+    /** Rumble.NONE, ON_OFF, AMPLITUDE, PRIMITIVE or CLICKS. */
     public int rumbleKind() {
         return rumble().kind();
     }
 
-    public void rumbleStart(int ms, int strength, int level) {
-        rumble().start(ms, strength, level);
+    /** Where the controllers' goes (Rumble.DEVICE, PADS), looked at again. */
+    public int rumbleRoute() {
+        return rumble().route();
+    }
+
+    public String rumblePads() {
+        return rumble().padNames();
+    }
+
+    public String rumbleDevice() {
+        return Rumble.deviceName();
+    }
+
+    public void rumbleStart(int where, int ms, int strength, int level) {
+        rumble().start(where, ms, strength, level);
     }
 
     public void rumbleEnd() {

@@ -29,3 +29,17 @@ the songs are made and dropped in.
 | mus_bonus_field_groudon.flac | Groudon's bonus stage (remastered) | Zallax | CC BY-NC-SA 4.0 |
 | mus_bonus_field_kyogre.flac | Kyogre's bonus stage (remastered) | Zallax | CC BY-NC-SA 4.0 |
 | mus_bonus_field_rayquaza.flac | Rayquaza's bonus stage (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_field_blue.flac | Blue table, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_field_red.flac | Red table, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_catch_red.flac | Catch 'Em mode and Evolution, Red table, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_catch_blue.flac | Catch 'Em mode and Evolution, Blue table, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_dugtrio.flac | Diglett's bonus board, Dugtrio, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_diglett.flac | Diglett's bonus board, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_gastly.flac | The ghosts' bonus board, Gastly, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_gengar.flac | The ghosts' bonus board, Gengar, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_haunter.flac | The ghosts' bonus board, Haunter, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_mewtwo.flac | Mewtwo's bonus board, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_meowth.flac | Meowth's bonus board, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_seel.flac | Seel's bonus board, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_map_move.flac | The map move, Red and Blue tables, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |
+| mus_gb_table_select.flac | Table select, Red and Blue, Game Boy (remastered) | Zallax | CC BY-NC-SA 4.0 |

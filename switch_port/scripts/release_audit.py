@@ -212,11 +212,11 @@ ROM_SHA1 = {"9fec81ce2c5df589e0371a0bf2f92a5fe8db730b"}
 # Packs, by their first bytes.
 PACK_MAGIC = {
     b"PINBALLR": "game.pack: the game's data, made from the ROM on the player's device",
-    b"PINBALLM": "models.pack: the 3D Pokémon, downloaded by the game and never shipped",
+    b"PINBALLM": "models.pack or models-gb.pack: the 3D Pokémon, downloaded by the game and never shipped",
     b"IPK1": "intro.pack: the intro's pictures, recorded from the ROM",
 }
 # Packs that hold the game's pictures, by name (boards.pack is a menu-style pack).
-GAME_PACKS = {"game.pack", "intro.pack", "boards.pack", "room.pack", "dex.pack", "models.pack"}
+GAME_PACKS = {"game.pack", "intro.pack", "boards.pack", "room.pack", "dex.pack", "models.pack", "models-gb.pack"}
 OUR_PACKS = {b"FMP1": ("menu.pack", PORT / "art/menu/png", ".png", "menu_pack.py"),
              b"NXS1": ("sfx.pack", PORT / "art/sfx", ".wav", "sfx_pack.py")}
 MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tga", ".ico", ".icns", ".svg", ".psd", ".xcf",

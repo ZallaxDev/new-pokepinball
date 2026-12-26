@@ -27,7 +27,7 @@ SDL_LIBS := -L$(SDL2_MINGW)/lib -lmingw32 -lSDL2main -lSDL2
 LDFLAGS := -g -mwindows -static-libgcc
 # zlib and winpthreads (clock_gettime) linked in: only SDL2.dll goes beside the
 # program. Windows' own HTTPS for the models' download (nx_http_win.c).
-LIBS := $(SDL_LIBS) -l:libz.a -l:libwinpthread.a -lm $(if $(IMPORT),-lwinhttp -lcomdlg32 -lole32)
+LIBS := $(SDL_LIBS) -l:libz.a -l:libwinpthread.a -lm -lcomdlg32 -lole32 -luuid -lshlwapi $(if $(IMPORT),-lwinhttp)
 TARGET := $(BUILD)/pinballnx.exe
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c

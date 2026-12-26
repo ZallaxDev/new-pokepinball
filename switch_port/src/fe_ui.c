@@ -649,9 +649,9 @@ void FeUi_Prompts(const int *buttons, const char *const *words, int count, float
 
 void FeUi_Steps(int now, const char *name, float y)
 {
-    enum { STEPS = 3 };
+    enum { STEPS = 4 };
     /* (The step's name no wider than leaves room for the prompts beside it.) */
-    const float r = 20, gap = 34, size = FeUi_FitSize(name, gFeUi.land ? gFeUi.w * .3f : gFeUi.w - 420, 26, FE_FONT_BLACK);
+    const float r = 20, gap = 34, size = FeUi_FitSize(name, gFeUi.land ? gFeUi.w * .3f : gFeUi.w - 494, 26, FE_FONT_BLACK);
     const float named = 12 + FeUi_TextWidth(name, size, FE_FONT_BLACK);
     float w = STEPS * 2 * r + (STEPS - 1) * gap + named + 56, x = gFeUi.land ? 40 : (gFeUi.w - w) / 2;
     FeCol track = FE_HEX(0xdde5f2, 1), pale = FE_HEX(0x8592ad, 1);

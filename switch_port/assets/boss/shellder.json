@@ -1,0 +1,55 @@
+{
+ "anchor": [
+  0,
+  0
+ ],
+ "texture": 512,
+ "tall": 17,
+ "ref": "rest",
+ "shadow": [
+  8,
+  7
+ ],
+ "poses": {
+  "rest": {
+   "tilt": 0.4,
+   "ahead": 6.8,
+   "lift": -1
+  },
+  "left": {
+   "from": "rest",
+   "roll": -0.14,
+   "yaw": -0.12,
+   "ease": 3
+  },
+  "right": {
+   "from": "rest",
+   "roll": 0.14,
+   "yaw": 0.12,
+   "ease": 3
+  },
+  "hit": {
+   "from": "rest",
+   "hide": [
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     2
+    ],
+    1
+   ],
+   "scale": 1.12,
+   "flat": 0.86,
+   "ease": 2
+  }
+ },
+ "frames": {
+  "0": "rest",
+  "1": "left",
+  "2": "right",
+  "3": "hit"
+ }
+}

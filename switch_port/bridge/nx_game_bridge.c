@@ -26,6 +26,7 @@
 #include "constants/board/rayquaza_states.h"
 #include "constants/board/spheal_states.h"
 #include "constants/board/bonus_board.h"
+#include "constants/bg_music.h"
 #include "constants/pinball_inputs.h"
 #include "platform/dma.h"
 #include "platform/framedraw.h"
@@ -33,16 +34,19 @@
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
+#include "fe_dex_gb.h"
 #include "fe_update.h"
 #include "fe_options.h"
 #include "fe_board.h"
 #include "fe_guide.h"
 #include "fe_unlock.h"
+#include "fe_quit.h"
 #include "nx_classic.h"
 #ifdef ONLINE
 #include "online_run.h"
 #endif
 #include "nx_music.h"
+#include "nx_gb_music.h"
 #include "nx_buttons.h"
 #include "nx_platform.h"
 #include "nx_profile.h"
@@ -187,6 +191,9 @@ static u16 PauseKeys(u16 keys, int *quitFrames)
     switch (FeBoard_PauseAction())
     {
     case FE_PAUSE_CONTINUE:
+        // (The press that chose it is not the table's: B nudges there, and A
+        // would answer a question the pause was over.)
+        NxPlatform_MaskKeys(A_BUTTON | B_BUTTON);
         return B_BUTTON;
     case FE_PAUSE_SAVE_QUIT:
         gCurrentPinballGame->pauseMenuCursorIndex = 0;
@@ -200,6 +207,10 @@ static u16 PauseKeys(u16 keys, int *quitFrames)
 }
 
 #include "nx_classic_keys.h"
+#include "nx_gb_red.h"
+#include "nx_gb_walls.h"
+
+#include "nx_gameboy_bridge.h"
 
 // The saved game's mode, in a byte of the save the game does not use (its
 // saves hold 0xFF there: new).
@@ -207,17 +218,27 @@ static u16 PauseKeys(u16 keys, int *quitFrames)
 
 void Platform_GameSaved(void)
 {
-    SAVED_CLASSIC = gNxClassic;
+    if (gGbTable) // (saved apart: this byte is still Ruby's or Sapphire's game's)
+        GbRed_GameSaved();
+    else
+        SAVED_CLASSIC = gNxClassic;
 }
 
 // A game starts in the mode chosen, or goes on in the one it was saved in.
 static bool8 sSavedGame; // the game on the board was taken up again from a save
 static unsigned sGameNumber; // one more for each game started (the guide's FeGuideGame.game)
 
+static bool8 sContinue; // the game forgets it as it loads the board
+
+// A game started after this frame's ChooseMode (the Game Boy page's own).
+void NxGame_Starts(bool8 continued)
+{
+    sContinue = continued;
+}
+
 static void ChooseMode(void)
 {
     static u16 sState;
-    static bool8 sContinue; // the game forgets it as it loads the board
 
     if (gMain.mainState != STATE_GAME_MAIN)
         sContinue = gMain.continueFromSave;
@@ -227,6 +248,8 @@ static void ChooseMode(void)
         sGameNumber++;
         FeBoard_NewGame();
         gNxClassic = sSavedGame ? SAVED_CLASSIC == 1 : gNxSettings.classic;
+        if (gGbTable && getenv("PINBALL_GB_CLASSIC") == NULL) // (its own classic mode is the emulator's; a test may ask for a plain picture of it)
+            gNxClassic = FALSE;
     }
     if (gMain.mainState == STATE_GAME_IDLE) // the title's demonstration
         gNxClassic = FALSE;
@@ -299,6 +322,7 @@ static u16 GameKeys(void)
     }
     sQuitFrames = 0;
     keys = NxFrontend_MenuBack(keys, &pressed);
+    keys = NxFrontend_DexKeys(keys, pressed);
     // The updates' screen, over the title menu or the options.
     if (FeUpdate_IsOpen())
     {
@@ -347,6 +371,8 @@ static u16 GameKeys(void)
         NxPlatform_SetInputContext(NX_INPUT_SCREEN);
         return DemoKeys(keys, pressed);
     }
+    if (!sRecording)
+        NxGameBoyBridge_Keys(&keys, pressed);
     NxButtons_Now(&buttons, gNxClassic);
     // The keyboard's Tab. (Never a controller's button, which is that key too:
     // it has the pause's line and the title menu's.)
@@ -366,16 +392,17 @@ static u16 GameKeys(void)
     }
     if (gNxClassic)
         return ClassicKeys(keys, NxClassic_Buttons());
-    // The zone change's question: A travels, B stays (the game's keys).
+    // The zone change's question: A travels, B stays (the game's keys), START
+    // pauses as anywhere else.
     if (gCurrentPinballGame != NULL && gCurrentPinballGame->boardState == MAIN_BOARD_STATE_TRAVEL_MODE
         && gCurrentPinballGame->boardSubState == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE
         && gCurrentPinballGame->modeAnimTimer >= 145)
-        return keys & (A_BUTTON | B_BUTTON);
+        return keys & (A_BUTTON | B_BUTTON | START_BUTTON);
     // The next bonus stage's question, the same (B would nudge otherwise).
     if (gCurrentPinballGame != NULL && gCurrentPinballGame->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE
         && gCurrentPinballGame->boardSubState == BOSS_HOLE_SUBSTATE_AWAIT_CONFIRMATION
         && gCurrentPinballGame->modeAnimTimer >= 145)
-        return keys & (A_BUTTON | B_BUTTON);
+        return keys & (A_BUTTON | B_BUTTON | START_BUTTON);
     // The shop (and the evolution choice) take the D-pad and B, as on the GBA.
     if (gCurrentPinballGame != NULL && gCurrentPinballGame->portraitDisplayState == PORTRAIT_DISPLAY_MODE_SHOP)
         return ShopKeys(keys) & KEYS_MASK & ~(L_BUTTON | R_BUTTON);
@@ -434,6 +461,38 @@ static bool8 ShowUnlocks(void)
     NxProfile_Flush(true); // (what was shown is not shown again)
     NxPlatform_MaskHeldKeys(); // (the press that closed it is not the next screen's)
     return TRUE;
+}
+
+/* "Close the game?" (fe_quit.h): the title waits with its music, as above,
+ * and no key of it is the title's. */
+static bool8 AskToClose(void)
+{
+    u16 previous = 0xFFFF;
+
+    if (!FeQuit_IsOpen())
+        return FALSE;
+    NxPlatform_SetTableButtons(false);
+    NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+    while (FeQuit_IsOpen())
+    {
+        u16 keys;
+
+        m4aSoundMain();
+        m4aSoundVSync();
+        if (!NxPlatform_EndFrame(sFrame))
+            longjmp(sExit, 1);
+        keys = NxPlatform_Keys();
+        if (FeQuit_Update(keys & ~previous))
+            longjmp(sExit, 1);
+        previous = keys;
+    }
+    NxPlatform_MaskHeldKeys();
+    return TRUE;
+}
+
+static bool8 ShowGameBoy(void)
+{
+    return NxPlatform_EndFrame(sFrame);
 }
 
 /* PINBALL_SONGS="FRAME:SONG,...": songs or sound effects started at those
@@ -505,6 +564,15 @@ static void PlayTestSongs(void)
  *   catchcascoon,
  *   catchwailmer,
  *   jirachi                Jirachi's catch mode; again: it comes out (then catchhit, caught)
+ *   mewdue                 a Game Boy table's catch mode where Mew may come (1 in 16)
+ *   gbleft gbright         a Game Boy table: a blow on that side's Diglett (or Poliwag, Psyduck)
+ *   gbevo gbget gbnone     its three evolution arrows, its three catch ones, or none of the six
+ *   gbcaughtN              its species N caught
+ *   gbupgrade gblife       the three lanes lit: a better ball; an extra ball
+ *   gbentriesN gbslot      N entries of this ball counted; the slot won, as with its four lights
+ *   gbprizeN               the slot, while it turns: that prize (prize_definitions.h)
+ *   gbwild                 how many times each comes in 1,600 catches (the log)
+ *   gblog                  its state (the log)
  *   catchidN               set the preview encounter (species ID N) before revealing the tiles
  *   lift                   Sapphire: raise a new egg in the hatch machine
  *   hatchidN               the egg breaks and species N (an egg one) comes out
@@ -549,6 +617,7 @@ static void PlayTestSongs(void)
  *   evoitemK.P             (after evomode) the item K (0 to 9) appears at the board's
  *                          place P (0 to 7)
  *   evowell                (after evomode) its items skipped: the centre hole opens
+ *   evoidN                 as evomode, with species N
  *   evolve                 (after evomode) the evolution itself, its items skipped
  *   party                  five Pokémon that can evolve and the evolution
  *                          arrows lit (then "shop": the evolution choice) */
@@ -639,7 +708,8 @@ static void RunDebugAction(const char *name, size_t length)
     }
     if (gMain.mainState != STATE_GAME_MAIN || game == NULL
         || (gMain.selectedField >= MAIN_FIELD_COUNT && !IS("timeup") && !IS("lowtime") && !IS("bonuswin") && !IS("bosscatch")
-            && !IS("sphealnets") && !IS("dusclopsnow") && !IS("kecleonhit") && !IS("kecleonscope") && !IS("bossbeaten") && !IS("bosstaken")))
+            && !IS("sphealnets") && !IS("dusclopsnow") && !IS("kecleonhit") && !IS("kecleonscope") && !IS("bossbeaten") && !IS("bosstaken")
+            && !IS("gbstrike") && !IS("gbnearly") && !IS("gblog") && !(ON_GB_BONUS && strncmp(name, "ball", 4) == 0)))
         return;
     NxLog_Write(NX_LOG_INFO, "debug action %.*s", (int)length, name);
     if ((IS("aerodactyl") || IS("totodile")) && gMain.selectedField == FIELD_RUBY)
@@ -681,6 +751,13 @@ static void RunDebugAction(const char *name, size_t length)
     }
     else if (IS("catchmode"))
         RequestBoardStateTransition(MAIN_BOARD_STATE_CATCH_EM_MODE);
+    else if (IS("mewdue") && gGbTable) // a Game Boy table's catch mode, with all that Mew asks for but the luck
+    {
+        gGbState.mewtwoWins = 2;
+        game->area = GbSpecies_RouletteArea(7);
+        game->catchArrowProgress = 3; // (what the mode takes its arrows from)
+        RequestBoardStateTransition(MAIN_BOARD_STATE_CATCH_EM_MODE);
+    }
     else if (IS("jirachi")) // Jirachi's catch mode; again: it comes out, without the banner
     {
         if (game->boardState != MAIN_BOARD_STATE_JIRACHI_CATCH_MODE)
@@ -767,9 +844,13 @@ static void RunDebugAction(const char *name, size_t length)
         RequestBoardStateTransition(MAIN_BOARD_STATE_TRAVEL_MODE);
     else if (IS("travelleft") || IS("travelright")) // a travel lane taken: the next area, or the one after
         game->travelRolloverTriggerHitZone = IS("travelleft") ? TRAVEL_ROLLOVER_TRIGGER_HIT_ZONE_LEFT : TRAVEL_ROLLOVER_TRIGGER_HIT_ZONE_RIGHT;
-    else if (IS("evomode")) // Wurmple's evolution: its items to collect
+    else if (IS("evomode") || (length > 5 && length < 9 && memcmp(name, "evoid", 5) == 0)) // an evolution (Wurmple's, or that one's): its items to collect
     {
-        game->currentSpecies = SPECIES_WURMPLE;
+        int evolving = IS("evomode") ? SPECIES_WURMPLE : DebugSpecies(name + 5, length - 5);
+
+        if (evolving < 0)
+            return;
+        game->currentSpecies = evolving;
         RequestBoardStateTransition(MAIN_BOARD_STATE_EVO_MODE);
     }
     else if (length == 10 && memcmp(name, "evoitem", 7) == 0 && name[7] >= '0' && name[7] <= '9' && name[8] == '.'
@@ -1018,6 +1099,8 @@ static void RunDebugAction(const char *name, size_t length)
     }
     else if (IS("bumperhit") && gMain.selectedField == FIELD_RUBY)
         game->linooneSideBumperHitFlag = SIDE_COLLISION_LEFT;
+    else if (IS("pondhit") && gMain.selectedField == FIELD_RUBY) // one of the pond's bumpers (or a Voltorb) struck
+        game->bumperHitCountdown = 2;
     else if (IS("leaf") && gMain.selectedField == FIELD_RUBY)
     {
         game->chikoritaFlashActive = TRUE;
@@ -1078,8 +1161,10 @@ static void RunDebugAction(const char *name, size_t length)
     {
         static const u8 kParty[] = {SPECIES_ZIGZAGOON, SPECIES_LOTAD, SPECIES_WURMPLE, SPECIES_SHROOMISH, SPECIES_ARON};
 
+        static const u8 kGbParty[ARRAY_COUNT(kParty)] = {4 - 1, 133 - 1, 25 - 1, 16 - 1, 1 - 1}; // Charmander, Eevee, Pikachu, Pidgey, Bulbasaur
+
         for (unsigned i = 0; i < ARRAY_COUNT(kParty); i++)
-            game->evolvablePartySpecies[i] = kParty[i];
+            game->evolvablePartySpecies[i] = ON_GB_BOARD ? kGbParty[i] : kParty[i];
         game->evolvablePartySize = ARRAY_COUNT(kParty);
         game->evoArrowProgress = 3;
         game->evolutionShopActive = TRUE;
@@ -1131,6 +1216,40 @@ static void RunDebugAction(const char *name, size_t length)
         else
             game->bossHitFlashTimer = gMain.selectedField == FIELD_GROUDON ? 39 : gMain.selectedField == FIELD_KYOGRE ? 8 : 9;
     }
+    else if (length == 8 && strncmp(name, "gbbonus", 7) == 0 && gGbTable // on a Game Boy table: that bonus board
+             && name[7] >= '0' && name[7] < '0' + GB_BONUS_COUNT)
+    {
+        gGbState.nextBonus = name[7] - '0';
+        game->nextBonusField = FIELD_DUSCLOPS;
+        TransitionToBonusField();
+    }
+    else if (IS("gbstrike") && ON_GB_BONUS)
+        GbBonus_Strike();
+    else if (IS("gbnearly") && ON_GB_BONUS)
+        GbBonus_Nearly();
+    else if (IS("gblog"))
+        ON_GB_BOARD ? GbRed_Log() : GbBonus_Log();
+    else if ((IS("gbleft") || IS("gbright")) && ON_GB_BOARD)
+        GbRed_StrikeDiglett(IS("gbright"));
+    else if ((IS("gbevo") || IS("gbget") || IS("gbnone")) && ON_GB_BOARD)
+        game->evoArrowProgress = IS("gbevo") ? 3 : 0, game->catchArrowProgress = IS("gbget") ? 3 : 0;
+    else if (length > 8 && length < 12 && memcmp(name, "gbcaught", 8) == 0 && ON_GB_BOARD)
+    {
+        game->currentSpecies = DebugSpecies(name + 8, length - 8);
+        RegisterCaptureOrEvolution(0);
+    }
+    else if (IS("gbupgrade") && ON_GB_BOARD)
+        game->ballPowerUpAnimActive = TRUE, game->gBallUpgradeFxTimer = 60;
+    else if (length > 9 && length < 13 && memcmp(name, "gbentries", 9) == 0 && ON_GB_BOARD)
+        gGbState.entries = atoi(name + 9) % 101;
+    else if (IS("gbslot") && ON_GB_BOARD)
+        game->allHolesLit = TRUE, game->allHolesLitBlinkTimer = 126;
+    else if (IS("gblife") && ON_GB_BOARD)
+        game->oneUpAnimTimer = 90;
+    else if (length > 7 && length < 10 && memcmp(name, "gbprize", 7) == 0 && ON_GB_BOARD)
+        game->prizeId = atoi(name + 7), game->outcomeFrameCounter = 100, game->prizeSelected = TRUE;
+    else if (IS("gbwild") && ON_GB_BOARD)
+        GbRed_LogWild();
     else if (IS("lowtime")) // the mode's countdown about to run low
         game->eventTimer = TICKS_FOR_TIME(0, 31);
     else if (IS("sphealnets")) // Spheal's board: three Spheal and five balls in the net
@@ -1307,8 +1426,19 @@ void VBlankIntrWait(void)
     {
         FeGuideGame guide;
 
+        bool8 closed;
+
+        if (AskToClose())
+            keys = GameKeys();
         if (ShowUnlocks())
             keys = GameKeys();
+        // The Red and Blue tables, from the field select: the game waits there.
+        if (NxGameBoyBridge_Run(ShowGameBoy, &closed))
+        {
+            if (closed)
+                longjmp(sExit, 1);
+            keys = GameKeys();
+        }
 
         GuideGame(&guide);
         FeGuide_Frame(&guide);
@@ -1375,11 +1505,13 @@ void NxBridge_MusicBgm(NxMusicBgm *out)
 
     Platform_GetBgm(&bgm);
     out->song = bgm.song;
+    out->table = GbMusic_Song(bgm.song);
     out->starts = bgm.starts;
     out->playing = bgm.playing;
     out->paused = bgm.paused;
     out->volume = bgm.volume;
     out->classic = gNxClassic && gMain.mainState == STATE_GAME_MAIN;
+    out->blends = bgm.song == MUS_TABLE_SELECT; // (its two pages: nx_gb_music.c)
 }
 
 bool8 Platform_BgmMuted(void)

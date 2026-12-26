@@ -17,8 +17,8 @@ GAME_AUTHOR := ZallaxDev
 # The version, always three numbers, and the build's number (Android's
 # versionCode): raise that one with every build given out. The title screen
 # shows both.
-GAME_VERSION := 1.0.0
-GAME_VERSION_CODE := 2
+GAME_VERSION := 2.0.0
+GAME_VERSION_CODE := 3
 ANDROID_ID := dev.zallax.newpokepinball
 # The game's page, whose address the title menu shows beside the version.
 GAME_SITE := https://newpokepinball.com

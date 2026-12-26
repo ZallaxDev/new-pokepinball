@@ -116,10 +116,11 @@ void FeStep_Bar(const FeStepCard *c, float y, float part, const char *left, bool
     FeUi_Text(percent, FE_ID, c->cx + bw / 2 - 4, y + 88, 34, FE_FONT_BLACK, FE_NAVY, 1, 1);
 }
 
-void FeStep_Button(const char *word, float cx, float cy, float room)
+static void Button(int button, const char *word, float cx, float cy, float h, float size, float room)
 {
-    const float h = 108, side = 58, glyph = FeUi_GlyphWidth(FE_BTN_A, 54), gap = glyph > 0 ? 22 : 0;
-    float size = 42, text = FeUi_TextWidth(word, size, FE_FONT_BLACK), w, x;
+    const bool main = button == FE_BTN_A;
+    const float side = h * .54f, g = h / 2, glyph = FeUi_GlyphWidth(button, g), gap = glyph > 0 ? h * .2f : 0;
+    float text = FeUi_TextWidth(word, size, FE_FONT_BLACK), w, x;
 
     if (text + glyph + gap + side * 2 > room)
     {
@@ -127,9 +128,33 @@ void FeStep_Button(const char *word, float cx, float cy, float room)
         text = FeUi_TextWidth(word, size, FE_FONT_BLACK);
     }
     w = text + glyph + gap + side * 2, x = cx - (text + glyph + gap) / 2;
-    FeUi_Shadow(FeUi_T(cx, cy + 10), w, h, h / 2, 24, FE_HEX(0x0a1430, .3f));
-    FeUi_Selected(FeUi_T(cx, cy), w, h, h / 2, 1);
-    FeUi_Glyph(FE_BTN_A, x + glyph / 2, cy, 54, 1);
-    FeUi_Text(word, FE_ID, x + glyph + gap, cy, size, FE_FONT_BLACK, FE_WHITE, 0, 1);
-    FeUi_Hit(FE_HIT_BUTTON, FE_BTN_A, cx, cy, w, h * 1.2f);
+    if (main)
+    {
+        FeUi_Shadow(FeUi_T(cx, cy + 10), w, h, h / 2, 24, FE_HEX(0x0a1430, .3f));
+        FeUi_Selected(FeUi_T(cx, cy), w, h, h / 2, 1);
+    }
+    else
+        FeUi_Box(FeUi_T(cx, cy), w, h, h / 2, FE_WHITE, FE_HEX(0xf4f7fc, 1), FE_HEX(0xc3cfe4, 1), 3, 1);
+    FeUi_Glyph(button, x + glyph / 2, cy, g, 1);
+    FeUi_Text(word, FE_ID, x + glyph + gap, cy, size, FE_FONT_BLACK, main ? FE_WHITE : FE_STEP_GREY, 0, 1);
+    FeUi_Hit(FE_HIT_BUTTON, button, cx, cy, w, h * 1.2f);
+}
+
+void FeStep_Button(const char *word, float cx, float cy, float room)
+{
+    Button(FE_BTN_A, word, cx, cy, 108, 42, room);
+}
+
+void FeStep_Other(const char *word, float cx, float cy, float room)
+{
+    Button(FE_BTN_B, word, cx, cy, 80, 32, room);
+}
+
+const char *FeStep_Megabytes(char out[24], uint64_t bytes)
+{
+    char number[16];
+
+    FeText_Tenths(number, sizeof(number), (unsigned)((bytes * 10 + 500000) / 1000000));
+    FeTextf(TX_FORMAT_MEGABYTES, out, 24, number);
+    return out;
 }

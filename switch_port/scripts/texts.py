@@ -14,6 +14,8 @@ The Pokédex's names, categories and entries are in texts/dex/CODE.txt, one
 [species] each (include/constants/species.h's names, in small letters):
 name, category and text. English has no table there: its come from the
 game. What one lacks shows in English too, and is reported with the rest.
+The 151 of the Game Boy's game (include/fe_dex_gb.h) are the same in
+texts/dex_gb/CODE.txt, by National number; their order is ORDER.txt's there.
 
 A key shop.title is TX_SHOP_TITLE in the code (include/fe_text.h): FeText() of
 it, or FeTextf() if the text has {values}. English is the reference. What a
@@ -120,19 +122,28 @@ def dex_species():
     return [found[i] for i in range(DEX_COUNT)]
 
 
-def read_dex(code):
-    """{(species, field): (text, line)}, from texts/dex/CODE.txt if there is one."""
-    path, table, species = os.path.join(ROOT, 'dex', code + '.txt'), {}, None
+def dex_gb_species():
+    """The Game Boy game's species, by National number: bulbasaur, ivysaur..."""
+    return [line for _, line in lines(os.path.join(ROOT, 'dex_gb', 'ORDER.txt'))]
+
+
+# The Pokédex's collections: the folder of each in texts/ and its species.
+DEX = {'dex': dex_species, 'dex_gb': dex_gb_species}
+
+
+def read_dex(code, folder='dex'):
+    """{(species, field): (text, line)}, from texts/FOLDER/CODE.txt if there is one."""
+    path, table, species = os.path.join(ROOT, folder, code + '.txt'), {}, None
     if not os.path.exists(path):
         return table
-    known = set(dex_species())
+    known = set(DEX[folder]())
     for number, line in lines(path):
         head = re.fullmatch(r'\[(' + NAME + r')\]', line)
         entry = re.fullmatch(r'(' + NAME + r')[ \t]*=[ \t]*(.*)', line)
         if head:
             species = head[1]
             if species not in known:
-                error(path, number, f'{species} is not one of the Pokédex\'s species (include/constants/species.h)')
+                error(path, number, f'{species} is not one of the Pokédex\'s species (include/constants/species.h; dex_gb: ORDER.txt)')
         elif not entry or species is None:
             error(path, number, 'not "[species]", nor "name|category|text = text" inside one')
         elif entry[1] not in DEX_FIELDS:
@@ -179,15 +190,18 @@ def read_all():
             if mine != english:
                 what = [f'{{{v}}} is missing' for v in sorted(english - mine)] + [f'{{{v}}} is not in the English' for v in sorted(mine - english)]
                 error(path, number, f'{key}: ' + ', '.join(what))
-    if os.path.exists(os.path.join(ROOT, 'dex', 'en.txt')):
-        error(os.path.join(ROOT, 'dex', 'en.txt'), 1, 'English\'s Pokédex comes from the game: no table')
-    for file in sorted(os.listdir(os.path.join(ROOT, 'dex'))) if os.path.isdir(os.path.join(ROOT, 'dex')) else []:
-        if file.endswith('.txt') and file[:-4] not in tables:
-            error(os.path.join(ROOT, 'dex', file), 1, 'its language is not in languages.txt')
-    dex = {code: read_dex(code) for code in tables if code != 'en'}
+    for folder in DEX:
+        path = os.path.join(ROOT, folder)
+        if os.path.exists(os.path.join(path, 'en.txt')):
+            error(os.path.join(path, 'en.txt'), 1, 'English\'s Pokédex comes from the game: no table')
+        for file in sorted(os.listdir(path)) if os.path.isdir(path) else []:
+            if file.endswith('.txt') and file != 'ORDER.txt' and file[:-4] not in tables:
+                error(os.path.join(path, file), 1, 'its language is not in languages.txt')
+    dex = {folder: {code: read_dex(code, folder) for code in tables if code != 'en'} for folder in DEX}
     font = font_letters()
     every = [(code, os.path.join(ROOT, code + '.txt'), table) for code, table in tables.items()]
-    every += [(code, os.path.join(ROOT, 'dex', code + '.txt'), {'.'.join(k): v for k, v in table.items()}) for code, table in dex.items()]
+    every += [(code, os.path.join(ROOT, folder, code + '.txt'), {'.'.join(k): v for k, v in table.items()})
+              for folder in DEX for code, table in dex[folder].items()]
     for code, path, table in every:
         for key, (text, number) in table.items():
             lacks = sorted({c for c in text if c != '\n' and ord(c) not in font})
@@ -318,7 +332,8 @@ def header(out):
     text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', f'#ifndef {guard}', f'#define {guard}', '#include <stdio.h>', '']
     if not SET:
         text += [f'#define FE_LANGUAGE_COUNT {len(languages)}',
-                 f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */', '']
+                 f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */',
+                 f'#define FE_DEX_GB_TEXTS {len(dex_gb_species())} /* the same, of the Game Boy game */', '']
     text += ['enum', '{', f'    {PREFIX}_NONE,']
     text += [f'    {identifier(k)},' for k in plain]
     # Not for FeText(): their values would be left out.
@@ -375,21 +390,24 @@ def tables_c(out, report):
         write(out, '\n'.join(text + ['};', '']))
         write(report, ''.join(line + '\n' for line in missing_lines))
         return
-    text += ['};', '', '/* The Pokédex\'s name, category and text of each species; NULL: the game\'s, in English. */',
-             'const char *const kFeDexTexts[FE_LANGUAGE_COUNT][FE_DEX_TEXTS][3] = {']
-    species = dex_species()
-    for code, _, _ in languages:
-        mine = dex.get(code, {})
-        text.append('    {')
-        for s in species:
-            text.append('        {' + ', '.join(c_string(mine[(s, f)][0]) if (s, f) in mine else 'NULL' for f in DEX_FIELDS) + '},')
-        text.append('    },')
-        lacks = [f'{s}.{f}' for s in species for f in DEX_FIELDS if (s, f) not in mine]
-        if code != 'en' and lacks:
-            missing_lines.append(f'texts/dex/{code}.txt: warning: {len(lacks)} of {len(species) * len(DEX_FIELDS)} Pokédex texts missing, shown in English:')
-            missing_lines += ['    ' + k for k in lacks[:SHOWN]]
-            if len(lacks) > SHOWN:
-                missing_lines.append(f'    ... (all of them: switch_port/scripts/texts.py missing {code})')
+    text += ['};', '', '/* The Pokédex\'s name, category and text of each species; NULL: the game\'s, in English. */']
+    for folder, size in (('dex', 'FE_DEX_TEXTS'), ('dex_gb', 'FE_DEX_GB_TEXTS')):
+        if folder != 'dex':
+            text += ['};', '']
+        text.append(f'const char *const {"kFeDexTexts" if folder == "dex" else "kFeDexGbTexts"}[FE_LANGUAGE_COUNT][{size}][3] = {{')
+        species = DEX[folder]()
+        for code, _, _ in languages:
+            mine = dex[folder].get(code, {})
+            text.append('    {')
+            for s in species:
+                text.append('        {' + ', '.join(c_string(mine[(s, f)][0]) if (s, f) in mine else 'NULL' for f in DEX_FIELDS) + '},')
+            text.append('    },')
+            lacks = [f'{s}.{f}' for s in species for f in DEX_FIELDS if (s, f) not in mine]
+            if code != 'en' and lacks:
+                missing_lines.append(f'texts/{folder}/{code}.txt: warning: {len(lacks)} of {len(species) * len(DEX_FIELDS)} Pokédex texts missing, shown in English:')
+                missing_lines += ['    ' + k for k in lacks[:SHOWN]]
+                if len(lacks) > SHOWN:
+                    missing_lines.append(f'    ... (all of them: switch_port/scripts/texts.py missing {code})')
     text += ['};', '']
     write(out, '\n'.join(text))
     write(report, ''.join(line + '\n' for line in missing_lines))
@@ -418,10 +436,11 @@ def missing(code):
         if key not in tables[code]:
             print(f'{key} = ' + text.replace('\n', '\\n'))
     if code != 'en':
-        for s in dex_species():
-            for f in DEX_FIELDS:
-                if (s, f) not in dex[code]:
-                    print(f'dex/{code}.txt: [{s}] {f}')
+        for folder, species in DEX.items():
+            for s in species():
+                for f in DEX_FIELDS:
+                    if (s, f) not in dex[folder][code]:
+                        print(f'{folder}/{code}.txt: [{s}] {f}')
 
 
 if __name__ == '__main__':

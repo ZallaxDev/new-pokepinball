@@ -73,6 +73,8 @@ typedef struct
     /* Dusclops's trees, background 1, which the GBA scrolls at half its
      * camera's speed: they stand on the table, but in its own window. */
     bool trees;
+    /* A whole table (256 x 512) in place of the backgrounds 1 to 3; NULL: none. */
+    const uint16_t *picture; /* the GBA's colours, with bit 15 */
     bool panel;           /* the shop's panel is up, from the foot of the screen */
 } NxClassicFrame;
 

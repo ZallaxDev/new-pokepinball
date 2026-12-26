@@ -24,6 +24,8 @@ typedef struct
     float tabsX, tabsY, tabW; /* the two boards' tabs */
     float top, rowH, firstH;  /* the table */
     bool theirs;              /* the add-on draws the table and the prompts (FeAddon_ScoresDraw) */
+    int more, board[2];       /* tabs after Sapphire's, and whose (2 Red, 3 Blue): all the tabs' keys and touches are the add-on's then */
+    float on;                 /* how far the screen is into them, from Sapphire's (0) */
 } FeAddonScores;
 
 #ifdef FE_ADDON

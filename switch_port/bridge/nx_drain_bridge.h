@@ -17,7 +17,7 @@ static void FillDrain(void)
     bool8 ticked = sDrain.frame != gMain.fieldFrameCount;
 
     ball->fallX = ball->fallY = ball->lift = 0;
-    if (gMain.selectedField >= MAIN_FIELD_COUNT || !gNxSettings.pokemon3d)
+    if ((gMain.selectedField >= MAIN_FIELD_COUNT && !ON_GB_BONUS) || !gNxSettings.pokemon3d)
         return;
     sDrain.frame = gMain.fieldFrameCount;
     if (gMain.modeChangeFlags & MODE_CHANGE_BALL_SAVER && gMain.animationTimer < 203)
@@ -46,7 +46,8 @@ static void FillDrain(void)
     }
     // The gap's own slope hurries a slow one.
     float t = sDrain.tick, y = sDrain.y + sDrain.vy * t + .15f * t * t;
-    float x = min(max(sDrain.x + sDrain.vx * t, 106.5f), 133.5f);
+    float side = ON_GB_BONUS ? 29 : 13.5f; // the gap's half width, less the ball
+    float x = min(max(sDrain.x + sDrain.vx * t, 120 - side), 120 + side);
     if (ball->lostTick >= DRAIN_LOST_BACK && !gNxSettings.reduceMotion)
         return; // it rises where the game has it (LostLift)
     ball->fallX = x - ball->x;

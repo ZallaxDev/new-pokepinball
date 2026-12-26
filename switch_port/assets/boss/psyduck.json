@@ -1,0 +1,247 @@
+{
+ "anchor": [
+  0,
+  0
+ ],
+ "texture": 512,
+ "tall": 42.0,
+ "ref": "base",
+ "skip": [
+  2,
+  3
+ ],
+ "coat": [
+  {
+   "part": 1,
+   "shape": "ellipse",
+   "uv": [
+    [
+     0.225,
+     0.1
+    ],
+    [
+     0.28,
+     0.15
+    ]
+   ],
+   "colour": [
+    20,
+    20,
+    20
+   ]
+  }
+ ],
+ "shadow": [
+  0,
+  0
+ ],
+ "poses": {
+  "base": {},
+  "rest": {
+   "roll": 1.571,
+   "yaw": -1.35,
+   "lift": -20.4,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    }
+   },
+   "slide": 0
+  },
+  "sway": {
+   "roll": 1.571,
+   "yaw": -1.25,
+   "lift": -20.4,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    }
+   },
+   "slide": 0
+  },
+  "in": {
+   "roll": 1.571,
+   "yaw": -1.35,
+   "lift": -20.4,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    }
+   },
+   "slide": 3.5
+  },
+  "look": {
+   "roll": 1.571,
+   "yaw": 1.4,
+   "slide": -1.5,
+   "lift": -8.6,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    }
+   }
+  },
+  "shout": {
+   "roll": 1.571,
+   "yaw": 1.4,
+   "slide": -3,
+   "lift": -8.6,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    }
+   }
+  },
+  "turn": {
+   "roll": 1.571,
+   "yaw": 0,
+   "lift": -14.5,
+   "bends": {
+    "024 Tail1": {
+     "scale": 0.1
+    },
+    "004 Hips": {
+     "scale": 0.7
+    },
+    "027 Spine": {
+     "scale": 0.7
+    },
+    "028 Head": {
+     "scale": 1.429
+    },
+    "006 LThigh": {
+     "scale": 0.3
+    },
+    "015 RThigh": {
+     "scale": 0.3
+    },
+    "037 LShoulder": {
+     "scale": 0.5
+    },
+    "048 RShoulder": {
+     "scale": 0.5
+    },
+    "033 LowerJaw": {
+     "scale": 0.12
+    },
+    "035 UpperJaw": {
+     "scale": 0.12
+    }
+   },
+   "slide": -0.8
+  }
+ },
+ "frames": {
+  "0": "rest",
+  "1": "sway",
+  "2": "in",
+  "3": "look",
+  "4": "shout",
+  "5": "turn"
+ }
+}

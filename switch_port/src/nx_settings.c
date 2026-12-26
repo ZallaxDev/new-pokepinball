@@ -8,6 +8,7 @@
 #include "nx_product.h"
 #include "nx_profile.h"
 #include "nx_settings.h"
+#include "nx_classic_look.h"
 #include "village_option.h"
 
 NxSettings gNxSettings;
@@ -212,6 +213,8 @@ static const Field kFields[] = {
     {"rumble", &gNxSettings.rumble, 0, NX_RUMBLE_COUNT - 1}, /* (an older file's 1, on, is low) */
     {"classic", &gNxSettings.classic, 0, 1},
     {"classic_scale", &gNxSettings.classicScale, 0, 16},
+    {"classic_back", &gNxSettings.classicBack, 0, NX_BACKS - 1},
+    {"classic_filter", &gNxSettings.classicFilter, 0, NX_FILTERS - 1},
     {"volume", &gNxSettings.volume, 0, 100},
     {"ui_volume", &gNxSettings.uiVolume, 0, 100},
     {"classic_music", &gNxSettings.classicMusic, 0, 1},
@@ -224,6 +227,7 @@ static const Field kFields[] = {
     {"collection_seen_hands", &gNxSettings.collectionSeen[1], -1, (1 << 10) - 1},
     {"updates", &gNxSettings.updates, 0, 1},
     {"update_asked", &gNxSettings.updateAsked, 0, 999999999},
+    {"gameboy_asked", &gNxSettings.gameboyAsked, 0, 1},
     {"version_played", &gNxSettings.versionPlayed, 0, 999999999},
 };
 
@@ -281,6 +285,7 @@ void NxSettings_Defaults(NxSettings *s)
     s->uiVolume = 100;
     s->classicMusic = 0;
     s->classic = s->classicScale = 0;
+    s->classicBack = NX_BACK_BALLS, s->classicFilter = NX_FILTER_NONE;
     s->hints = 1;
     s->reduceMotion = 0;
     s->launchCamera = 1;

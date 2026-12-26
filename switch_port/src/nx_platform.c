@@ -31,6 +31,7 @@
  * NxPlatform_EndFrame.
  */
 #include <SDL.h>
+#include <errno.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -51,12 +52,16 @@
 #include "fe_addon.h"
 #include "fe_draw.h"
 #include "fe_first_run.h"
+#include "fe_gameboy.h"
+#include "nx_gameboy.h"
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_options.h"
 #include "fe_text.h"
 #include "fe_board.h"
+#include "fe_quit.h"
 #include "fe_guide.h"
+#include "nx_file.h"
 #include "nx_gfx.h"
 #ifndef __SWITCH__
 #include "nx_gl.h"
@@ -82,6 +87,7 @@
 #include "nx_sockets.h"
 #include "nx_sfx.h"
 #include "nx_music.h"
+#include "nx_gb_cries.h"
 #include "nx_table.h"
 #include "nx_classic.h"
 #include "nx_orient.h"
@@ -159,9 +165,10 @@ static struct
         uint32_t us;
     } sections[24];
 } sTrace = {.audio = 1e9f};
+static const char *sGameBoyRom;
 #ifdef ROM_IMPORT
 static const char *sRomPath; /* rom=PATH: the player's ROM, for the first run */
-static const char *sModelsUrl; /* models_url=URL: the models from another place, to test it */
+static const char *sModelsUrl, *sModelsGbUrl; /* models_url=, models_gb_url=URL: the models from another place, to test it */
 #endif
 static bool sNoSave;   /* save=0: the save file neither read nor written */
 static bool sPlayerScript; /* the player's input script drives this run */
@@ -223,6 +230,7 @@ static int sScriptZoomHeld; /* L3 -1, R3 1 */
 static bool sGuideScripted; /* guide=1 */
 /* Scripted fingers (TOUCH lines), and the wheel (its phase; y, the notches). */
 #define SCRIPT_WHEEL (-1)
+#define SCRIPT_KEY (-2) /* id: the SDL_Scancode */
 #define MAX_SCRIPT_TOUCHES 1024
 static struct
 {
@@ -260,9 +268,9 @@ static void ScreenToPicture(float sx, float sy, float *px, float *py)
         *px = bx, *py = by;
 }
 static float sScreenPpi = 96;
-/* The Back key (Android): B, START when paused (resumes), the options on a
- * board. Gesture navigation sends press and release together, so the key
- * lasts a few frames at least. */
+/* The Back key (Android) and Escape: GoBack says what they are where. Gesture
+ * navigation sends press and release together, so the key lasts a few frames
+ * at least. */
 static bool sBackHeld;
 static uint16_t sBackKey;
 static int sBackFrames;
@@ -686,6 +694,19 @@ static void AddScriptLine(const char *line)
         }
         return;
     }
+    /* A key of the keyboard, by SDL's name for it, or Android's Back, pressed
+     * and let go. */
+    if (line[0] != '#' && sscanf(line, "%lu KEY %31[^\r\n]", &frame, keys) == 2)
+    {
+        if (sScriptTouches < MAX_SCRIPT_TOUCHES)
+        {
+            sScriptTouch[sScriptTouches].frame = (uint32_t)frame;
+            sScriptTouch[sScriptTouches].phase = SCRIPT_KEY;
+            sScriptTouch[sScriptTouches].id = strcmp(keys, "Back") == 0 ? SDL_SCANCODE_AC_BACK : SDL_GetScancodeFromName(keys);
+            sScriptTouches++;
+        }
+        return;
+    }
     if (sScriptSteps >= MAX_SCRIPT_STEPS || line[0] == '#' || sscanf(line, "%lu %95s", &frame, keys) != 2)
         return;
     sScriptFrame[sScriptSteps] = (uint32_t)frame;
@@ -750,6 +771,8 @@ bool NxPlatform_Scripted(void)
     return sPlayerScript;
 }
 
+static void GoBack(bool escape);
+
 static void StepInputScript(void)
 {
     while (sScriptNext < sScriptSteps && sScriptFrame[sScriptNext] <= sFrameCount)
@@ -763,6 +786,21 @@ static void StepInputScript(void)
         {
             SDL_Event e = {.wheel = {.type = SDL_MOUSEWHEEL, .y = (int)sScriptTouch[i].y, .preciseY = sScriptTouch[i].y}};
 
+            SDL_PushEvent(&e);
+            continue;
+        }
+        if (sScriptTouch[i].phase == SCRIPT_KEY && sScriptTouch[i].id == SDL_SCANCODE_AC_BACK)
+        {
+            GoBack(false); /* (a PC's SDL may not give it back from its queue) */
+            sBackHeld = false;
+            continue;
+        }
+        if (sScriptTouch[i].phase == SCRIPT_KEY)
+        {
+            SDL_Event e = {.key = {.type = SDL_KEYDOWN, .keysym.scancode = (SDL_Scancode)sScriptTouch[i].id}};
+
+            SDL_PushEvent(&e);
+            e.type = SDL_KEYUP;
             SDL_PushEvent(&e);
             continue;
         }
@@ -808,7 +846,7 @@ static uint16_t KeyboardKey(SDL_Scancode code)
 
     if (FeAddon_Typing())
         return 0;
-    if (code == SDL_SCANCODE_ESCAPE && (FeFirstRun_Active() || FeAddon_IsOpen())) /* (elsewhere PollEvents) */
+    if (code == SDL_SCANCODE_ESCAPE && FeAddon_IsOpen()) /* (it takes the event: elsewhere, GoBack) */
         return GBA_B;
     for (unsigned i = 0; i < sizeof(kKeys) / sizeof(kKeys[0]); i++)
         if (kKeys[i].code == code)
@@ -1140,7 +1178,7 @@ static void KeyEvent(Reading *r, uint16_t keys, bool down, Uint32 time)
 
 static void KeyboardEvent(const SDL_KeyboardEvent *e)
 {
-    sKeyPressed |= e->type == SDL_KEYDOWN && KeyboardKey(e->keysym.scancode) != 0;
+    sKeyPressed |= e->type == SDL_KEYDOWN && (e->keysym.scancode == SDL_SCANCODE_ESCAPE || KeyboardKey(e->keysym.scancode) != 0);
     for (int table = 0; table < 2; table++)
         KeyEvent(&sReadings[table], KeyboardKey(e->keysym.scancode), e->type == SDL_KEYDOWN, e->timestamp);
 }
@@ -1241,9 +1279,9 @@ static uint16_t RawKeys(void)
     if (keys != 0 || sKeyLook != 0 || sAnyStickIn)
         NxTouch_OtherInput();
     keys |= NxTouch_Keys();
-    /* Back: never B on a board, where B would nudge (the board opens the
-     * options instead: PollEvents). */
-    if (sBackHeld || sBackFrames > 0)
+    /* (Never B on a board, where it would nudge: the one that closed the pause
+     * may still be held.) */
+    if ((sBackHeld || sBackFrames > 0) && !(sBackKey == GBA_B && sInputContext == NX_INPUT_BOARD && !FeFirstRun_Active() && !Recording()))
         keys |= sBackKey;
     return keys;
 }
@@ -1272,7 +1310,7 @@ uint16_t NxPlatform_Keys(void)
 }
 
 #ifdef __ANDROID__
-static int sControllers; /* real ones, as Java counts them (rumble: none, the phone's) */
+static int sControllers; /* real ones, as Java counts them (rumble: none, the device's) */
 
 /* A phone is played with the finger until a controller comes, and with it
  * until the last one goes: at once, not at its first press. Only a real
@@ -1285,6 +1323,7 @@ static void ControllersChanged(void)
     if (count < 0)
         count = 0;
     sControllers = count;
+    NxRumble_ControllersChanged();
     if (count == last)
         return; /* a keyboard, or one pad of several: what leads stays */
     NxLog_Write(NX_LOG_INFO, "controllers connected: %d", count);
@@ -1368,8 +1407,11 @@ static void ClosePad(SDL_JoystickID id)
 
 /* ── Save ─────────────────────────────────────────────────────────────── */
 
+#define SAVE_FILE "pokepinball.sav"
+
 void NxSave_Load(uint8_t *sram, uint32_t size)
 {
+    char path[640];
     FILE *file;
 
     sSram = sram;
@@ -1381,7 +1423,11 @@ void NxSave_Load(uint8_t *sram, uint32_t size)
         NxLog_Write(NX_LOG_INFO, "save=0: starting from no save, keeping the save file as it is");
         return;
     }
-    file = OpenData("pokepinball.sav", "rb");
+    snprintf(path, sizeof(path), "%s/" SAVE_FILE, sDataDir);
+    if (NxFile_Read(path, sram, size))
+        return;
+    memset(sram, 0xFF, size);
+    file = OpenData(SAVE_FILE, "rb");
     if (file == NULL)
     {
         NxLog_Write(NX_LOG_INFO, "no save file yet");
@@ -1402,31 +1448,79 @@ void NxSave_MarkDirty(void)
     sSaveDirty = true;
 }
 
-static void FlushSave(void)
+/* The writing itself, on a thread of its own: the disk takes what it takes
+ * (2 to 6 ms on a PC, 420 seen with the disk busy, a memory card more), and
+ * a Game Boy table writes its Pokédex in the middle of a game. */
+static struct
 {
-    char path[640], tmp[660];
-    FILE *file;
+    SDL_Thread *thread;
+    SDL_atomic_t done;
+    uint8_t *copy; /* what there was to save when it began */
+    char path[640];
+    bool good;
+    int why;
+    unsigned turns; /* to let go by before the next try; 0: the last one went well */
+} sSaveJob;
 
-    if (!sSaveDirty || sSram == NULL || sNoSave)
+static int WriteSave(void *unused)
+{
+    (void)unused;
+    sSaveJob.good = NxFile_Write(sSaveJob.path, sSaveJob.copy, sSramSize);
+    sSaveJob.why = errno;
+    SDL_AtomicSet(&sSaveJob.done, 1);
+    return 0;
+}
+
+static void SaveTried(bool good, int why)
+{
+    if (good && sSaveJob.turns != 0)
+        NxLog_Write(NX_LOG_INFO, "the save file is written now");
+    else if (!good && sSaveJob.turns == 0)
+        NxLog_Write(NX_LOG_ERROR, "the save file could not be written, it is tried again now and then: %s", strerror(why));
+    sSaveJob.turns = good ? 0 : 10;
+}
+
+/* Whether nothing is being written; `wait`: until it is so. */
+static bool SaveWritten(bool wait)
+{
+    if (sSaveJob.thread == NULL)
+        return true;
+    if (!wait && SDL_AtomicGet(&sSaveJob.done) == 0)
+        return false;
+    SDL_WaitThread(sSaveJob.thread, NULL);
+    sSaveJob.thread = NULL;
+    sSaveDirty |= !sSaveJob.good;
+    SaveTried(sSaveJob.good, sSaveJob.why);
+    return true;
+}
+
+/* Every second or so; `now`: the game is leaving, or may be ended, and it is
+ * on the disk when this returns. One that could not be written (no room) is
+ * still to be, and is tried again. */
+static void FlushSave(bool now)
+{
+    bool good;
+
+    if (!SaveWritten(now) || !sSaveDirty || sSram == NULL || sNoSave
+        || (!now && sSaveJob.turns > 1 && --sSaveJob.turns > 0))
         return;
-    sSaveDirty = false;
-    snprintf(path, sizeof(path), "%s/pokepinball.sav", sDataDir);
-    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
-    file = fopen(tmp, "wb");
-    if (file == NULL)
+    snprintf(sSaveJob.path, sizeof(sSaveJob.path), "%s/" SAVE_FILE, sDataDir);
+    if (!now && (sSaveJob.copy != NULL || (sSaveJob.copy = malloc(sSramSize)) != NULL))
     {
-        NxLog_Write(NX_LOG_ERROR, "cannot write the save file");
-        return;
+        memcpy(sSaveJob.copy, sSram, sSramSize);
+        SDL_AtomicSet(&sSaveJob.done, 0);
+        if ((sSaveJob.thread = SDL_CreateThread(WriteSave, "save", NULL)) != NULL)
+        {
+            sSaveDirty = false;
+            /* (A test's game is as fast as it can be: what it reads is there.) */
+            if (sHeadless)
+                SaveWritten(true);
+            return;
+        }
     }
-    if (fwrite(sSram, 1, sSramSize, file) != sSramSize)
-    {
-        fclose(file);
-        NxLog_Write(NX_LOG_ERROR, "short write on the save file");
-        return;
-    }
-    fclose(file);
-    remove(path);
-    rename(tmp, path);
+    good = NxFile_Write(sSaveJob.path, sSram, sSramSize);
+    sSaveDirty = !good;
+    SaveTried(good, errno);
 }
 
 /* ── Frame dumps ──────────────────────────────────────────────────────── */
@@ -1536,8 +1630,10 @@ static void DumpScreen(uint32_t number)
         snprintf(name, sizeof(name), "%s_%05lu.bmp",
                  FeLanguage_Active()                  ? "language"
                  : Recording()                        ? "pictures"
+                 : FeRom_ForGameBoy()                 ? "gbrom"
                  : FeRom_Active()                     ? "rom"
                  : FeModels_Active()                  ? "models"
+                 : FeAddGb_Active()                   ? "gameboy"
                  : FeNews_IsOpen()                    ? "news"
                  : FeUpdate_IsOpen()                  ? "update"
                                                       : "screen",
@@ -1690,7 +1786,7 @@ static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
     if (sHeadless)
         return;
 #ifndef __ANDROID__ /* always the whole screen there */
-#if defined(ROM_IMPORT) && !defined(_WIN32)
+#ifndef _WIN32
     /* A dialog of the desktop's would be hidden behind a window on the whole
      * screen, by some window managers. (Windows keeps it over its owner.) */
     int fullscreen = gNxSettings.fullscreen && NxPlatform_PickShown() != NX_PICK_WINDOW;
@@ -2115,16 +2211,25 @@ static void Present(const uint16_t *frame, bool dump)
 #ifdef ROM_IMPORT
         if (FeLanguage_Active())
             FeLanguage_Draw(sOut, sWidth, sHeight);
-        else if (FeRom_Active())
-            FeRom_Draw(sOut, sWidth, sHeight);
         else if (FeModels_Active())
             FeModels_Draw(sOut, sWidth, sHeight);
         else
 #endif
-        if (FeUnlock_Active())
+        if (FeRom_Active())
+            FeRom_Draw(sOut, sWidth, sHeight);
+        else if (FeAddGb_Active())
+            FeAddGb_Draw(sOut, sWidth, sHeight);
+        else if (FeUnlock_Active())
             FeUnlock_Draw(sOut, sWidth, sHeight);
         else if (FeAddon_Draw(sOut, sWidth, sHeight))
             ;
+        else if (FeGameBoy_Active())
+        {
+            FeBoardState board;
+
+            FeGameBoy_Draw(sOut, sWidth, sHeight);
+            FeBoard_Draw(sOut, sWidth, sHeight, FeGameBoy_BoardState(&board) ? &board : NULL);
+        }
         else if (sClassicFrame != NULL)
         {
             FeBoardState board; /* (the pause alone) */
@@ -2161,7 +2266,8 @@ static void Present(const uint16_t *frame, bool dump)
             /* A field chosen: its table is made over the frames that
              * close the menu, a part each, rather than on the board's first
              * frame (a new game is in classic mode as the setting has it). */
-            if (menu.screen == FE_MENU_FIELD_SELECT && menu.fieldState == FE_FIELD_CONFIRMED && !gNxSettings.classic)
+            if (menu.screen == FE_MENU_FIELD_SELECT && menu.fieldState == FE_FIELD_CONFIRMED && menu.page == 0
+                && !gNxSettings.classic)
                 NxTable_PrepareStep(menu.field, sWidth, sHeight);
         }
         else
@@ -2178,6 +2284,8 @@ static void Present(const uint16_t *frame, bool dump)
             FeAddon_DrawOver(sOut, sWidth, sHeight);
             if (FeNews_IsOpen())
                 FeNews_Draw(sOut, sWidth, sHeight);
+            if (FeQuit_IsOpen())
+                FeQuit_Draw(sOut, sWidth, sHeight);
             NxGfx_SetTarget(sOut, NULL);
             NxTouch_Draw(sWidth, sHeight);
         }
@@ -2418,7 +2526,10 @@ void NxAudio_Queue(const int32_t *samples, int frames)
         }
     }
     if (!sAudioHeld)
+    {
         NxMusic_Mix(out, frames, AUDIO_RATE);
+        NxGbCries_Mix(out, frames);
+    }
     NxSfx_Mix(out, frames, AUDIO_RATE);
     if (sWav != NULL)
     {
@@ -2607,7 +2718,7 @@ static bool AddonEvent(const SDL_Event *e)
     float x = 0, y = 0;
     bool moved = e->type == SDL_MOUSEMOTION, pressed = e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP;
 
-    if (FeFirstRun_Active() || Recording())
+    if (FeFirstRun_Active() || Recording() || FeQuit_IsOpen())
         return false;
     if (moved || pressed || e->type == SDL_MOUSEWHEEL)
     {
@@ -2623,6 +2734,51 @@ static bool AddonEvent(const SDL_Event *e)
     return FeAddon_Event(e, x, y);
 }
 #endif
+
+/* Escape, or Android's Back: back from what is on, and nothing is lost nor
+ * closed without asking. */
+static void GoBack(bool escape)
+{
+    uint16_t key;
+
+    if (Recording() || FeFirstRun_Active()) /* (over a board of the recording's) */
+        key = GBA_B;
+    else if (FeQuit_IsOpen())
+        key = GBA_B;
+    else if (FeOptions_Overlay())
+    {
+        key = FeOptions_Capturing() ? GBA_START : GBA_B; /* (B would be the button to set) */
+        NxLog_Write(NX_LOG_INFO, "back: %s", FeOptions_Capturing() ? "no button set" : "the options");
+        FeOptions_Update(key, key);
+        return;
+    }
+    else if (sInputContext == NX_INPUT_BOARD)
+    {
+        /* A PC's has its pause there; Android's has a button for it on the
+         * screen, and opens the options. */
+        if (!escape)
+        {
+            NxLog_Write(NX_LOG_INFO, "back: opens the options");
+            FeOptions_Open(true);
+            return;
+        }
+        key = GBA_START;
+    }
+    else if (sInputContext == NX_INPUT_PAUSED)
+        key = FeBoard_PauseShown() ? GBA_B : GBA_START; /* (B only cancels its question) */
+    else if (FeOptions_Capturing())
+        key = GBA_START;
+    else if (FeAddon_IsOpen() || FeUpdate_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
+        key = GBA_B;
+    else if ((key = NxFrontend_BackKey()) == 0)
+    {
+        NxLog_Write(NX_LOG_INFO, "back: asks");
+        FeQuit_Open();
+        return;
+    }
+    NxLog_Write(NX_LOG_INFO, "back: %s", key == GBA_START ? "START" : key == GBA_A ? "A" : "B");
+    sBackHeld = true, sBackKey = key, sBackFrames = 4;
+}
 
 static bool PollEvents(void)
 {
@@ -2671,10 +2827,9 @@ static bool PollEvents(void)
             NxTouch_Finger((int64_t)e.tfinger.touchId * 64 + e.tfinger.fingerId, phase, x, y);
             break;
         }
-#ifdef ROM_IMPORT
         case SDL_MOUSEBUTTONUP:
-            /* The first run's screen takes the mouse too: there are no
-             * options yet to turn the touch controls on. */
+            /* The first run's screens (and a ROM's) take the mouse too: there
+             * are no options yet to turn the touch controls on. */
             if (FeFirstRun_Active() && !gNxSettings.touch && e.button.button == SDL_BUTTON_LEFT)
             {
                 int w, h;
@@ -2693,11 +2848,11 @@ static bool PollEvents(void)
             FeRom_Take(e.drop.file, NULL);
             SDL_free(e.drop.file);
             break;
-#endif
         case SDL_APP_WILLENTERBACKGROUND:
             /* Android may end the process from the background: save now. */
             sSaveDirty |= sSram != NULL;
-            FlushSave();
+            FlushSave(true);
+            NxGameBoy_Flush();
             NxProfile_Flush(true);
 #ifdef ROM_IMPORT
             if (!sRecord.on) /* (the settings in use are a recording's) */
@@ -2722,38 +2877,18 @@ static bool PollEvents(void)
             break;
         case SDL_KEYUP:
             KeyboardEvent(&e.key);
-            if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK)
+            if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE)
                 sBackHeld = false;
             break;
         case SDL_KEYDOWN:
             if (!e.key.repeat)
                 KeyboardEvent(&e.key);
-            if (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK && !e.key.repeat)
+            if (!e.key.repeat
+                && (e.key.keysym.scancode == SDL_SCANCODE_AC_BACK || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE))
             {
-#ifdef ROM_IMPORT
-                if (sRecord.on) /* (what is shown then is left with B) */
-                {
-                    sBackHeld = true, sBackKey = GBA_B, sBackFrames = 4;
-                    break;
-                }
-#endif
-                /* Back closes the options, opens them on a board, is B elsewhere. */
-                if (FeOptions_Overlay())
-                    FeOptions_Update(GBA_B, GBA_B);
-                else if (sInputContext == NX_INPUT_BOARD)
-                    FeOptions_Open(true);
-                else
-                {
-                    sBackHeld = true;
-                    sBackKey = sInputContext == NX_INPUT_PAUSED ? GBA_START : GBA_B;
-                    sBackFrames = 4;
-                }
+                GoBack(e.key.keysym.scancode == SDL_SCANCODE_ESCAPE);
                 break;
             }
-#ifndef __ANDROID__
-            if (e.key.keysym.scancode == SDL_SCANCODE_ESCAPE && !e.key.repeat && !FeFirstRun_Active())
-                return false;
-#endif
             if (e.key.keysym.scancode == SDL_SCANCODE_F11 && !e.key.repeat && !Recording())
             {
                 gNxSettings.fullscreen ^= 1;
@@ -2871,7 +3006,7 @@ static bool ShowFrame(const uint16_t *frame)
 #endif
     if (sFrameCount % 60 == 0)
     {
-        FlushSave();
+        FlushSave(false);
         NxProfile_Flush(false);
     }
 #ifdef __SWITCH__
@@ -2901,6 +3036,87 @@ static bool ShowFrame(const uint16_t *frame)
         return false;
 #endif
     return true;
+}
+
+const char *NxPlatform_FirstFolder(void)
+{
+#ifdef __SWITCH__
+    struct stat st;
+
+    return stat("sdmc:/roms", &st) == 0 ? "sdmc:/roms" : "sdmc:/";
+#elif defined(_WIN32)
+    /* The player's Downloads, where the system's dialog and the game's list begin. */
+    static char folder[512];
+    const char *home = getenv("USERPROFILE");
+    struct stat st;
+
+    char *c;
+
+    if (home == NULL)
+        return "C:/";
+    /* Forward slashes all through: the list walks up by the last '/'. */
+    snprintf(folder, sizeof(folder), "%s/Downloads", home);
+    for (c = folder; *c != '\0'; c++)
+        if (*c == '\\')
+            *c = '/';
+    if (stat(folder, &st) != 0)
+        folder[strlen(folder) - strlen("/Downloads")] = '\0';
+    return folder;
+#else
+    /* The player's downloads, whatever their name is in their language. */
+    static char folder[512];
+    const char *home = getenv("HOME"), *config = getenv("XDG_CONFIG_HOME");
+    char line[512];
+    struct stat st;
+    FILE *file;
+
+    if (home == NULL)
+        return "/";
+    snprintf(folder, sizeof(folder), "%s/Downloads", home);
+    snprintf(line, sizeof(line), "%s%s/user-dirs.dirs", config != NULL ? config : home, config != NULL ? "" : "/.config");
+    file = fopen(line, "r");
+    while (file != NULL && fgets(line, sizeof(line), file) != NULL)
+    {
+        char rest[400];
+
+        if (sscanf(line, "XDG_DOWNLOAD_DIR=\"$HOME/%399[^\"]", rest) == 1)
+            snprintf(folder, sizeof(folder), "%.100s/%s", home, rest);
+        else if (sscanf(line, "XDG_DOWNLOAD_DIR=\"/%399[^\"]", rest) == 1)
+            snprintf(folder, sizeof(folder), "/%s", rest);
+    }
+    if (file != NULL)
+        fclose(file);
+    return stat(folder, &st) == 0 ? folder : home;
+#endif
+}
+
+const char *NxPlatform_CopyFolder(void)
+{
+#ifdef __ANDROID__
+    return NULL; /* (its folder is closed to other programs) */
+#elif defined(__SWITCH__)
+    return strchr(sDataDir, '/');
+#else
+    return sDataDir;
+#endif
+}
+
+void NxPlatform_StayAwake(bool on)
+{
+#ifdef __SWITCH__
+    appletSetAutoSleepDisabled(on);
+#else
+    (void)on; /* (SDL keeps the others so) */
+#endif
+}
+
+bool NxPlatform_TakesDrops(void)
+{
+#if defined(__ANDROID__) || defined(__SWITCH__)
+    return false;
+#else
+    return true;
+#endif
 }
 
 #ifdef ROM_IMPORT
@@ -2982,74 +3198,14 @@ static void LanguageScreen(void)
     NxLog_Write(NX_LOG_INFO, "language: %s", kFeLanguages[gNxSettings.language].code);
 }
 
-/* Where the list of folders starts. */
-static const char *FirstFolder(void)
-{
-#ifdef __SWITCH__
-    struct stat st;
-
-    return stat("sdmc:/roms", &st) == 0 ? "sdmc:/roms" : "sdmc:/";
-#elif defined(_WIN32)
-    /* The player's Downloads, where the system's dialog and the game's list begin. */
-    static char folder[512];
-    const char *home = getenv("USERPROFILE");
-    struct stat st;
-
-    char *c;
-
-    if (home == NULL)
-        return "C:/";
-    /* Forward slashes all through: the list walks up by the last '/'. */
-    snprintf(folder, sizeof(folder), "%s/Downloads", home);
-    for (c = folder; *c != '\0'; c++)
-        if (*c == '\\')
-            *c = '/';
-    if (stat(folder, &st) != 0)
-        folder[strlen(folder) - strlen("/Downloads")] = '\0';
-    return folder;
-#else
-    /* The player's downloads, whatever their name is in their language. */
-    static char folder[512];
-    const char *home = getenv("HOME"), *config = getenv("XDG_CONFIG_HOME");
-    char line[512];
-    struct stat st;
-    FILE *file;
-
-    if (home == NULL)
-        return "/";
-    snprintf(folder, sizeof(folder), "%s/Downloads", home);
-    snprintf(line, sizeof(line), "%s%s/user-dirs.dirs", config != NULL ? config : home, config != NULL ? "" : "/.config");
-    file = fopen(line, "r");
-    while (file != NULL && fgets(line, sizeof(line), file) != NULL)
-    {
-        char rest[400];
-
-        if (sscanf(line, "XDG_DOWNLOAD_DIR=\"$HOME/%399[^\"]", rest) == 1)
-            snprintf(folder, sizeof(folder), "%.100s/%s", home, rest);
-        else if (sscanf(line, "XDG_DOWNLOAD_DIR=\"/%399[^\"]", rest) == 1)
-            snprintf(folder, sizeof(folder), "/%s", rest);
-    }
-    if (file != NULL)
-        fclose(file);
-    return stat(folder, &st) == 0 ? folder : home;
-#endif
-}
-
-static void AutoSleep(bool on)
-{
-#ifdef __SWITCH__
-    appletSetAutoSleepDisabled(!on);
-#else
-    (void)on;
-#endif
-}
-
-/* The game's data, from game.pack or the player's ROM. The pictures may be
- * left to make: NxGame_Run does it, once there is a game to take them from. */
-static void RomScreen(void)
+/* The game's data, from game.pack or the player's ROM: true, there was none.
+ * The pictures may be left to make: NxGame_Run does it, once there is a game to
+ * take them from. */
+static bool RomScreen(void)
 {
     NxRomState state = NxRom_LoadPack();
     const char *path = sRomPath;
+    bool first = state == NX_ROM_NEEDED;
 
     while (state != NX_ROM_READY && state != NX_ROM_PICTURES)
     {
@@ -3059,10 +3215,10 @@ static void RomScreen(void)
                    : state == NX_ROM_AGAIN   ? FE_ROM_REMAKE
                    : state == NX_ROM_DAMAGED ? FE_ROM_ASK_AGAIN
                                              : FE_ROM_ASK,
-                   path, FirstFolder());
-        AutoSleep(false);
+                   path, NxPlatform_FirstFolder());
+        NxPlatform_StayAwake(true);
         result = FirstRunScreen(FeRom_Update);
-        AutoSleep(true);
+        NxPlatform_StayAwake(false);
         if (state != NX_ROM_PROBLEM)
             path = NULL;
         if (result == FE_STEP_QUIT)
@@ -3076,39 +3232,7 @@ static void RomScreen(void)
             state = NxRom_LoadPack();
     }
     sPicturesLeft = state == NX_ROM_PICTURES;
-}
-
-static void ModelsScreen(void)
-{
-    FeStepResult result;
-
-#ifdef __ANDROID__
-    FeModels_Open(NULL); /* (its folder is closed to other programs) */
-#elif defined(__SWITCH__)
-    FeModels_Open(strchr(sDataDir, '/'));
-#else
-    FeModels_Open(sDataDir);
-#endif
-    AutoSleep(false);
-    result = FirstRunScreen(FeModels_Update);
-    NxModelsGet_Stop();
-    AutoSleep(true);
-    if (result != FE_STEP_DONE)
-        Leave();
-}
-
-bool NxPlatform_PicturesLeft(void)
-{
-    return sPicturesLeft;
-}
-
-bool NxPlatform_TakesDrops(void)
-{
-#if defined(__ANDROID__) || defined(__SWITCH__)
-    return false;
-#else
-    return true;
-#endif
+    return first;
 }
 
 /* The game cannot go on without its data. */
@@ -3120,6 +3244,58 @@ static void __attribute__((noreturn)) FirstRunFatal(const char *message)
     NxGfx_Shutdown();
 #endif
     NxPlatform_Fatal(message);
+}
+
+/* The Game Boy tables' ROM, once: whoever passes over it adds it when they
+ * want from the options (fe_addgb.h). */
+static void GameBoyScreen(void)
+{
+    FeStepResult result;
+
+    FeRom_OpenGameBoy(true, NxPlatform_FirstFolder());
+    NxPlatform_StayAwake(true);
+    result = FirstRunScreen(FeRom_Update);
+    NxPlatform_StayAwake(false);
+    if (result == FE_STEP_QUIT)
+    {
+        FeRom_Close(); /* (the window closed half way) */
+        Leave();
+    }
+    gNxSettings.gameboyAsked = 1;
+    NxSettings_MarkChanged();
+    NxSettings_Save();
+}
+
+/* What is missing of the 3D models, and the Game Boy tables' ROM before them.
+ * Whoever has the game's models has been through this: what the Game Boy's
+ * tables lack is then the options' business, and nothing is asked. */
+static void ModelsScreen(bool first)
+{
+    unsigned packs = NxModelsGet_Ready(NX_PACK_GAME) ? 0 : 1u << NX_PACK_GAME;
+    FeStepResult result;
+
+    first = first || packs != 0;
+    /* (A ROM given by an argument: a test, or who knows what they want.) */
+    if (first && sRomPath == NULL && !NxGameBoy_Have() && !gNxSettings.gameboyAsked)
+        GameBoyScreen();
+    if (first && NxGameBoy_Have() && NxModelsGet_Named(NX_PACK_GAMEBOY) && !NxModelsGet_Ready(NX_PACK_GAMEBOY))
+        packs |= 1u << NX_PACK_GAMEBOY;
+    if (packs == 0)
+        return;
+    FeModels_Open(FE_MODELS_STEP, packs);
+    NxPlatform_StayAwake(true);
+    result = FirstRunScreen(FeModels_Update);
+    FeModels_Close();
+    NxPlatform_StayAwake(false);
+    if (result == FE_STEP_QUIT)
+        Leave();
+    if (!NxModelsGet_Ready(NX_PACK_GAME))
+        FirstRunFatal("the 3D models (models.pack) cannot be read");
+}
+
+bool NxPlatform_PicturesLeft(void)
+{
+    return sPicturesLeft;
 }
 
 /* ── Recordings ───────────────────────────────────────────────────────── */
@@ -3311,6 +3487,11 @@ void NxPlatform_MaskHeldKeys(void)
     sKeysMasked = RawKeys();
 }
 
+void NxPlatform_MaskKeys(uint16_t keys)
+{
+    sKeysMasked |= RawKeys() & keys;
+}
+
 bool NxPlatform_HoldFrame(const uint16_t *frame)
 {
     static const int32_t silence[(AUDIO_RATE / 60 + 1) * 2];
@@ -3333,6 +3514,32 @@ void NxPlatform_LogMemory(const char *when)
 #else
     (void)when;
 #endif
+}
+
+unsigned NxPlatform_AudioRate(void)
+{
+    return AUDIO_RATE;
+}
+
+unsigned NxPlatform_GameBoyRate(void)
+{
+    return (unsigned)(AUDIO_RATE * (4194304.0 / 70224) / 60 + .5); /* (59.73 frames a second) */
+}
+
+void NxPlatform_QueueGameBoy(const int16_t *samples, int count)
+{
+    static int32_t mix[2048 * 2];
+
+    if (count > 2048)
+        count = 2048;
+    if (count <= 0)
+        count = AUDIO_RATE / 60, memset(mix, 0, sizeof(mix));
+    else
+        for (int i = 0; i < count * 2; i++)
+            mix[i] = samples[i] * 160; /* (as loud as the other tables: its chip is louder) */
+    sAudioHeld = true;
+    NxAudio_Queue(mix, count);
+    sAudioHeld = false;
 }
 
 void NxPlatform_SetArgs(int argc, char **argv)
@@ -3463,6 +3670,11 @@ static void ApplyArgs(void)
             sTrace.on = atoi(eq + 1) != 0;
         else if (strcmp(key, "script") == 0)
             sScriptName = eq + 1;
+        else if (strcmp(key, "gbrom") == 0)
+        {
+            sGameBoyRom = eq + 1; /* the Game Boy tables' ROM, as if chosen in their menu */
+            continue;
+        }
 #ifdef ROM_IMPORT
         else if (strcmp(key, "rom") == 0)
         {
@@ -3471,6 +3683,8 @@ static void ApplyArgs(void)
         }
         else if (strcmp(key, "models_url") == 0) /* tests: nx_models_get.h */
             sModelsUrl = eq + 1;
+        else if (strcmp(key, "models_gb_url") == 0)
+            sModelsGbUrl = eq + 1;
         else if (strcmp(key, "update_url") == 0) /* tests: nx_update.h */
             NxUpdate_SetUrl(eq + 1);
 #endif
@@ -3646,7 +3860,9 @@ bool NxPlatform_Init(void)
 #endif
 #ifdef ROM_IMPORT
     if (sModelsUrl != NULL)
-        NxModelsGet_SetUrl(sModelsUrl);
+        NxModelsGet_SetUrl(NX_PACK_GAME, sModelsUrl);
+    if (sModelsGbUrl != NULL)
+        NxModelsGet_SetUrl(NX_PACK_GAMEBOY, sModelsGbUrl);
 #endif
 
 #ifndef __SWITCH__
@@ -3692,19 +3908,21 @@ bool NxPlatform_Init(void)
     LoadInputScript();
     LoadDumpList();
     StepInputScript();
+    NxGameBoy_Init();
+    if (sGameBoyRom != NULL)
+        NxGameBoy_Import(sGameBoyRom);
 #ifdef ROM_IMPORT
     if (LanguageUnasked() && !gNxLowMemory) /* (else RomScreen only says to close) */
         LanguageScreen();
     /* Before anything reads the game's data. */
-    RomScreen();
-    if (!NxModelsGet_Ready())
-    {
-        ModelsScreen();
-        if (!NxModelsGet_Ready())
-            FirstRunFatal("the 3D models (models.pack) cannot be read");
-    }
+    ModelsScreen(RomScreen());
+    /* (Opened, if it is here; its table's picture is then made too, for who
+     * has its ROM: the card in the field select.) */
+    if (NxModelsGet_Ready(NX_PACK_GAMEBOY) && NxGameBoy_Have() && !sPicturesLeft)
+        sPicturesLeft = NxRom_RemakePictures();
 #else
     NxModels_Open();
+    NxModels_OpenGameBoy();
 #endif
     if (!RenderersInit())
         return false;
@@ -3750,7 +3968,7 @@ void NxPlatform_Shutdown(void)
 #endif
     NxMusic_Shutdown();
     NxRumble_Shutdown(sPads, (int)(sizeof(sPads) / sizeof(sPads[0])));
-    FlushSave();
+    FlushSave(true);
     NxProfile_Flush(true);
     NxSettings_Save();
 #ifdef ONLINE
@@ -3780,6 +3998,7 @@ void NxPlatform_Shutdown(void)
         FeMenu_Shutdown();
         FeDraw_Shutdown();
         NxClassic_Shutdown();
+        FeGameBoy_Shutdown();
         NxTable_Shutdown();
         NxGfx_DestroyTexture(&sOutTex);
         NxGfx_DestroyTexture(&sGbaTex);

@@ -1,0 +1,9 @@
+# mus_gb_catch_red.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 120.2 bpm: 36 bars, as many as the original's round, from the bar at
+# 12.713 s to the same one at 84.615 s. A plain jump just
+# before the beat, no fade.
+loop_start = 609434     # 12.697 s
+loop_end = 4060810      # 84.600 s: from here on from loop_start
+gain_db = -3.3          # its level beside the game's sounds (its own: -19.7 dBFS RMS)
+method = hand

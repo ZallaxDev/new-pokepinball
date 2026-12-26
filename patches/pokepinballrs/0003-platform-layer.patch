@@ -3388,15 +3388,16 @@ index 0000000000000000000000000000000000000000..650ca969336fefb6bf15ce1cbf147d9a
 +#endif//SOUND_MIXER_H
 diff --git a/src/platform/bios.c b/src/platform/bios.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f6426e8e326a82b61f0b62e0ddad211ee0ada27d
+index 0000000000000000000000000000000000000000..fadade750d9866fa762eb9fea61bb9a689f0559d
 --- /dev/null
 +++ b/src/platform/bios.c
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,693 @@
 +#include "global.h"
 +#include "platform/dma.h"
 +#ifdef PORT_BRIDGE
 +#include "port_platform.h"
 +#endif
++int puts(const char *); // (<stdio.h> does not go with the game's types)
 +// BIOS function implementations are based on the VBA-M source code.
 +
 +//memory defines here because there's no better spot for them
@@ -5562,10 +5563,10 @@ index 0000000000000000000000000000000000000000..fc00de4001d22863582f191717f551d3
 +}
 diff --git a/src/platform/m4a.c b/src/platform/m4a.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..22021a0a7392e2d415db0a37ea761bf4e181e376
+index 0000000000000000000000000000000000000000..615e682f0c1d60baa98f9db4045ae227ac9800a5
 --- /dev/null
 +++ b/src/platform/m4a.c
-@@ -0,0 +1,1951 @@
+@@ -0,0 +1,1952 @@
 +#include "global.h"
 +#include <string.h>
 +#include "gba/m4a_internal.h"
@@ -5573,6 +5574,7 @@ index 0000000000000000000000000000000000000000..22021a0a7392e2d415db0a37ea761bf4
 +
 +#ifdef PORTABLE
 +    #include "cgb_audio.h"
++void RunMixerFrame(void); // sound_mixer.c
 +#endif
 +
 +extern const u8 gCgb3Vol[];

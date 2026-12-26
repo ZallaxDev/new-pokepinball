@@ -60,7 +60,7 @@ def decode(data, attrs, rig):
     return [(v[:3], v[3:5], v[5:8]) for v in points], indices, [v[8:] for v in points]
 
 
-def simplify(points, indices, skins, keep):
+def simplify(points, indices, skins, keep, reach=None):
     """The mesh with about `keep` of its triangles (KEEP: the
     Switch and Android, where an actor is some 60 pixels tall and its
     triangles were smaller than a pixel).
@@ -68,7 +68,8 @@ def simplify(points, indices, skins, keep):
     Edges are collapsed onto one of their ends, cheapest first by the
     quadric error; the vertices left keep their own texture coordinates,
     normals and skin, and their order. Texture seams and open borders are
-    only collapsed along themselves.
+    only collapsed along themselves. reach: not if that takes a vertex further
+    than this on its picture, for a mesh whose picture is in many pieces.
     """
     faces = [list(indices[i:i + 3]) for i in range(0, len(indices), 3)]
     target = max(240, int(len(faces) * keep))
@@ -196,6 +197,9 @@ def simplify(points, indices, skins, keep):
         if not sound:
             continue
         ends = users(r)
+        if reach and any(math.dist(points[v][1], points[moved[v]][1]) > reach if v in moved else
+                         min(math.dist(points[v][1], points[e][1]) for e in ends) > reach for v in users(p)):
+            continue
         for v in users(p):
             if v not in moved:
                 # On the far side of a seam: the end with the nearest texture coordinates.

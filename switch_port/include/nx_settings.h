@@ -78,6 +78,8 @@ typedef struct
     /* Classic mode (nx_classic.c): whether the next new game is one, and its
      * screen pixels per pixel of the game (0: what suits the screen). */
     int classic, classicScale;
+    /* What is around its picture, and a filter over it (nx_classic_look.h). */
+    int classicBack, classicFilter;
     /* Sound: the whole mix and the frontend's own sounds (nx_sfx.c), in
      * percent. */
     int volume, uiVolume;
@@ -104,6 +106,8 @@ typedef struct
      * starts, and the version code last told of, which does not open the
      * screen by itself again. */
     int updates, updateAsked;
+    /* The first run has offered to add the Game Boy tables (fe_addgb.h). */
+    int gameboyAsked;
     /* The last version played, as NxSettings_ThisVersion writes it, for the news of
      * the next (fe_news.h); 0: settings from before it was kept (0.9.0). */
     int versionPlayed;

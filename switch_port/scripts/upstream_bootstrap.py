@@ -12,7 +12,8 @@
    files listed in deleted.txt. Both lists hold paths only, never content.
 3. Applies patches/pokepinballrs/*.patch in name order (git apply).
 4. In the public repository, which has no decompilation of its own, copies its own
-   folders (OVERLAY: switch_port/, android_port/, 3ds_port/) into the tree, so that
+   folders (OVERLAY: switch_port/, android_port/, 3ds_port/) into the tree, and the
+   notices that the credits screen is made from (NOTICES), so that
    their relative paths (switch_port's ROOT := ..) find the decompilation as they do
    here. Every run copies them again and removes the files a previous run copied that
    are gone; what was built there (build/ folders) stays. Here, where the
@@ -54,6 +55,7 @@ DELETED_LIST = "deleted.txt"
 MARKER = "pinball-bootstrap"  # inside .git, so that it is not a file of the tree
 OWNED = "pinball-upstream"     # inside .git: this script made the tree
 OVERLAY = ["switch_port", "android_port", "3ds_port"]
+NOTICES = ["NOTICE.md", "MODELS.md", "LICENSE-PORT.md", "upstream.lock", "licenses"]  # (CREDITS_SOURCES, in the Makefile)
 OVERLAY_LIST = "pinball-overlay.json"  # inside .git: the files the last overlay copied
 OVERLAY_SKIP = {"build", "deps", ".gradle", "__pycache__", "local.mk", "local.properties"}
 
@@ -218,10 +220,12 @@ def remove_file(tree: Path, rel: str) -> None:
 
 
 def overlay_files() -> list[str]:
-    """This repository's files under OVERLAY, but for build outputs and local settings."""
+    """This repository's files under OVERLAY, and NOTICES, but for build outputs and local settings."""
     out = []
-    for name in OVERLAY:
+    for name in OVERLAY + NOTICES:
         top = ROOT / name
+        if top.is_file():
+            out.append(name)
         if not top.is_dir():
             continue
         for d, dirs, files in os.walk(top):
@@ -241,7 +245,7 @@ def sync_overlay(tree: Path) -> None:
     keep = set(files)
     for rel in before:
         parts = PurePosixPath(rel).parts
-        if rel in keep or not parts or parts[0] not in OVERLAY or ".." in parts:
+        if rel in keep or not parts or parts[0] not in OVERLAY + NOTICES or ".." in parts:
             continue
         remove_file(tree, rel)
     copied = 0
@@ -255,7 +259,7 @@ def sync_overlay(tree: Path) -> None:
         shutil.copy2(src, dst)
         copied += 1
     listing.write_text(json.dumps(files, indent=0) + "\n", encoding="utf-8")
-    print("upstream_bootstrap: %s copied into the tree (%d files, %d changed)"
+    print("upstream_bootstrap: %s and the notices copied into the tree (%d files, %d changed)"
           % (", ".join(n + "/" for n in OVERLAY if (ROOT / n).is_dir()), len(files), copied))
 
 
@@ -320,7 +324,7 @@ def main() -> int:
     ap.add_argument("--clean", action="store_true",
                     help="start again from the pinned commit and delete untracked files there")
     ap.add_argument("--overlay", action="store_true", default=None,
-                    help="copy switch_port/, android_port/, 3ds_port/ into the tree (the default "
+                    help="copy switch_port/, android_port/, 3ds_port/ and the notices into the tree (the default "
                          "where this repository has no decompilation of its own, as the public one)")
     ap.add_argument("--no-overlay", dest="overlay", action="store_false", help=argparse.SUPPRESS)
     ap.add_argument("--patches", type=Path, default=PATCHES, help=argparse.SUPPRESS)

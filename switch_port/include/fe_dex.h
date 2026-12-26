@@ -6,6 +6,14 @@
  */
 #include "fe_menu.h"
 
+/* An entry in the game's own words (English). */
+typedef struct FeDexEntry
+{
+    const char *name, *category, *number;
+    int feet, inches, pounds10; /* pounds10: tenths of a pound */
+    const char *text;
+} FeDexEntry;
+
 /* The screen came up again (its animations start over). */
 void FeDex_Reset(void);
 void FeDex_Draw(const FeMenuState *state);

@@ -1,0 +1,9 @@
+# mus_gb_gengar.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 155.0 bpm: 24 bars, two of the original's rounds, from the bar at
+# 40.658 s to the same one at 77.813 s. A plain jump just
+# before the beat, no fade.
+loop_start = 1950972    # 40.645 s
+loop_end = 3734473      # 77.802 s: from here on from loop_start
+gain_db = -4.4          # its level beside the game's sounds (its own: -18.6 dBFS RMS)
+method = hand

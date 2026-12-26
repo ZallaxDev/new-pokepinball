@@ -10,11 +10,13 @@
  * game.pack is always a whole one. The pictures are added later at its end,
  * and the header that counts them is written last: what is in the file after
  * the header's size is nothing yet. One of another ROM_ART_VERSION is made
- * again from its own rom entry.
+ * again from its own rom entry; if there is no room for that beside it, its
+ * pictures, which are made again too, go first (NxRom_Import).
  */
 #include <errno.h>
 #include <math.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -22,6 +24,7 @@
 
 #include "nx_platform.h"
 #include "nx_rom.h"
+#include "nx_sha1.h"
 #include "fe_dex.h"
 #include "nx_settings.h"
 #include "nx_table.h"
@@ -33,6 +36,7 @@
 
 #define PACK_ENTRIES 32
 #define COPY_BLOCK (256 * 1024)
+#define PICTURES_MB 53 /* what the pictures need, the Red and Blue tables' too, and a little more (check_room.sh) */
 #define WORK (56.5f * 1024 * 1024) /* NxRom_Import's, in bytes written (NxRom_Write) */
 
 typedef struct
@@ -72,6 +76,7 @@ static Header sPack; /* the one in use, or being written */
 static bool sPacked; /* game.pack is there and good */
 static FILE *sOut;   /* game.pack.tmp, being written; or game.pack, for the pictures */
 static bool sOutFailed, sAdding;
+static bool sAgain; /* made from the pack there is, which goes when the new one is whole */
 
 /* For the player, and (in full) for the log. The first one counts. */
 static bool Fail(NxRomError error, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
@@ -83,6 +88,8 @@ static bool Fail(NxRomError error, const char *fmt, ...)
     if (sProblem.error != NX_ROM_FINE)
         return false;
     sProblem.error = error;
+    /* (Beside the pack there is fits all but the pictures: NxRom_Import.) */
+    sProblem.room = error == NX_ROM_SPACE && (sAdding || sAgain) ? PICTURES_MB : 0;
     va_start(args, fmt);
     vsnprintf(text, sizeof(text), fmt, args);
     va_end(args);
@@ -119,49 +126,9 @@ static void PackPath(char *path, size_t size, const char *suffix)
 
 /* ── The ROM ──────────────────────────────────────────────────────────── */
 
-static uint32_t Rol(uint32_t v, int n)
+static void Hashed(float part)
 {
-    return v << n | v >> (32 - n);
-}
-
-static void Sha1Block(uint32_t h[5], const uint8_t *p)
-{
-    uint32_t w[80], a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
-
-    for (int i = 0; i < 16; i++)
-        w[i] = (uint32_t)p[i * 4] << 24 | p[i * 4 + 1] << 16 | p[i * 4 + 2] << 8 | p[i * 4 + 3];
-    for (int i = 16; i < 80; i++)
-        w[i] = Rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
-    for (int i = 0; i < 80; i++)
-    {
-        uint32_t f = i < 20   ? ((b & c) | (~b & d)) + 0x5A827999
-                     : i < 40 ? (b ^ c ^ d) + 0x6ED9EBA1
-                     : i < 60 ? ((b & c) | (b & d) | (c & d)) + 0x8F1BBCDC
-                              : (b ^ c ^ d) + 0xCA62C1D6;
-        uint32_t t = Rol(a, 5) + f + e + w[i];
-
-        e = d, d = c, c = Rol(b, 30), b = a, a = t;
-    }
-    h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e;
-}
-
-/* size a multiple of 64, as the ROM's is. */
-static void Sha1(const uint8_t *data, size_t size, char hex[41])
-{
-    uint32_t h[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
-    uint8_t last[64] = {0x80};
-
-    for (size_t i = 0; i < size; i += 64)
-    {
-        Sha1Block(h, data + i);
-        if (i % (256 * 1024) == 0)
-            sProgress = NX_ROM_CHECKED * (.3f + .7f * i / size);
-    }
-    for (int i = 0; i < 8; i++)
-        last[56 + i] = (uint8_t)((uint64_t)size * 8 >> (56 - 8 * i));
-    Sha1Block(h, last);
-    for (int i = 0; i < 5; i++)
-        snprintf(hex + i * 8, 9, "%08x", (unsigned)h[i]);
+    sProgress = NX_ROM_CHECKED * (.3f + .7f * part);
 }
 
 /* The player's file into sRom, if it is the game this was made from. */
@@ -205,7 +172,7 @@ static bool ReadRom(const char *path)
         return Fail(NX_ROM_CUT, "the ROM is cut short: %lu bytes of %lu", (unsigned long)got, (unsigned long)NX_ROM_SIZE);
     if (more)
         return Fail(NX_ROM_LONG, "the ROM is longer than the original: this one has been changed");
-    Sha1(sRom, NX_ROM_SIZE, hex);
+    NxSha1_Hex(sRom, NX_ROM_SIZE, hex, Hashed);
     if (strcmp(hex, kSha1) != 0)
         return Fail(NX_ROM_CHANGED, "the ROM is not an exact copy of the original: it is damaged or has been changed (SHA-1 %s)", hex);
     /* Only what game.pack keeps, so that nothing made from the ROM now can
@@ -245,13 +212,33 @@ static uint32_t HeaderCrc(const Header *header)
     return (uint32_t)crc32(0, (const Bytef *)&copy, sizeof(copy));
 }
 
+static bool CheckEntry(FILE *f, const Entry *entry);
+
+/* A header cut half way as it was written over (the pictures' does it, on a
+ * disk that writes less than all of it at once): the ROM's entry, its first, is
+ * the same in the old one and the new one, and has its own sum. With it alone,
+ * as another version's, all is made again and the ROM is not asked for. */
+static bool OnlyRom(FILE *f)
+{
+    static const char kRom[sizeof(sPack.entries[0].name)] = "rom";
+    const Entry *rom = &sPack.entries[0];
+
+    if (memcmp(rom->name, kRom, sizeof(kRom)) != 0 || rom->at != sizeof(sPack) || rom->size > 2 * NX_ROM_SIZE || !CheckEntry(f, rom))
+        return false;
+    NxLog_Write(NX_LOG_INFO, "rom: game.pack's header was cut half way: the ROM's data in it is good");
+    sPack.artVersion = 0;
+    sPack.count = 1;
+    sPack.size = rom->at + rom->size;
+    return true;
+}
+
 /* The file's header into sPack, if it is a whole pack of this format. */
 static bool ReadHeader(FILE *f)
 {
     long size;
 
     if (fread(&sPack, sizeof(sPack), 1, f) != 1 || memcmp(sPack.magic, kMagic, sizeof(sPack.magic)) != 0
-        || sPack.format != PACK_FORMAT || sPack.crc != HeaderCrc(&sPack) || sPack.count > PACK_ENTRIES
+        || sPack.format != PACK_FORMAT || (sPack.crc != HeaderCrc(&sPack) && !OnlyRom(f)) || sPack.count > PACK_ENTRIES
         || fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0 || (uint64_t)size < sPack.size)
         return false;
     for (uint32_t i = 0; i < sPack.count; i++)
@@ -508,6 +495,55 @@ static void DropRom(void)
     sRom = NULL;
 }
 
+/* (room.pack: a moment of the Ruby board for the collection, nx_room.h.) */
+static const char *const kPictures[] = {"intro.pack", "boards.pack", "room.pack"};
+
+/* sPack cut from the first of them there: all are made again. */
+static void ForgetPictures(void)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        const Entry *entry = Find(kPictures[i]);
+
+        if (entry != NULL)
+        {
+            sPack.size = entry->at;
+            sPack.count = (uint32_t)(entry - sPack.entries);
+            return;
+        }
+    }
+}
+
+/* game.pack without what its header does not count, and without its pictures
+ * too if `pictures`. It needs no room, and cut at any moment it is still a good
+ * pack: the header that does not count them is on the disk before they go.
+ * Returns the bytes freed. */
+static uint64_t Trim(bool pictures)
+{
+    char path[640];
+    FILE *f;
+    long size;
+    uint64_t before;
+    bool good;
+
+    PackPath(path, sizeof(path), "");
+    if ((f = fopen(path, "r+b")) == NULL)
+        return 0;
+    good = ReadHeader(f) && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) > 0;
+    before = sPack.size;
+    if (good && pictures)
+        ForgetPictures();
+    if (good && sPack.size != before)
+    {
+        sPack.crc = HeaderCrc(&sPack);
+        /* (Its first bytes alone, the entries as they are: they go to the disk at once or not at all.) */
+        good = fseek(f, 0, SEEK_SET) == 0 && fwrite(&sPack, offsetof(Header, entries), 1, f) == 1 && fflush(f) == 0 && fsync(fileno(f)) == 0;
+    }
+    good = good && (uint64_t)size > sPack.size && ftruncate(fileno(f), (off_t)sPack.size) == 0;
+    fclose(f);
+    return good ? (uint64_t)size - sPack.size : 0;
+}
+
 /* An import that did not go well: nothing of it left. */
 static bool Abandon(void)
 {
@@ -516,7 +552,9 @@ static bool Abandon(void)
     if (sOut != NULL)
         fclose(sOut);
     sOut = NULL;
-    if (!sAdding)
+    if (sAdding)
+        Trim(false); /* the pictures half written */
+    else
     {
         PackPath(temporary, sizeof(temporary), ".tmp");
         remove(temporary);
@@ -539,6 +577,8 @@ static void CloseHeader(void)
     sPack.artVersion = ROM_ART_VERSION;
     sPack.crc = HeaderCrc(&sPack);
 }
+
+static bool sRemake; /* the pictures there are, whatever they are like: NxRom_RemakePictures */
 
 bool NxRom_Finish(void)
 {
@@ -568,7 +608,9 @@ bool NxRom_Finish(void)
         Fail(NX_ROM_SPACE, "the game's data could not be saved in %s: is the disk full?", NxPlatform_DataDir());
         return Abandon();
     }
-    if (!sAdding)
+    if (sAdding)
+        sRemake = false;
+    else
     {
 #ifdef __SWITCH__
         remove(path); /* its rename does not replace */
@@ -618,31 +660,19 @@ static bool Unpack(void)
  * missing or damaged. (Their readers take them in pieces and check nothing.) */
 static bool KeepPictures(void)
 {
-    /* (room.pack: a moment of the Ruby board for the collection, nx_room.h.) */
-    static const char *const kPictures[] = {"intro.pack", "boards.pack", "room.pack"};
     char path[640];
     FILE *f;
     bool good;
 
     PackPath(path, sizeof(path), "");
     f = fopen(path, "rb");
-    good = f != NULL;
+    good = f != NULL && !sRemake;
     for (int i = 0; good && i < 3; i++)
         good = CheckEntry(f, Find(kPictures[i]));
     if (f != NULL)
         fclose(f);
-    /* Cut from the first of them there: all are made again. */
-    for (int i = 0; !good && i < 3; i++)
-    {
-        const Entry *entry = Find(kPictures[i]);
-
-        if (entry != NULL)
-        {
-            sPack.size = entry->at;
-            sPack.count = (uint32_t)(entry - sPack.entries);
-            break;
-        }
-    }
+    if (!good)
+        ForgetPictures();
     return good;
 }
 
@@ -721,7 +751,7 @@ NxRomState NxRom_LoadPack(void)
     return WholeMemory() ? LoadPack() : NX_ROM_PROBLEM;
 }
 
-bool NxRom_Import(const char *romPath)
+static bool Import(const char *romPath)
 {
     sProblem = (NxRomProblem){0};
     sProgress = 0;
@@ -738,6 +768,63 @@ bool NxRom_Import(const char *romPath)
         return false;
     sProgress = 1;
     return true;
+}
+
+bool NxRom_Import(const char *romPath)
+{
+    uint64_t freed;
+    bool good;
+
+    sAgain = romPath == NULL;
+    good = Import(romPath);
+    /* A full disk, and the game that was updated could not be played. */
+    if (!good && sAgain && sProblem.error == NX_ROM_SPACE && (freed = Trim(true)) > 0)
+    {
+        NxLog_Write(NX_LOG_INFO, "rom: the old pictures make room, %lu KiB, and it is tried again", (unsigned long)(freed >> 10));
+        good = Import(NULL);
+    }
+    sAgain = false;
+    return good;
+}
+
+/* Whether there is room for the Game Boy tables' pictures: the new ones are written over
+ * those there are, which are not lost for a full disk. */
+static bool Room(void)
+{
+    static const uint8_t kNothing[1 << 16];
+    char path[640];
+    FILE *f;
+    bool good;
+
+    PackPath(path, sizeof(path), ".room");
+    f = fopen(path, "wb");
+    good = f != NULL;
+    for (int i = 0; good && i < 160; i++) /* 10 MB; the Red and Blue tables' two have 8.8 */
+        good = fwrite(kNothing, 1, sizeof(kNothing), f) == sizeof(kNothing);
+    if (f != NULL)
+        good = fclose(f) == 0 && good;
+    remove(path);
+    return good;
+}
+
+bool NxRom_RemakePictures(void)
+{
+    /* The Red table's is the boards' first (bridge/nx_rom_record.c). */
+    char head[8 + 32] = "";
+    FILE *f = NxRom_Open("boards.pack");
+
+    if (f == NULL)
+        return false;
+    sRemake = fread(head, 1, sizeof(head), f) != sizeof(head) || strncmp(head + 8, "board_red", 32) != 0;
+    fclose(f);
+    if (sRemake && !Room())
+    {
+        NxLog_Write(NX_LOG_INFO, "rom: no room for the Red table's picture: left for another day");
+        sRemake = false;
+    }
+    if (sRemake)
+        NxLog_Write(NX_LOG_INFO, "rom: the Red table's picture can be made now: the pictures are made again");
+    return sRemake;
 }
 
 bool NxRom_AddPictures(void)

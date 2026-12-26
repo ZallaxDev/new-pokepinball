@@ -42,9 +42,8 @@ typedef struct
     NxRomPart part[];
 } NxRomRecipe;
 
-#ifdef ROM_IMPORT
-
-/* What went wrong, for the player (fe_rom.c has the texts). */
+/* What went wrong, for the player (fe_rom.c has the texts); the Game
+ * Boy tables' ROM too (nx_gameboy.h). */
 typedef enum
 {
     NX_ROM_FINE,
@@ -72,7 +71,12 @@ typedef struct
     NxRomError error;
     char region[5];
     uint32_t size;
+    int room; /* NX_ROM_SPACE: the MB that have to be free; 0: as for a ROM that is imported */
 } NxRomProblem;
+
+#define NX_ROM_CHECKED .12f /* of an import's progress, its file being read */
+
+#ifdef ROM_IMPORT
 
 /* The last one; the log says more. */
 const NxRomProblem *NxRom_Problem(void);
@@ -96,10 +100,12 @@ NxRomState NxRom_LoadPack(void);
  * called again. */
 bool NxRom_Import(const char *romPath);
 float NxRom_Progress(void); /* 0..1; up to NX_ROM_CHECKED it is the file's */
-#define NX_ROM_CHECKED .12f
 void NxRom_AskStop(bool stop); /* false: before the next one starts */
 /* The pictures' part, before NxRom_Finish. */
 bool NxRom_AddPictures(void);
+/* There are pictures, but not one that can be made since: all again. False:
+ * there is nothing to make. For before NxRom_AddPictures. */
+bool NxRom_RemakePictures(void);
 void NxRom_DropPictures(void); /* they did not go well: NxRom_Problem */
 
 /* The ROM's data at its offsets (NX_ROM_SIZE bytes, zeros where the game's

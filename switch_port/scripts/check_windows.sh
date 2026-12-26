@@ -62,7 +62,7 @@ if [ $FLAVOUR = import ]; then
     PACK="$WORK/import"
     rm -rf "$PACK" && mkdir -p "$PACK"
     (cd "$PACK" && PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$(win "$PACK")" PINBALL_EXIT_FRAME=1 \
-        timeout 300 "$WINE" "$GAME" save=0 language=0 "rom=$(win "$ROM")" >"$PACK/out" 2>"$PACK/err")
+        timeout 300 "$WINE" "$GAME" save=0 language=0 gameboy_asked=1 "rom=$(win "$ROM")" >"$PACK/out" 2>"$PACK/err")
     grep -h '^\[error\]' "$PACK/log.txt"
     [ -f "$PACK/game.pack" ] && grep -q "game.pack is ready" "$PACK/log.txt" || { fail "the import"; tail -n 15 "$PACK/log.txt"; }
 fi
@@ -76,7 +76,7 @@ play() {
     rm -rf "$dir" && mkdir -p "$dir"
     [ $FLAVOUR = embed ] || ln "$PACK/game.pack" "$dir/game.pack" 2>/dev/null || cp "$PACK/game.pack" "$dir/"
     (cd "$dir" && PINBALL_DEBUG="${4:-}" PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$(win "$dir")" PINBALL_SIZE="$3" \
-        PINBALL_EXIT_FRAME=$((LAST + 1)) timeout 300 "$WINE" "$GAME" save=0 language=0 "script=@$2" "dump=$FRAMES" \
+        PINBALL_EXIT_FRAME=$((LAST + 1)) timeout 300 "$WINE" "$GAME" save=0 language=0 gameboy_asked=1 "script=@$2" "dump=$FRAMES" \
         >"$dir/out" 2>"$dir/err")
     status=$?
     if [ $status -ne 0 ]; then
@@ -125,7 +125,7 @@ if [ $FLAVOUR = import ] && wanted download; then
         printf '%b\n' "$3" >"$DATA/input_script.txt"
         : >"$WORK/server"
         (cd "$DATA" && PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$(win "$DATA")" PINBALL_SIZE=640x360 PINBALL_EXIT_FRAME=$frames \
-            timeout 120 "$WINE" "$GAME" save=0 language=0 "models_url=http://127.0.0.1:$SERVER/$1/models.pack" \
+            timeout 120 "$WINE" "$GAME" save=0 language=0 gameboy_asked=1 "models_url=http://127.0.0.1:$SERVER/$1/models.pack" \
             "dump=200" >/dev/null 2>"$DATA/err")
     }
     new() { rm -rf "$DATA" && mkdir -p "$DATA" && cp "$PACK/game.pack" "$DATA/"; }

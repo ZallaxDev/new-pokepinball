@@ -14,8 +14,12 @@
 void NxRumble_Init(bool log, bool quiet);
 /* Each presented frame: the open SDL controllers (not used on the Switch,
  * which goes through hid), and whether the finger plays (Android: the
- * phone's vibrator then). */
+ * device's own vibrator then). */
 void NxRumble_Frame(SDL_GameController *const *pads, int count, bool finger, uint32_t frame);
+#ifdef __ANDROID__
+/* A controller came or went: where its rumble goes is looked at again. */
+void NxRumble_ControllersChanged(void);
+#endif
 /* At once, as the app goes to the background (Android); the next frame
  * goes on as the game says. */
 void NxRumble_Stop(SDL_GameController *const *pads, int count);

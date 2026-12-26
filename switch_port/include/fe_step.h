@@ -55,6 +55,10 @@ void FeStep_Line(const char *text, float cx, float y, float size, int font, FeCo
 void FeStep_Bar(const FeStepCard *c, float y, float part, const char *left, bool done);
 /* The card's button, A. */
 void FeStep_Button(const char *word, float cx, float cy, float room);
+/* A quieter one under it, B: for what may be left undone. */
+void FeStep_Other(const char *word, float cx, float cy, float room);
+/* Bytes as megabytes with a tenth, into out; returns it. */
+const char *FeStep_Megabytes(char out[24], uint64_t bytes);
 
 #define FE_STEP_GREY FE_HEX(0x51607f, 1)
 #define FE_STEP_PALE FE_HEX(0x8592ad, 1)

@@ -4,3 +4,6 @@
 url https://raw.githubusercontent.com/ZallaxDev/assets/6f9dc5d490e232ffb80cdef09556cafb3c8ed8f3/models.pack
 size 50947090
 sha256 82d67d3867581be9e17fe6edafc91b68bd72eae9b9331860f8535f028751dbea
+gameboy_url https://raw.githubusercontent.com/ZallaxDev/assets/580c8a2dcb5fe4fd35f32e8c46f8555a9cc270f0/models-gb.pack
+gameboy_size 29254484
+gameboy_sha256 6be502889ebc6f2b4ce6e4f53ca72762f57e1a3a77b37f06aba9a8b7209a5823

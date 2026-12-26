@@ -38,6 +38,7 @@ from ruby_models import decode, simplify  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 PITCH = math.radians(42)  # the default desktop camera
 MAX_TRIANGLES = int(os.environ.get("CATCH_MAX_TRIANGLES", "4000"))
+SEAMS = None  # simplify()'s reach
 MAX_TEXTURE = 512  # longest side of a body texture (the other parts' half)
 PAD = 4  # replicated border around each texture region, for mipmaps
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -314,13 +315,13 @@ class Model:
         # A part that would starve the others (Koffing's smoke) gets its own limit.
         for index, limit in (limits or {}).items():
             part = self.parts[int(index)]
-            part[0], part[1], part[2] = simplify(part[0], part[1], part[2], min(1, 3 * limit / len(part[1])))
+            part[0], part[1], part[2] = simplify(part[0], part[1], part[2], min(1, 3 * limit / len(part[1])), SEAMS)
         solid = [p for k, p in enumerate(self.parts) if k not in self.loose]
         total = sum(len(p[1]) for p in solid) // 3
         if total > MAX_TRIANGLES:
             keep = MAX_TRIANGLES / total
             for part in solid:
-                part[0], part[1], part[2] = simplify(part[0], part[1], part[2], keep)
+                part[0], part[1], part[2] = simplify(part[0], part[1], part[2], keep, SEAMS)
         self.rigged = any(p[3] is None for p in self.parts)
         for index in round:
             self.discs(index)
@@ -979,6 +980,11 @@ def build(name, glb, config):
     atlas, rects = pack_texture(images)
     # The hit's expression: one cell along each face part's strip.
     hit_shift = {part: rects[part][2] / n / atlas.width for part, n in enumerate(cells) if n > 1}
+    return {"cells": cells, **placed(model, config, poses, places, maps, atlas, rects, hit_shift, sprite_box(name))}
+
+
+def placed(model, config, poses, places, maps, atlas, rects, hit_shift, box):
+    """Both poses on the board, in the sprite's place and at its height."""
     # Eyes modelled as balls close on the hit: flattened to a dark line.
     shut = set(config.get("shut", ()))
 
@@ -995,7 +1001,6 @@ def build(name, glb, config):
     # Match the projected height to the sprite's.
     c, s = math.cos(PITCH), math.sin(PITCH)
     screen = [p[0][1] * c - p[0][2] * s for p in idle]
-    box = sprite_box(name)
     # Wings, arms and fins spread wider than the sprite's may shrink it a little.
     xs = [p[0][0] for p in idle]
     tall = (box[3] - box[1]) / (max(screen) - min(screen))
@@ -1029,7 +1034,7 @@ def build(name, glb, config):
         offset += len(points)
 
     return {"model": model, "rows": rows, "triangles": triangles, "atlas": atlas, "count": offset, "foot": foot,
-            "maps": maps, "rects": rects, "cells": cells, "box": box, "scale": scale, "tint": config.get("tint", [1, 1, 1])}
+            "maps": maps, "rects": rects, "box": box, "scale": scale, "tint": config.get("tint", [1, 1, 1])}
 
 
 def rgb565(atlas):
@@ -1040,15 +1045,17 @@ def rgb565(atlas):
 
 
 def bake(name, glb, config):
+    return entry(build(name, glb, config), species_id(name), config.get("dim_tint") or sprite_shade(name))
+
+
+def entry(made, number, dim_tint):
     """The entry: a NxCatchModel's numbers (include/nx_catch_models.h), its
     vertices, indices and picture."""
-    made = build(name, glb, config)
     rows, triangles, atlas, offset, foot = (made[k] for k in ("rows", "triangles", "atlas", "count", "foot"))
-    tint = config.get("tint", [1, 1, 1])
-    dim_tint = config.get("dim_tint") or sprite_shade(name)
+    tint = made["tint"]
     values = [float("%.5g" % v) for row in rows[0] + rows[1] + halfway(*rows, triangles) for v in row]
     return b"".join((
-        struct.pack("<5I7f", species_id(name), *atlas.size, offset, len(triangles),
+        struct.pack("<5I7f", number, *atlas.size, offset, len(triangles),
                     *(round(float(v), 3) for v in (foot, *tint, *dim_tint))),
         struct.pack("<%df" % len(values), *values), struct.pack("<%dI" % len(triangles), *triangles), rgb565(atlas)))
 

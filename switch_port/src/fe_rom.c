@@ -10,6 +10,7 @@
 #include <SDL.h>
 
 #include "fe_rom.h"
+#include "nx_gameboy.h"
 #include "nx_platform.h"
 #include "nx_rom.h"
 #include "nx_settings.h"
@@ -36,10 +37,60 @@ typedef struct
 enum
 {
     READY_FRAMES = 50, /* shown for a moment before going on */
-    ROOM_MB = 70,      /* what game.pack needs, and a little more */
+    ROOM_MB = 80,      /* what game.pack needs, the Red and Blue tables' pictures too, and a little more */
     ROWS_MAX = 2000,
     PICK_FRAMES = 45, /* before saying that it is waited for */
 };
+
+/* A ROM that is asked for: who takes it, and its own words. */
+typedef struct
+{
+    bool (*import)(const char *path);
+    float (*progress)(void);
+    void (*askStop)(bool stop);
+    const NxRomProblem *(*problem)(void);
+    const char *extensions[3];
+    uint32_t size;
+    int room; /* ROOM_MB */
+    int badge, step, stepName; /* step 0: not one of the first run's */
+    int title, why, empty, tooLong; /* (the ones with a value in them are in DrawWrong) */
+} Source;
+
+#ifdef ROM_IMPORT
+static const Source kGame = {
+    NxRom_Import, NxRom_Progress, NxRom_AskStop, NxRom_Problem, {".gba"}, NX_ROM_SIZE, ROOM_MB,
+    TX_ROM_BADGE, 2, TX_ROM_STEP, TX_ROM_TITLE, TX_ROM_WHY, TX_ROM_EMPTY,
+    TX_ROM_LONG_TEXT,
+};
+#define DEFAULT_SOURCE kGame
+#else
+#define DEFAULT_SOURCE kGameBoy
+#endif
+static const Source kGameBoy = {
+    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb"}, NX_GB_ROM_SIZE, 3,
+    TX_GAMEBOY_BADGE, 0, TX_NONE, TX_GAMEBOY_TITLE, TX_GAMEBOY_WHY, TX_GAMEBOY_EMPTY,
+    TX_GAMEBOY_LONG_TEXT,
+};
+#ifdef ROM_IMPORT
+/* The same one, offered in the first run. */
+static const Source kOffer = {
+    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb"}, NX_GB_ROM_SIZE, 3,
+    TX_GAMEBOY_BADGE, 3, TX_GAMEBOY_STEP, TX_GAMEBOY_OFFER, TX_GAMEBOY_OFFER_WHY, TX_GAMEBOY_EMPTY,
+    TX_GAMEBOY_LONG_TEXT,
+};
+#endif
+static const Source *sSource = &DEFAULT_SOURCE;
+
+static bool IsGameBoy(void)
+{
+    return sSource->import == NxGameBoy_Import;
+}
+
+/* The one that may be passed over. */
+static bool Offered(void)
+{
+    return IsGameBoy() && sSource->step != 0;
+}
 
 static struct
 {
@@ -154,10 +205,25 @@ static bool ReadFound(void)
     return S.count > 0;
 }
 
+/* A ROM's file, by its name. */
+static bool Wanted(const char *name)
+{
+    size_t n = strlen(name);
+
+    for (int i = 0; sSource->extensions[i] != NULL; i++)
+    {
+        size_t e = strlen(sSource->extensions[i]);
+
+        if (n >= e && strcasecmp(name + n - e, sSource->extensions[i]) == 0)
+            return true;
+    }
+    return false;
+}
+
 /* The rows of a folder; false: it cannot be read (the one before stays). */
 static bool ReadFolder(const char *folder, const char *select)
 {
-    char path[1300];
+    char path[1400]; /* (more than it needs: the AppImage's compiler reckons with 1324) */
     DIR *dir;
     struct dirent *entry;
 
@@ -177,7 +243,6 @@ static bool ReadFolder(const char *folder, const char *select)
     while (S.rows != NULL && S.count < ROWS_MAX && (entry = readdir(dir)) != NULL)
     {
         struct stat st;
-        size_t n = strlen(entry->d_name);
         Row *row = &S.rows[S.count];
 
         if (entry->d_name[0] == '.')
@@ -186,7 +251,7 @@ static bool ReadFolder(const char *folder, const char *select)
         if (stat(path, &st) != 0)
             continue;
         row->folder = S_ISDIR(st.st_mode);
-        if (!row->folder && (n < 4 || strcasecmp(entry->d_name + n - 4, ".gba") != 0))
+        if (!row->folder && !Wanted(entry->d_name))
             continue;
         row->size = (uint64_t)st.st_size;
         row->name = strdup(entry->d_name);
@@ -224,7 +289,7 @@ static bool Up(void)
 static int Work(void *unused)
 {
     (void)unused;
-    S.good = NxRom_Import(S.path[0] != 0 ? S.path : NULL);
+    S.good = sSource->import(S.path[0] != 0 ? S.path : NULL);
     SDL_AtomicSet(&S.ended, 1);
     return 0;
 }
@@ -234,7 +299,7 @@ static void StartWork(void)
     S.screen = WORKING;
     S.ask = false, S.asking = 0;
     S.shown = 0;
-    NxRom_AskStop(false);
+    sSource->askStop(false);
     SDL_AtomicSet(&S.ended, 0);
     S.thread = SDL_CreateThreadWithStackSize(Work, "rom", 1024 * 1024, NULL);
     if (S.thread == NULL) /* (then the screen waits for it) */
@@ -246,16 +311,16 @@ static void EndWork(void)
     if (S.thread != NULL)
         SDL_WaitThread(S.thread, NULL);
     S.thread = NULL;
-    if (S.good || NxRom_Problem()->error < NX_ROM_SPACE) /* (else it is tried again) */
+    if (S.good || sSource->problem()->error < NX_ROM_SPACE) /* (else it is tried again) */
         NxPlatform_PickDone(S.path);
     if (S.good)
         S.screen = READY, S.readyFrames = 0;
-    else if (NxRom_Problem()->error == NX_ROM_STOPPED)
+    else if (sSource->problem()->error == NX_ROM_STOPPED)
         S.screen = ASK;
     else
     {
         S.screen = WRONG;
-        NxLog_Write(NX_LOG_INFO, "first run: the ROM's problem %d is shown", NxRom_Problem()->error);
+        NxLog_Write(NX_LOG_INFO, "%s: the ROM's problem %d is shown", IsGameBoy() ? "gameboy" : "first run", sSource->problem()->error);
     }
 }
 
@@ -263,7 +328,7 @@ static FeStepResult Leave(FeStepResult how)
 {
     if (S.thread != NULL)
     {
-        NxRom_AskStop(true);
+        sSource->askStop(true);
         SDL_WaitThread(S.thread, NULL);
         S.thread = NULL;
     }
@@ -277,7 +342,7 @@ static FeStepResult Leave(FeStepResult how)
 
 /* ── The screen ───────────────────────────────────────────────────────── */
 
-void FeRom_Open(FeRomStart start, const char *path, const char *first)
+static void Open(FeRomStart start, const char *path, const char *first)
 {
     FreeRows();
     memset(&S, 0, sizeof(S));
@@ -292,6 +357,26 @@ void FeRom_Open(FeRomStart start, const char *path, const char *first)
         FeRom_Take(path, NULL);
 }
 
+void FeRom_Open(FeRomStart start, const char *path, const char *first)
+{
+    sSource = &DEFAULT_SOURCE;
+    NxPlatform_PickKind(false);
+    Open(start, path, first);
+}
+
+void FeRom_OpenGameBoy(bool offer, const char *first)
+{
+    sSource = &kGameBoy;
+#ifdef ROM_IMPORT
+    if (offer)
+        sSource = &kOffer;
+#else
+    (void)offer;
+#endif
+    NxPlatform_PickKind(true);
+    Open(FE_ROM_ASK, NULL, first);
+}
+
 void FeRom_Close(void)
 {
     if (S.active)
@@ -301,6 +386,11 @@ void FeRom_Close(void)
 bool FeRom_Active(void)
 {
     return S.active;
+}
+
+bool FeRom_ForGameBoy(void)
+{
+    return S.active && S.screen != PICTURES && IsGameBoy();
 }
 
 bool FeRom_Working(void)
@@ -346,7 +436,7 @@ static void Choose(void)
 
 static void OpenRow(void)
 {
-    char path[1300];
+    char path[1400]; /* (more than it needs: the AppImage's compiler reckons with 1324) */
     const Row *row;
 
     if (S.selected >= S.count)
@@ -418,6 +508,8 @@ FeStepResult FeRom_Update(uint16_t pressed)
     bool a = (pressed & (FE_STEP_A | FE_STEP_START)) != 0, b = (pressed & FE_STEP_B) != 0;
     int step = ((pressed & FE_STEP_DOWN) != 0) - ((pressed & FE_STEP_UP) != 0);
 
+    if (IsGameBoy() && NxPlatform_Headless()) /* what it waits for takes time, not frames */
+        SDL_Delay(15);
     switch (S.screen)
     {
     case ASK:
@@ -457,7 +549,7 @@ FeStepResult FeRom_Update(uint16_t pressed)
                 return Leave(FE_STEP_QUIT);
         }
         else if (S.ask && a)
-            NxRom_AskStop(true);
+            sSource->askStop(true);
         else if (b)
             S.ask = !S.ask;
         break;
@@ -466,14 +558,19 @@ FeStepResult FeRom_Update(uint16_t pressed)
             return Leave(FE_STEP_DONE);
         break;
     case WRONG:
-        if (b || (a && NxRom_Problem()->error == NX_ROM_APPLET))
-            return Leave(b && S.start <= FE_ROM_ASK_AGAIN && NxRom_Problem()->error != NX_ROM_APPLET ? FE_STEP_BACK
+        if (b && Offered()) /* (where it may be passed over) */
+        {
+            S.screen = ASK;
+            break;
+        }
+        if (b || (a && sSource->problem()->error == NX_ROM_APPLET))
+            return Leave(b && S.start <= FE_ROM_ASK_AGAIN && sSource->problem()->error != NX_ROM_APPLET ? FE_STEP_BACK
                                                                                                     : FE_STEP_QUIT);
         if (!a)
             break;
         if (S.start == FE_ROM_PROBLEM)
             return Leave(FE_STEP_DONE);
-        if (NxRom_Problem()->error < NX_ROM_SPACE)
+        if (sSource->problem()->error < NX_ROM_SPACE)
             Choose();
         else
             StartWork();
@@ -497,15 +594,6 @@ void FeRom_Pictures(float part)
 
 /* ── Drawing ──────────────────────────────────────────────────────────── */
 
-static const char *Megabytes(char out[24], uint64_t bytes)
-{
-    char number[16];
-
-    FeText_Tenths(number, sizeof(number), (unsigned)((bytes * 10 + 500000) / 1000000));
-    FeTextf(TX_FORMAT_MEGABYTES, out, 24, number);
-    return out;
-}
-
 static void Prompt(int button, const char *word)
 {
     FeUi_Prompts(&button, &word, 1, 1);
@@ -514,8 +602,8 @@ static void Prompt(int button, const char *word)
 static FeStepCard Card(float land, float port)
 {
     return S.screen == PICTURES
-               ? FeStep_Card(FeText(TX_MODELS_BADGE), 3, FeText(TX_MODELS_STEP), land, port)
-               : FeStep_Card(FeText(TX_ROM_BADGE), 2, FeText(TX_ROM_STEP), land, port);
+               ? FeStep_Card(FeText(TX_MODELS_BADGE), 4, FeText(TX_MODELS_STEP), land, port)
+               : FeStep_Card(FeText(sSource->badge), sSource->step, sSource->step == 0 ? "" : FeText(sSource->stepName), land, port);
 }
 
 static void DrawAsk(void)
@@ -524,10 +612,15 @@ static void DrawAsk(void)
     FeStepCard c = Card(780, 1000);
     float y = FeStep_Head(&c, again ? FE_HEAD_WARNING : FE_HEAD_GAME, 0, 0);
 
-    FeStep_Line(FeText(again ? TX_ROM_AGAIN : TX_ROM_TITLE), c.cx, y, 50, FE_FONT_BLACK, FE_NAVY, c.cw - 100);
-    FeUi_Lines(FeText(again ? TX_ROM_AGAIN_TEXT : TX_ROM_WHY), c.cx, y + (gFeUi.land ? 64 : 76), c.cw - 160, 34,
+    FeStep_Line(FeText(again ? TX_ROM_AGAIN : sSource->title), c.cx, y, 50, FE_FONT_BLACK, FE_NAVY, c.cw - 100);
+    FeUi_Lines(FeText(again ? TX_ROM_AGAIN_TEXT : sSource->why), c.cx, y + (gFeUi.land ? 64 : 76), c.cw - 160, 34,
                FE_STEP_GREY, gFeUi.land ? 3 : 5, 1);
-    FeStep_Button(FeText(TX_ROM_CHOOSE), c.cx, c.bottom - (gFeUi.land ? 184 : 230), c.cw - 80);
+    FeStep_Button(FeText(TX_ROM_CHOOSE), c.cx, c.bottom - (gFeUi.land ? Offered() ? 192 : 184 : 230), c.cw - 80);
+    if (Offered())
+    {
+        FeStep_Other(FeText(TX_GAMEBOY_SKIP), c.cx, c.bottom - (gFeUi.land ? 70 : 104), c.cw - 80);
+        return;
+    }
     FeUi_Lines(FeText(S.screen == PICKING && NxPlatform_PickShown() == NX_PICK_WINDOW ? TX_PICK_WINDOW : TX_ROM_ONCE), c.cx, c.bottom - (gFeUi.land ? drop ? 70 : 32 : drop ? 112 : 84), c.cw - 100, 26,
                FE_STEP_PALE, gFeUi.land ? 1 : 2, 1);
     if (drop)
@@ -600,7 +693,7 @@ static void DrawList(void)
     S.top = S.top > S.selected ? S.selected : S.top < S.selected - shown + 1 ? S.selected - shown + 1 : S.top;
     first = y - h / 2;
     if (S.count == 0)
-        FeUi_Lines(FeText(TX_ROM_EMPTY), c.cx, c.cy + 40, w - 100, 34, FE_STEP_PALE, 3, 1);
+        FeUi_Lines(FeText(sSource->empty), c.cx, c.cy + 40, w - 100, 34, FE_STEP_PALE, 3, 1);
     for (int i = S.top; i < S.count && i < S.top + shown; i++, y += step)
     {
         const Row *row = &S.rows[i];
@@ -621,7 +714,7 @@ static void DrawList(void)
             const char *at = strchr(row->path, '/') != NULL ? strchr(row->path, '/') : row->path;
 
             FileIcon(x + 22, y, 44, on ? FE_WHITE : FE_STEP_PALE);
-            Megabytes(size, row->size);
+            FeStep_Megabytes(size, row->size);
             FeUi_Text(size, FE_ID, right, y, 26, FE_FONT_BOLD, on ? FE_HEX(0xdbe8ff, 1) : FE_STEP_PALE, 1, 1);
             right -= FeUi_TextWidth(size, 26, FE_FONT_BOLD) + 24;
             snprintf(where, sizeof(where), "%.*s", (int)(strrchr(row->path, '/') - at), at);
@@ -634,7 +727,7 @@ static void DrawList(void)
         else
         {
             FileIcon(x + 22, y, 44, on ? FE_WHITE : FE_STEP_PALE);
-            Megabytes(size, row->size);
+            FeStep_Megabytes(size, row->size);
             FeUi_Text(size, FE_ID, right, y, 26, FE_FONT_BOLD, on ? FE_HEX(0xdbe8ff, 1) : FE_STEP_PALE, 1, 1);
             right -= FeUi_TextWidth(size, 26, FE_FONT_BOLD) + 24;
         }
@@ -665,7 +758,7 @@ static void DrawWork(void)
 {
     bool ready = S.screen == READY, pictures = S.screen == PICTURES;
     FeStepCard c = Card(720, 900);
-    float part = ready ? 1 : pictures ? S.pictures : S.screen == PICKING ? 0 : NxRom_Progress(), y;
+    float part = ready ? 1 : pictures ? S.pictures : S.screen == PICKING ? 0 : sSource->progress(), y;
 
     S.shown = ready || pictures || part < S.shown ? part : FeUi_Approach(S.shown, part, .12f);
     if (!gNxSettings.reduceMotion)
@@ -689,7 +782,7 @@ static void DrawWork(void)
 
 static void DrawWrong(void)
 {
-    const NxRomProblem *problem = NxRom_Problem();
+    const NxRomProblem *problem = sSource->problem();
     bool file = problem->error < NX_ROM_SPACE, applet = problem->error == NX_ROM_APPLET;
     FeStepCard c = Card(720, 900);
     float y = FeStep_Head(&c, file ? FE_HEAD_ERROR : FE_HEAD_WARNING, 0, 0);
@@ -700,19 +793,25 @@ static void DrawWrong(void)
     {
     case NX_ROM_NOT_GAME:
         title = FeText(TX_ROM_NOT_GAME);
-        FeTextf(TX_ROM_NOT_GAME_TEXT, text, sizeof(text), S.name);
+        if (IsGameBoy())
+            FeTextf(TX_GAMEBOY_NOT_GAME_TEXT, text, sizeof(text), S.name);
+        else
+            FeTextf(TX_ROM_NOT_GAME_TEXT, text, sizeof(text), S.name);
         break;
     case NX_ROM_REGION:
         title = FeText(TX_ROM_REGION);
-        FeTextf(TX_ROM_REGION_TEXT, text, sizeof(text), problem->region);
+        if (IsGameBoy())
+            FeTextf(TX_GAMEBOY_REGION_TEXT, text, sizeof(text), problem->region);
+        else
+            FeTextf(TX_ROM_REGION_TEXT, text, sizeof(text), problem->region);
         break;
     case NX_ROM_CUT:
         title = FeText(TX_ROM_CUT);
-        FeTextf(TX_ROM_CUT_TEXT, text, sizeof(text), Megabytes(have, problem->size), Megabytes(total, NX_ROM_SIZE));
+        FeTextf(TX_ROM_CUT_TEXT, text, sizeof(text), FeStep_Megabytes(have, problem->size), FeStep_Megabytes(total, sSource->size));
         break;
     case NX_ROM_LONG:
         title = FeText(TX_ROM_LONG);
-        snprintf(text, sizeof(text), "%s", FeText(TX_ROM_LONG_TEXT));
+        snprintf(text, sizeof(text), "%s", FeText(sSource->tooLong));
         break;
     case NX_ROM_CHANGED:
         title = FeText(TX_ROM_CHANGED);
@@ -720,7 +819,10 @@ static void DrawWrong(void)
         break;
     case NX_ROM_ZIP:
         title = FeText(TX_ROM_ZIP);
-        FeTextf(TX_ROM_ZIP_TEXT, text, sizeof(text), S.name);
+        if (IsGameBoy())
+            FeTextf(TX_GAMEBOY_ZIP_TEXT, text, sizeof(text), S.name);
+        else
+            FeTextf(TX_ROM_ZIP_TEXT, text, sizeof(text), S.name);
         break;
     case NX_ROM_UNOPENED:
         title = FeText(TX_ROM_UNOPENED);
@@ -732,7 +834,7 @@ static void DrawWrong(void)
         break;
     case NX_ROM_SPACE:
         title = FeText(TX_ROM_SPACE);
-        FeTextf(TX_ROM_SPACE_TEXT, text, sizeof(text), Megabytes(total, ROOM_MB * 1000000));
+        FeTextf(TX_ROM_SPACE_TEXT, text, sizeof(text), FeStep_Megabytes(total, (uint64_t)(problem->room != 0 ? problem->room : sSource->room) * 1000000));
         break;
     case NX_ROM_FOLDER:
         title = FeText(TX_ROM_FOLDER);

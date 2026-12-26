@@ -1,0 +1,765 @@
+# The Pokédex's second collection in Spanish: the 151 of the Game Boy's Pokémon Pinball
+# (Red and Blue), by National number ([species] as ORDER.txt names it). scripts/texts.py
+# reads this; English has no table here, its texts come from the player's ROM of that game.
+#
+#   name      the official Spanish names, which are the English ones
+#   category  the official category, without the word Pokémon
+#   text      the entry, translated by us from the English one: one paragraph, no line breaks
+#
+# Names and categories: PokéAPI's pokemon_species_names.csv (github.com/PokeAPI/pokeapi,
+# data/v2/csv), the names of the official games, read 2026-12-25.
+
+[bulbasaur]
+name = Bulbasaur
+category = Semilla
+text = Al nacer le plantaron una extraña semilla en el lomo. La planta brota y va creciendo con este Pokémon.
+
+[ivysaur]
+name = Ivysaur
+category = Semilla
+text = Cuando el bulbo de su lomo se hace grande, parece que ya no es capaz de sostenerse sobre las patas traseras.
+
+[venusaur]
+name = Venusaur
+category = Semilla
+text = Su planta florece mientras absorbe energía solar. Siempre anda de un lado a otro en busca de la luz del sol.
+
+[charmander]
+name = Charmander
+category = Lagartija
+text = Está claro que prefiere los sitios calurosos. Dicen que, cuando llueve, le sale vapor de la punta de la cola.
+
+[charmeleon]
+name = Charmeleon
+category = Llama
+text = Al agitar su cola ardiente, hace subir la temperatura hasta niveles insoportables.
+
+[charizard]
+name = Charizard
+category = Llama
+text = Escupe un fuego capaz de derretir rocas enormes. Se sabe que provoca incendios forestales sin querer.
+
+[squirtle]
+name = Squirtle
+category = Tortuguita
+text = Tras nacer, el lomo se le hincha y se endurece hasta formar un caparazón. Lanza espuma con fuerza por la boca.
+
+[wartortle]
+name = Wartortle
+category = Tortuga
+text = Suele esconderse en el agua para acechar a presas despistadas. Al nadar deprisa, se equilibra moviendo las orejas.
+
+[blastoise]
+name = Blastoise
+category = Armazón
+text = Un Pokémon brutal con chorros de agua a presión en el caparazón. Los usa para embestir a gran velocidad.
+
+[caterpie]
+name = Caterpie
+category = Gusano
+text = Sus cortas patas acaban en ventosas que le permiten trepar por cuestas y paredes sin cansarse.
+
+[metapod]
+name = Metapod
+category = Capullo
+text = Este Pokémon es vulnerable a los ataques mientras tiene la coraza blanda, pues deja expuesto su cuerpo débil y tierno.
+
+[butterfree]
+name = Butterfree
+category = Mariposa
+text = En combate, bate las alas a gran velocidad para soltar en el aire un polvo muy tóxico.
+
+[weedle]
+name = Weedle
+category = Oruga
+text = Es fácil encontrarlo en los bosques, comiendo hojas. Tiene un afilado aguijón venenoso en la cabeza.
+
+[kakuna]
+name = Kakuna
+category = Capullo
+text = Casi incapaz de moverse, este Pokémon solo puede endurecer su coraza para protegerse de los depredadores.
+
+[beedrill]
+name = Beedrill
+category = Abeja Veneno
+text = Vuela a gran velocidad y ataca con los grandes aguijones venenosos de sus patas delanteras y su cola.
+
+[pidgey]
+name = Pidgey
+category = Pajarito
+text = Es muy común en bosques y arboledas. Aletea a ras de suelo para levantar una arena cegadora.
+
+[pidgeotto]
+name = Pidgeotto
+category = Pájaro
+text = Muy protector con su extenso territorio, este Pokémon picotea con fiereza a cualquier intruso.
+
+[pidgeot]
+name = Pidgeot
+category = Pájaro
+text = Cuando caza, pasa rozando el agua a gran velocidad para atrapar a presas despistadas, como Magikarp.
+
+[rattata]
+name = Rattata
+category = Ratón
+text = Cuando ataca, muerde cualquier cosa. Pequeño y muy rápido, es fácil de ver en muchos lugares.
+
+[raticate]
+name = Raticate
+category = Ratón
+text = Usa los bigotes para mantener el equilibrio. Al parecer, se vuelve más lento si se los cortan.
+
+[spearow]
+name = Spearow
+category = Pajarito
+text = Come bichos en zonas de hierba. Tiene que batir sus cortas alas a toda velocidad para mantenerse en el aire.
+
+[fearow]
+name = Fearow
+category = Pico
+text = Gracias a sus enormes y magníficas alas, puede seguir volando sin tener que posarse nunca a descansar.
+
+[ekans]
+name = Ekans
+category = Serpiente
+text = Se mueve con sigilo y en silencio. Se traga enteros los huevos de aves como Pidgey y Spearow.
+
+[arbok]
+name = Arbok
+category = Cobra
+text = Se rumorea que las feroces marcas de advertencia de su vientre varían de una zona a otra.
+
+[pikachu]
+name = Pikachu
+category = Ratón
+text = Cuando se juntan varios de estos Pokémon, su electricidad puede acumularse y causar tormentas eléctricas.
+
+[raichu]
+name = Raichu
+category = Ratón
+text = Su larga cola le sirve de toma de tierra para protegerse de su propia energía de alto voltaje.
+
+[sandshrew]
+name = Sandshrew
+category = Ratón
+text = Excava madrigueras muy profundas en lugares áridos, lejos del agua. Solo sale para buscar comida.
+
+[sandslash]
+name = Sandslash
+category = Ratón
+text = Si se ve amenazado, se enrosca en una bola de púas. Así enroscado puede rodar para atacar o escapar.
+
+[nidoran_f]
+name = Nidoran♀
+category = Pin Veneno
+text = Aunque es pequeño, sus púas venenosas hacen peligroso a este Pokémon. La hembra tiene los cuernos más pequeños.
+
+[nidorina]
+name = Nidorina
+category = Pin Veneno
+text = El cuerno de la hembra se desarrolla despacio. Prefiere los ataques físicos, como arañar y morder.
+
+[nidoqueen]
+name = Nidoqueen
+category = Taladro
+text = Sus duras escamas le dan una gran protección. Se vale de su corpulencia para ejecutar movimientos potentes.
+
+[nidoran_m]
+name = Nidoran♂
+category = Pin Veneno
+text = Yergue las orejas para percibir el peligro. Cuanto mayores son sus cuernos, más potente es el veneno que segrega.
+
+[nidorino]
+name = Nidorino
+category = Pin Veneno
+text = Un Pokémon agresivo que enseguida se lanza a atacar. El cuerno de su cabeza segrega un potente veneno.
+
+[nidoking]
+name = Nidoking
+category = Taladro
+text = En combate usa su poderosa cola para golpear y estrujar a la presa, y luego romperle los huesos.
+
+[clefairy]
+name = Clefairy
+category = Hada
+text = Su encanto mágico y adorable tiene muchos admiradores. Es raro y solo se encuentra en ciertas zonas.
+
+[clefable]
+name = Clefable
+category = Hada
+text = Un tímido Pokémon hada que rara vez se deja ver. Corre a esconderse en cuanto nota que hay gente.
+
+[vulpix]
+name = Vulpix
+category = Zorro
+text = Al nacer tiene una sola cola. A medida que crece, la cola se le va dividiendo desde la punta.
+
+[ninetales]
+name = Ninetales
+category = Zorro
+text = Muy listo y muy vengativo. Agarrarle una de sus muchas colas podría acarrear una maldición de 1.000 años.
+
+[jigglypuff]
+name = Jigglypuff
+category = Globo
+text = Cuando se le iluminan los enormes ojos, canta una melodía misteriosa y relajante que duerme a sus enemigos.
+
+[wigglytuff]
+name = Wigglytuff
+category = Globo
+text = Su cuerpo es blando y gomoso. Si se enfada, aspira aire y se hincha hasta alcanzar un tamaño enorme.
+
+[zubat]
+name = Zubat
+category = Murciélago
+text = Forma colonias en lugares siempre oscuros. Usa ondas ultrasónicas para identificar a sus objetivos y acercarse a ellos.
+
+[golbat]
+name = Golbat
+category = Murciélago
+text = Una vez que ataca, no deja de absorber la energía de su víctima, aunque acabe pesando demasiado para volar.
+
+[oddish]
+name = Oddish
+category = Hierbajo
+text = De día mantiene la cara enterrada en el suelo. De noche va de aquí para allá sembrando sus semillas.
+
+[gloom]
+name = Gloom
+category = Hierbajo
+text = El líquido que le rezuma de la boca no es baba. Es un néctar que utiliza para atraer a sus presas.
+
+[vileplume]
+name = Vileplume
+category = Flor
+text = Cuanto más grandes son sus pétalos, más polen tóxico contienen. Su gran cabeza pesa mucho y le cuesta mantenerla erguida.
+
+[paras]
+name = Paras
+category = Hongo
+text = Excava para sorber las raíces de los árboles. Las setas de su lomo crecen con los nutrientes que le quitan al bicho.
+
+[parasect]
+name = Parasect
+category = Hongo
+text = Un bicho y su parásito: la seta ha tomado el control del bicho en el que vive. Prefiere los lugares húmedos.
+
+[venonat]
+name = Venonat
+category = Insecto
+text = Vive a la sombra de árboles altos, donde come insectos. Por la noche le atrae la luz.
+
+[venomoth]
+name = Venomoth
+category = Polilla Ven.
+text = Las escamas que cubren sus alas parecen polvo, y su color indica los tipos de veneno que tiene.
+
+[diglett]
+name = Diglett
+category = Topo
+text = Vive más o menos a un metro bajo tierra, donde se alimenta de raíces de plantas. A veces asoma a la superficie.
+
+[dugtrio]
+name = Dugtrio
+category = Topo
+text = Un equipo de trillizos Diglett. Provoca enormes terremotos al excavar a 100 km bajo tierra.
+
+[meowth]
+name = Meowth
+category = Gato Araña
+text = Adora los objetos redondos. Todas las noches recorre las calles en busca de monedas sueltas caídas en el suelo.
+
+[persian]
+name = Persian
+category = Gato Fino
+text = Aunque su pelaje tiene muchos admiradores, es difícil criarlo como mascota porque es voluble y malicioso.
+
+[psyduck]
+name = Psyduck
+category = Pato
+text = Mientras adormece a sus enemigos con su mirada perdida, este astuto Pokémon usa poderes psicoquinéticos.
+
+[golduck]
+name = Golduck
+category = Pato
+text = Se le suele ver nadando con elegancia a la orilla de los lagos. A menudo lo confunden con el kappa, el monstruo japonés.
+
+[mankey]
+name = Mankey
+category = Mono Cerdo
+text = Se enfada con muchísima facilidad. Puede estar tranquilo y, al instante siguiente, liarse a golpes con todo.
+
+[primeape]
+name = Primeape
+category = Mono Cerdo
+text = Siempre está furioso y, encima, es muy tenaz. No deja de perseguir a su presa hasta que la atrapa.
+
+[growlithe]
+name = Growlithe
+category = Perrito
+text = Protege mucho su territorio. Ladra y muerde para echar de él a los intrusos.
+
+[arcanine]
+name = Arcanine
+category = Leyenda
+text = Un Pokémon admirado por su belleza desde tiempos pasados. Corre con tanta agilidad que parece tener alas.
+
+[poliwag]
+name = Poliwag
+category = Renacuajo
+text = Las patas le acaban de salir y no le dejan correr. Parece que prefiere nadar a intentar ponerse de pie.
+
+[poliwhirl]
+name = Poliwhirl
+category = Renacuajo
+text = Puede vivir dentro o fuera del agua. Cuando está fuera, suda para mantener el cuerpo viscoso.
+
+[poliwrath]
+name = Poliwrath
+category = Renacuajo
+text = Un hábil nadador, tanto a crol como a braza. Adelanta con facilidad a los mejores nadadores humanos.
+
+[abra]
+name = Abra
+category = Psi
+text = Gracias a su capacidad de leer la mente, detecta el peligro inminente y usa Teletransporte para ponerse a salvo.
+
+[kadabra]
+name = Kadabra
+category = Psi
+text = Su cuerpo emite unas ondas alfa especiales que dan dolor de cabeza con solo estar cerca de él.
+
+[alakazam]
+name = Alakazam
+category = Psi
+text = Su cerebro puede superar a un superordenador. Se dice que su cociente intelectual es de 5.000.
+
+[machop]
+name = Machop
+category = Superpoder
+text = Le encanta desarrollar sus músculos. Entrena todos los estilos de artes marciales para hacerse aún más fuerte.
+
+[machoke]
+name = Machoke
+category = Superpoder
+text = Su musculoso cuerpo es tan potente que debe llevar un cinturón que limita su fuerza para poder controlar sus movimientos.
+
+[machamp]
+name = Machamp
+category = Superpoder
+text = Con sus macizos músculos lanza unos puñetazos tan potentes que pueden mandar a su víctima más allá del horizonte.
+
+[bellsprout]
+name = Bellsprout
+category = Flor
+text = Un Pokémon carnívoro que atrapa bichos y se los come. Absorbe la humedad que necesita con sus pies en forma de raíz.
+
+[weepinbell]
+name = Weepinbell
+category = Matamoscas
+text = Escupe Polvo Veneno para inmovilizar al enemigo y luego lo remata rociándolo con Ácido.
+
+[victreebel]
+name = Victreebel
+category = Matamoscas
+text = Se dice que vive en enormes colonias en lo más profundo de las selvas, aunque nadie ha vuelto jamás de allí.
+
+[tentacool]
+name = Tentacool
+category = Medusa
+text = Va a la deriva por mares poco profundos. Su ácido urticante suele castigar a los pescadores que lo enganchan sin querer.
+
+[tentacruel]
+name = Tentacruel
+category = Medusa
+text = Normalmente mantiene los tentáculos cortos. Cuando caza, los alarga para atrapar e inmovilizar a sus presas.
+
+[geodude]
+name = Geodude
+category = Roca
+text = Se encuentra en campos y montañas. La gente lo confunde con una roca y a menudo lo pisa o tropieza con él.
+
+[graveler]
+name = Graveler
+category = Roca
+text = Se desplaza rodando cuesta abajo. Pasa por encima de cualquier obstáculo sin frenar ni cambiar de dirección.
+
+[golem]
+name = Golem
+category = Megatón
+text = Su cuerpo, parecido a una roca, es durísimo. Resiste fácilmente explosiones de dinamita sin sufrir daños.
+
+[ponyta]
+name = Ponyta
+category = Caballo Fuego
+text = Sus cascos son 10 veces más duros que el diamante. Puede pisotear cualquier cosa y dejarla plana en un momento.
+
+[rapidash]
+name = Rapidash
+category = Caballo Fuego
+text = Muy competitivo, este Pokémon persigue todo lo que se mueve deprisa con la esperanza de echarle una carrera.
+
+[slowpoke]
+name = Slowpoke
+category = Atontado
+text = Increíblemente lento y atontado. Cuando lo atacan, tarda 5 segundos en sentir el dolor.
+
+[slowbro]
+name = Slowbro
+category = Ermitaño
+text = Se dice que el Shellder aferrado a la cola de Slowpoke se alimenta de las sobras que este deja.
+
+[magnemite]
+name = Magnemite
+category = Imán
+text = Se mantiene suspendido gracias a la antigravedad. Aparece sin avisar y usa Onda Trueno y movimientos parecidos.
+
+[magneton]
+name = Magneton
+category = Imán
+text = Lo forman varios Magnemite unidos. Aparece con frecuencia cuando se intensifican las manchas solares.
+
+[farfetchd]
+name = Farfetch’d
+category = Pato Salvaje
+text = El tallo de cebolleta que lleva es su arma. Lo maneja casi como si fuera una espada de metal.
+
+[doduo]
+name = Doduo
+category = Ave Gemela
+text = Un ave que compensa lo mal que vuela con lo rápido que corre. Deja unas huellas gigantescas.
+
+[dodrio]
+name = Dodrio
+category = Ave Triple
+text = Usa sus tres cerebros para llevar a cabo planes complejos. Mientras dos cabezas duermen, la otra sigue despierta.
+
+[seel]
+name = Seel
+category = León Marino
+text = El cuerno que le sobresale de la cabeza es muy duro. Lo usa para romper a golpes el hielo grueso.
+
+[dewgong]
+name = Dewgong
+category = León Marino
+text = Almacena energía térmica en el cuerpo. Nada a unos 15 km/h constantes incluso en aguas gélidas.
+
+[grimer]
+name = Grimer
+category = Lodo
+text = Aparece en zonas mugrientas. Vive a sus anchas sorbiendo los lodos contaminados que expulsan las fábricas.
+
+[muk]
+name = Muk
+category = Lodo
+text = Está cubierto por una gruesa capa de lodo sucio y repugnante. Es tan tóxico que hasta sus huellas contienen veneno.
+
+[shellder]
+name = Shellder
+category = Bivalvo
+text = Su dura concha repele cualquier tipo de ataque. Solo es vulnerable cuando la tiene abierta.
+
+[cloyster]
+name = Cloyster
+category = Bivalvo
+text = Si lo atacan, dispara sus cuernos en rápidas ráfagas. Nadie ha visto nunca lo que tiene dentro.
+
+[gastly]
+name = Gastly
+category = Gas
+text = Casi invisible, este Pokémon gaseoso envuelve a su objetivo y lo duerme sin que se dé cuenta.
+
+[haunter]
+name = Haunter
+category = Gas
+text = Como es capaz de atravesar paredes de bloques, se dice que viene de otra dimensión.
+
+[gengar]
+name = Gengar
+category = Sombra
+text = Con luna llena, a este Pokémon le gusta imitar las sombras de la gente y reírse de sus sustos.
+
+[onix]
+name = Onix
+category = Serpiente Roca
+text = A medida que crece, las partes de piedra de su cuerpo se endurecen hasta parecerse al diamante, pero de color negro.
+
+[drowzee]
+name = Drowzee
+category = Hipnosis
+text = Duerme a sus enemigos y luego se come sus sueños. A veces enferma por comer pesadillas.
+
+[hypno]
+name = Hypno
+category = Hipnosis
+text = Cuando cruza la mirada con un enemigo, combina movimientos psíquicos como Hipnosis y Confusión.
+
+[krabby]
+name = Krabby
+category = Cangrejo
+text = Sus pinzas no solo son armas poderosas: también le sirven para mantener el equilibrio al andar de lado.
+
+[kingler]
+name = Kingler
+category = Tenaza
+text = Su pinza grande aplasta con una fuerza de 10.000 caballos. Sin embargo, es tan enorme que le cuesta manejarla.
+
+[voltorb]
+name = Voltorb
+category = Bola
+text = Suele encontrarse en centrales eléctricas. Es fácil confundirlo con una Poké Ball y ha dado calambre a mucha gente.
+
+[electrode]
+name = Electrode
+category = Bola
+text = Almacena energía eléctrica a muy alta presión. A menudo explota con poca o ninguna provocación.
+
+[exeggcute]
+name = Exeggcute
+category = Huevo
+text = A menudo los confunden con huevos. Si los molestan, se reúnen enseguida y atacan en grupo.
+
+[exeggutor]
+name = Exeggutor
+category = Coco
+text = Cuenta la leyenda que, en raras ocasiones, una de sus cabezas se cae y sigue viviendo como un Exeggcute.
+
+[cubone]
+name = Cubone
+category = Solitario
+text = Como nunca se quita el cráneo que lleva de casco, nadie ha visto jamás la verdadera cara de este Pokémon.
+
+[marowak]
+name = Marowak
+category = Apilahueso
+text = El hueso que lleva es su arma principal. Lo lanza con destreza, como un bumerán, para dejar KO a sus objetivos.
+
+[hitmonlee]
+name = Hitmonlee
+category = Patada
+text = Cuando tiene prisa, las piernas se le van alargando. Corre con soltura, a zancadas larguísimas.
+
+[hitmonchan]
+name = Hitmonchan
+category = Puñetazo
+text = Aunque parece que no hace nada, lanza ráfagas de puñetazos veloces como el rayo, imposibles de ver.
+
+[lickitung]
+name = Lickitung
+category = Lametazo
+text = Puede estirar la lengua como un camaleón. Cuando lame a sus enemigos, les deja una sensación de hormigueo.
+
+[koffing]
+name = Koffing
+category = Gas Venenoso
+text = Como almacena varios tipos de gases tóxicos en el cuerpo, es propenso a explotar sin previo aviso.
+
+[weezing]
+name = Weezing
+category = Gas Venenoso
+text = Donde se juntan dos tipos de gases venenosos, dos Koffing pueden fusionarse en un Weezing al cabo de muchos años.
+
+[rhyhorn]
+name = Rhyhorn
+category = Clavos
+text = Sus enormes huesos son 1.000 veces más duros que los humanos. Puede mandar un remolque por los aires con facilidad.
+
+[rhydon]
+name = Rhydon
+category = Taladro
+text = Protegido por una piel que parece una armadura, es capaz de vivir en lava fundida a unos 2.000 °C.
+
+[chansey]
+name = Chansey
+category = Huevo
+text = Un Pokémon raro y escurridizo que, según se dice, da la felicidad a quien consigue hacerse con él.
+
+[tangela]
+name = Tangela
+category = Enredadera
+text = Tiene todo el cuerpo envuelto en anchas lianas parecidas a las algas. Las lianas se agitan cuando camina.
+
+[kangaskhan]
+name = Kangaskhan
+category = Maternal
+text = La cría rara vez se aventura fuera de la bolsa protectora de su madre hasta que cumple 3 años.
+
+[horsea]
+name = Horsea
+category = Dragón
+text = Es conocido por derribar bichos voladores con certeros disparos de tinta desde la superficie del agua.
+
+[seadra]
+name = Seadra
+category = Dragón
+text = Puede nadar hacia atrás agitando muy deprisa su robusta cola y sus aletas pectorales, que parecen alas.
+
+[goldeen]
+name = Goldeen
+category = Pez Color
+text = Su aleta caudal ondea como un elegante vestido de baile, y por eso lo apodan la Reina del Agua.
+
+[seaking]
+name = Seaking
+category = Pez Color
+text = En otoño, la época de desove, se le puede ver nadando con fuerza río arriba y por los arroyos.
+
+[staryu]
+name = Staryu
+category = Estrella
+text = Un Pokémon enigmático que puede regenerar sin esfuerzo cualquier extremidad que pierda en combate.
+
+[starmie]
+name = Starmie
+category = Misterioso
+text = Su núcleo central brilla con los siete colores del arcoíris. Hay quien valora ese núcleo como una gema.
+
+[mr_mime]
+name = Mr. Mime
+category = Barrera
+text = Si lo interrumpen mientras hace mimo, le da de bofetadas al culpable con sus anchas manos.
+
+[scyther]
+name = Scyther
+category = Mantis
+text = Con la agilidad y la velocidad de un ninja, puede crear la ilusión de que hay más de uno.
+
+[jynx]
+name = Jynx
+category = Forma Humana
+text = Contonea las caderas de forma seductora al andar. Puede hacer que la gente baile al compás con él.
+
+[electabuzz]
+name = Electabuzz
+category = Eléctrico
+text = Suele vivir cerca de las centrales eléctricas, pero a veces se aleja y causa grandes apagones en las ciudades.
+
+[magmar]
+name = Magmar
+category = Escupefuego
+text = Su cuerpo arde siempre con un brillo anaranjado que le permite esconderse a la perfección entre las llamas.
+
+[pinsir]
+name = Pinsir
+category = Escarabajo
+text = Si no logra aplastar a su víctima con las pinzas, la zarandea y la lanza con fuerza.
+
+[tauros]
+name = Tauros
+category = Toro Bravo
+text = Cuando elige a un enemigo, carga con furia mientras se azota el cuerpo con sus largas colas.
+
+[magikarp]
+name = Magikarp
+category = Pez
+text = En un pasado lejano era algo más fuerte que los debilísimos descendientes que existen hoy en día.
+
+[gyarados]
+name = Gyarados
+category = Atrocidad
+text = Rara vez se le ve en estado salvaje. Enorme y feroz, es capaz de destruir ciudades enteras en un ataque de furia.
+
+[lapras]
+name = Lapras
+category = Transporte
+text = Un Pokémon al que la caza excesiva casi llevó a la extinción. Puede transportar a personas por el agua.
+
+[ditto]
+name = Ditto
+category = Transformación
+text = Puede copiar el código genético de un enemigo para transformarse al instante en un doble suyo.
+
+[eevee]
+name = Eevee
+category = Evolución
+text = Su código genético es irregular. Puede mutar si se expone a la radiación de las piedras elementales.
+
+[vaporeon]
+name = Vaporeon
+category = Burbuja
+text = Vive cerca del agua. Su larga cola está rematada por una aleta, y a menudo la confunden con la de una sirena.
+
+[jolteon]
+name = Jolteon
+category = Relámpago
+text = Acumula los iones negativos de la atmósfera para lanzar rayos de 10.000 voltios.
+
+[flareon]
+name = Flareon
+category = Llama
+text = Cuando almacena energía térmica en el cuerpo, su temperatura puede superar los 870 °C.
+
+[porygon]
+name = Porygon
+category = Virtual
+text = Un Pokémon formado por completo por código de programación. Puede moverse con libertad por el ciberespacio.
+
+[omanyte]
+name = Omanyte
+category = Espiral
+text = Aunque se extinguió hace mucho, en casos raros se le puede resucitar genéticamente a partir de fósiles.
+
+[omastar]
+name = Omastar
+category = Espiral
+text = Un Pokémon prehistórico que se extinguió cuando el peso de su concha le impidió atrapar presas.
+
+[kabuto]
+name = Kabuto
+category = Armazón
+text = Un Pokémon resucitado a partir de un fósil hallado en lo que, hace una eternidad, era el fondo del mar.
+
+[kabutops]
+name = Kabutops
+category = Armazón
+text = Su forma estilizada es perfecta para nadar. Raja a sus presas con las garras y les absorbe los fluidos del cuerpo.
+
+[aerodactyl]
+name = Aerodactyl
+category = Fósil
+text = Un feroz Pokémon prehistórico que se lanza al cuello del enemigo con sus colmillos dentados como una sierra.
+
+[snorlax]
+name = Snorlax
+category = Dormir
+text = Muy perezoso. No hace más que comer y dormir. Cuanto más engorda su redondo cuerpo, más holgazán se vuelve.
+
+[articuno]
+name = Articuno
+category = Congelar
+text = Un Pokémon ave legendario que, según se dice, se aparece a los desdichados que se pierden en montañas heladas.
+
+[zapdos]
+name = Zapdos
+category = Eléctrico
+text = Un Pokémon ave legendario que, según se dice, surge de las nubes lanzando rayos gigantescos.
+
+[moltres]
+name = Moltres
+category = Llama
+text = Se le conoce como el ave legendaria del fuego. Cada aleteo suyo crea un deslumbrante destello de llamas.
+
+[dratini]
+name = Dratini
+category = Dragón
+text = Durante mucho tiempo se le creyó un mito, hasta que hace poco se halló una pequeña colonia que vivía bajo el agua.
+
+[dragonair]
+name = Dragonair
+category = Dragón
+text = Un Pokémon místico que desprende un aura apacible. Tiene la capacidad de cambiar las condiciones del clima.
+
+[dragonite]
+name = Dragonite
+category = Dragón
+text = Un Pokémon marino que se ve en rarísimas ocasiones. Se dice que su inteligencia iguala a la humana.
+
+[mewtwo]
+name = Mewtwo
+category = Genético
+text = Lo creó un científico tras años de espantosos experimentos de manipulación genética e ingeniería del ADN.
+
+[mew]
+name = Mew
+category = Nueva Especie
+text = Es tan raro que muchos expertos aún dicen que es un espejismo. Solo lo han visto unas pocas personas en todo el mundo.

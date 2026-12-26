@@ -73,6 +73,11 @@ ball_speed = BALL SPEED
 speed_normal = NORMAL
 speed_slow = SLOW
 
+# Escape on a PC, or Back on Android, on the title screen. Its buttons are hint.quit and hint.cancel.
+[close]
+question = Close the game?
+text = Your progress is saved.
+
 # The places of a table. They are used alone, in travel.question and in travel.from.
 [area]
 forest = Forest
@@ -84,6 +89,27 @@ volcano = Volcano
 lake = Lake
 wilderness = Wilderness
 ruins = Ruins
+
+# The areas of the Game Boy game's tables, as its games call the places.
+[gb_area]
+pallet = Pallet Town
+viridian_city = Viridian City
+viridian_forest = Viridian Forest
+pewter = Pewter City
+mt_moon = Mt. Moon
+cerulean = Cerulean City
+vermilion_seaside = Vermilion Seaside
+vermilion_streets = Vermilion Streets
+rock_mountain = Rock Mountain
+lavender = Lavender Town
+celadon = Celadon City
+cycling_road = Cycling Road
+fuchsia = Fuchsia City
+safari = Safari Zone
+saffron = Saffron City
+seafoam = Seafoam Islands
+cinnabar = Cinnabar Island
+indigo = Indigo Plateau
 
 # The balls, as the official games call them.
 [ball]
@@ -251,6 +277,8 @@ page = Page
 entry = Entry
 delete = Delete the Pokédex?
 delete_text = Every Pokémon seen and caught is forgotten.
+ruby_sapphire = Ruby and Sapphire
+red_blue = Red and Blue
 
 # The first run's language list. step is the name of this part of the first run, beside its number;
 # system marks the system's language, soon the ones still to come.
@@ -332,18 +360,70 @@ drives = Drives
 filter_gba = Game Boy Advance ROM
 filter_all = All files
 
-# The first run's download of the 3D Pokémon. models.pack is a file's name. {have},
+# The Red and Blue tables, of the Game Boy Color game: in the field select, and the
+# screen that asks for their ROM (the rest of its words are [rom]'s). VPHE is the code in
+# the ROM itself. page and page_back lead from one pair of tables to the other. From step
+# on: the first run's offer of it, and the options' screen that says what there is of it
+# ({left}: still to be downloaded).
+[gameboy]
+badge = GAME BOY TABLES
+title = These tables need their own ROM
+why = They are the tables of Pokémon Pinball for Game Boy Color. Choose your copy: the American version, a .gbc file.
+empty = There are no .gbc or .gb files or folders here.
+not_game_text = “{file}” is not Pokémon Pinball for Game Boy Color.
+region_text = Your file is the {region} version. The American one is needed: its code is VPHE.
+long_text = It has more than the 1 MB of the original: this ROM has been changed. An exact copy is needed.
+zip_text = Take the .gbc file out of “{file}” and choose it.
+filter = Game Boy Color ROM
+red = RED
+blue = BLUE
+console = GAME BOY COLOR
+page = RED AND BLUE
+page_back = RUBY AND SAPPHIRE
+add = ADD THE ROM
+add_text = To play here, add your copy of Pokémon Pinball for Game Boy Color.
+saved = SAVED GAME
+go_on = CONTINUE
+new = NEW GAME
+save_help = The game is saved: go on with it from this table.
+unsaved = The game could not be saved: make some room. It is lost if you close this.
+step = Game Boy
+offer = Do you have the Game Boy one too?
+offer_why = With your copy of Pokémon Pinball for Game Boy Color you also get the Red and Blue tables. It is optional: you can add it later in the options.
+skip = GO ON WITHOUT IT
+row = Game Boy tables
+row_help = Adds the Red and Blue tables with your Game Boy Color ROM, and downloads their 3D models if they are missing.
+row_help_rom = Adds the Red and Blue tables with your Game Boy Color ROM.
+none_title = Add the Red and Blue tables
+none_why = You need your copy of Pokémon Pinball for Game Boy Color.
+left_title = Their 3D models are missing
+left_why = You can already play Red and Blue in classic mode.
+done_title = You have it all
+done_why = Red and Blue are next to Ruby and Sapphire when you choose a table.
+rom_row = The ROM
+rom_here = Added
+rom_none = Missing
+models_row = 3D models
+models_here = Downloaded
+models_none = To download: {size}
+models_part = {left} of {total} left
+models_get = DOWNLOAD ({size})
+
+# The first run's download of the 3D Pokémon. {file} is a file's name. {have},
 # {total} and {size} are format.megabytes.
 [models]
 badge = 3D MODELS
 step = Models
 title = The Pokémon in 3D
 why = The game needs them to play. They are downloaded once: {size}.
+why_both = The game needs them to play, and the Game Boy tables have their own. They are downloaded once: {size}.
+gb_title = The Game Boy Pokémon in 3D
+gb_why = They are for the Red and Blue tables, which can also be played without them in classic mode. They are downloaded once: {size}.
 download = DOWNLOAD
 go_on = GO ON DOWNLOADING
 try_again = TRY AGAIN
 part_here = {have} of {total} already here
-by_hand = Without a connection, copy models.pack into:
+by_hand = Without a connection, copy {file} into:
 connecting = Connecting…
 downloading = Downloading the 3D Pokémon…
 checking = Checking the file…
@@ -357,7 +437,7 @@ date = The date or time of this device is wrong. Set them right and try again.
 server = The server does not have the file right now. Try again later, or look for a newer version of the game.
 disk = The file cannot be saved. Make some room and try again.
 wrong = What was downloaded is not the right file. Try again, or look for a newer version of the game.
-wrong_copy = The models.pack in the game's folder is damaged or of another version.
+wrong_copy = The {file} in the game's folder is damaged or of another version.
 
 # The updates' screen (src/fe_update.c), its two rows in the options and the title's corner.
 [update]
@@ -589,6 +669,18 @@ head_classic = CLASSIC MODE
 classic_size = Picture size
 classic_size_help = The original's pixels, enlarged. Automatic: the whole table in sight, if not too small.
 classic_size_auto = Automatic
+classic_back = Background
+classic_back_help = What is around the table: Poké Balls, the table itself blurred, a plain colour or black.
+classic_back_balls = Poké Balls
+classic_back_blur = Blurred table
+classic_back_plain = Plain
+classic_back_black = Black
+classic_filter = Filter
+classic_filter_help = Over the original's pixels: the grid of a portable's screen, a television's lines, or softer edges. None: as they are.
+classic_filter_none = None
+classic_filter_grid = Screen grid
+classic_filter_lines = TV lines
+classic_filter_smooth = Smoothing
 view = View
 view_help = Playfield fills the screen; Whole machine shows the backbox.
 view_playfield = Playfield
@@ -654,7 +746,7 @@ decomp = The game's logic is compiled from it. It states no licence: it is credi
 sound_engine = The sound engine is the community's C version of the GBA's music engine:
 head_models = 3D Pokémon
 models = Each model keeps its author's licence. The game poses, cuts, repaints, simplifies and converts them. Some of the licences do not allow commercial use. MODELS.md in the repository links each one.
-models_missing = These models' files name no author or licence:
+models_missing = These models belong to their respective authors, whom their files do not name (nor a licence), and ultimately to The Pokémon Company, Nintendo and GAME FREAK:
 head_scenery = The Littleroot background
 scenery = Littleroot Town, Route 101 and Oldale Town come from Emerald 3DS: its voxel scenery and trees, under CC BY-NC-SA 4.0.
 head_libraries = Libraries

@@ -1,0 +1,9 @@
+# mus_gb_table_select.flac: its loop, set by hand (the build keeps a .loop it finds;
+# music_loop.py --force would find another). Frames at 48000 a second, from 0.
+# About 127.1 bpm: 41 bars, the opening bar comes back as the 42nd, from the bar at
+# 2.214 s to the same one at 79.649 s. A plain jump just
+# before the beat, no fade.
+loop_start = 105746     # 2.203 s
+loop_end = 3822775      # 79.641 s: from here on from loop_start
+gain_db = -4.2          # its level beside the game's sounds (its own: -18.8 dBFS RMS)
+method = hand

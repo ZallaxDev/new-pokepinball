@@ -11,8 +11,9 @@ Pictures:
   logo_ball, logo_trail  layer 0 split into the ball and its speed trail,
                 for the logo's entrance
   logo_outline  the white border round the whole logo (full-logo.png has it,
-                the layers do not): their joined silhouette grown by 6 px
-  logo_base     the finished logo less NEW (NEW is always drawn on its own,
+                the layers do not): their joined silhouette grown by 6 px,
+                on a canvas MARGIN px larger on every side, which it goes past
+  logo_base     the finished logo less NEW, on that canvas (NEW is always drawn on its own,
                 so its idle pulse never shows a second copy under it)
   logo_shadow   the outline's silhouette, blurred, at half size
   pokeball      a pokeball, for cursors and the press start line
@@ -28,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(HERE, '..', 'art', 'menu')
 OUT = os.path.join(ART, 'png')
 LOGO_W, LOGO_H = 1319, 726
+MARGIN = 12  # (the letters reach the logo's own edge)
 NAVY = (20, 35, 79, 255)
 
 offsets = []
@@ -65,8 +67,12 @@ def logo():
     for im in layers:
         comp.alpha_composite(im)
     # The outline: the joined silhouette grown by a 6 px disc, worked at 2x
-    # for a smooth edge (matches full-logo.png to 0.2/255 mean alpha).
-    sil = np.array(comp.split()[3].resize((LOGO_W * 2, LOGO_H * 2), Image.BILINEAR)) > 127
+    # for a smooth edge (matches full-logo.png to 0.2/255 mean alpha, but for
+    # the left, where that one's is cut).
+    w, h = LOGO_W + 2 * MARGIN, LOGO_H + 2 * MARGIN
+    large = Image.new('L', (w, h))
+    large.paste(comp.split()[3], (MARGIN, MARGIN))
+    sil = np.array(large.resize((w * 2, h * 2), Image.BILINEAR)) > 127
     r = 12
     pad = np.pad(sil, r + 2)
     grown = np.zeros_like(pad)
@@ -75,20 +81,20 @@ def logo():
             if dx * dx + dy * dy <= r * r + r:
                 grown |= np.roll(np.roll(pad, dy, 0), dx, 1)
     grown = grown[r + 2:-(r + 2), r + 2:-(r + 2)]
-    alpha = Image.fromarray((grown * 255).astype(np.uint8)).resize((LOGO_W, LOGO_H), Image.LANCZOS)
-    outline = Image.new('RGBA', (LOGO_W, LOGO_H), (255, 255, 255, 0))
+    alpha = Image.fromarray((grown * 255).astype(np.uint8)).resize((w, h), Image.LANCZOS)
+    outline = Image.new('RGBA', (w, h), (255, 255, 255, 0))
     outline.putalpha(alpha)
-    save('logo_outline', outline)
+    save('logo_outline', outline, -MARGIN, -MARGIN)
 
     base = outline.copy()
     for i in (0, 3, 6, 5, 1, 2):
-        base.alpha_composite(layers[i])
-    save('logo_base', base)
+        base.alpha_composite(layers[i], (MARGIN, MARGIN))
+    save('logo_base', base, -MARGIN, -MARGIN)
 
     # Shadow: 60 px margin each side at full size, kept at half size.
     m = 60
     sh = Image.new('L', (LOGO_W + 2 * m, LOGO_H + 2 * m))
-    sh.paste(alpha, (m, m))
+    sh.paste(alpha, (m - MARGIN, m - MARGIN))
     sh = sh.filter(ImageFilter.GaussianBlur(16)).resize(((LOGO_W + 2 * m) // 2, (LOGO_H + 2 * m) // 2), Image.LANCZOS)
     shadow = Image.new('RGBA', sh.size, (16, 30, 70, 0))
     shadow.putalpha(sh.point(lambda v: v * 115 // 255))

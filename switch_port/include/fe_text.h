@@ -51,6 +51,15 @@ static inline const char *FeText_Dex(int species, int field, const char *game)
     return mine != NULL ? mine : game;
 }
 
+/* The same for the 151 of the Game Boy's game (texts/dex_gb/; fe_dex_gb.h), by National number from 0. */
+extern const char *const kFeDexGbTexts[FE_LANGUAGE_COUNT][FE_DEX_GB_TEXTS][3];
+static inline const char *FeText_DexGb(int index, int field, const char *game)
+{
+    const char *mine = index >= 0 && index < FE_DEX_GB_TEXTS ? kFeDexGbTexts[gNxSettings.language][index][field] : NULL;
+
+    return mine != NULL ? mine : game;
+}
+
 static inline bool FeText_Metric(void) { return kFeLanguages[gNxSettings.language].metric; }
 /* The language for a system's code ("es_ES.UTF-8", "es-419", "pt-BR"): that
  * one, or the same language of another country, or -1. */

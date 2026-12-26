@@ -61,6 +61,13 @@ FILE *NxPlatform_OpenBundled(const char *name);
 /* The same, but never from the data folder. */
 FILE *NxPlatform_OpenCarried(const char *name);
 
+/* A frame's sound of the Game Boy tables (16-bit stereo pairs; count 0:
+ * silence), with the screens' own sounds and without the GBA game's song; and
+ * the rate it is made at, for a frame of theirs to last one of these. */
+void NxPlatform_QueueGameBoy(const int16_t *samples, int count);
+unsigned NxPlatform_GameBoyRate(void);
+unsigned NxPlatform_AudioRate(void); /* of the game's sound, before the output's */
+
 /* The keys: the GBA's (KEYINPUT bit order) and the port's own above them. The
  * face buttons by their place, as Nintendo names them. */
 enum
@@ -139,6 +146,8 @@ bool NxPlatform_HoldFrame(const uint16_t *frame);
 /* The keys held now are not given again until they are let go (after a
  * screen over the game that they were pressed on). */
 void NxPlatform_MaskHeldKeys(void);
+/* Only these, of those held now. */
+void NxPlatform_MaskKeys(uint16_t keys);
 
 /* Rumble (nx_rumble.c): the game's motor, on or off for this frame, told
  * every frame a board runs (Platform_Rumble); a frame it is not told, it
@@ -177,6 +186,7 @@ void NxPlatform_RecordPart(float from, float to);
 /* They did not go well (NxRom_Problem): whether the player wants to try again. */
 bool NxPlatform_RecordProblem(void);
 void NxPlatform_RecordsEnd(void); /* the game's own frames are shown again */
+#endif
 
 /* Choosing the ROM (fe_rom.c, nx_pick.c). PickFile opens the system's own
  * dialog, or starts the Switch's search of its card; folder: where to begin,
@@ -184,6 +194,8 @@ void NxPlatform_RecordsEnd(void); /* the game's own frames are shown again */
  * (its path, and the name the player knows it by), -1 nothing after all, -2
  * the game's own list is wanted (with PickFound's files, if any), 0 not yet.
  * PickDone: that path is no longer needed (Android: it is a copy). */
+/* Which ROM: the game's, or the Game Boy tables'. */
+void NxPlatform_PickKind(bool gameBoy);
 bool NxPlatform_PickFile(const char *folder);
 int NxPlatform_Picked(char *path, size_t pathSize, char *name, size_t nameSize);
 void NxPlatform_PickDone(const char *path);
@@ -195,14 +207,20 @@ typedef enum
     NX_PICK_SEARCH, /* the card is being searched */
 } NxPickShown;
 NxPickShown NxPlatform_PickShown(void);
-/* The Switch: the .gba files its search found, the likeliest first; NULL past
+/* The Switch: the files its search found, the likeliest first; NULL past
  * the last. */
 const char *NxPlatform_PickFound(int index, uint64_t *size);
 /* Windows: the drive letters there are (bit 0 A:, 1 B:...); 0 elsewhere. */
 unsigned NxPlatform_Drives(void);
+/* The data folder as the player finds it, to copy a file there by hand; NULL:
+ * they cannot. */
+const char *NxPlatform_CopyFolder(void);
+/* The device does not go to sleep by itself meanwhile (a download). */
+void NxPlatform_StayAwake(bool on);
 /* A file can be dropped on the window. */
 bool NxPlatform_TakesDrops(void);
-#endif
+/* Where the game's own list of folders starts. */
+const char *NxPlatform_FirstFolder(void);
 
 /* The player's input script (script=, input_script.txt) drives this run. */
 bool NxPlatform_Scripted(void);

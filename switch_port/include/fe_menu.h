@@ -77,12 +77,18 @@ typedef struct
     bool collectionNew; /* something won not yet looked at there */
 
     /* Field select */
-    int field; /* 0 Ruby, 1 Sapphire */
+    int field; /* 0 Ruby, 1 Sapphire, 2 Red, 3 Blue */
+    int page;  /* 0 Ruby and Sapphire, 1 Red and Blue (nx_gameboy.h) */
+    bool noRom; /* page 1 has no ROM: it offers to add it */
+    bool unsaved; /* page 1's games could not be written: it says so */
+    bool onlyClassic; /* page 1: the table has no new mode to choose */
+    bool gbNew;       /* they have one, whichever is chosen */
     int fieldState;
-    int ballSpeed; /* 0 normal, 1 slow */
+    int ballSpeed; /* 0 normal, 1 slow; in savedDrawer, 0 the saved game, 1 a new one */
     bool speedVisible;
+    bool savedDrawer; /* the drawer asks for the saved game or a new one, not for the speed */
     bool toTitle; /* leaving back to the title (B) */
-    uint64_t best[2]; /* each field's best score */
+    uint64_t best[4]; /* each field's best score */
 
     /* High scores (src/high_scores.c), as the game holds them. */
     struct
@@ -91,6 +97,7 @@ typedef struct
         bool afterGame; /* reached after a game (else from the title) */
         bool idle;      /* the attract mode's show */
         int field;      /* the field of the game just played */
+        uint8_t gb;     /* it was the Game Boy's Red (1) or Blue (2): the first page is its table, alone */
         int newIndex;   /* its row (-1: not in the table) */
         int nameIndex;  /* the letter being entered (0..3) */
         int nameChar;   /* its character (as names[] hold them) */
@@ -139,6 +146,8 @@ void NxFrontend_TitleSelect(int item);
 /* The field card (the ball speed's drawer goes back in), and the speed. */
 void NxFrontend_SelectField(int field);
 void NxFrontend_SelectSpeed(int speed);
+/* The pair of tables on show (FeMenuState's page). */
+void NxFrontend_SelectPage(int page);
 /* The high score name entry's place (0..3), with its one sound. */
 void NxFrontend_SetNameSlot(int slot);
 /* The mark is on the title menu's new row at once, not gliding over the
@@ -164,6 +173,7 @@ enum
     FE_HIT_CARD,
     FE_HIT_SPEED,
     FE_HIT_MODE, /* the next game new (index 0) or classic (1) */
+    FE_HIT_PAGE, /* the other pair of tables: index, the page */
     FE_HIT_A,
     FE_HIT_B,
     /* The game screens (fe_ui.h): */

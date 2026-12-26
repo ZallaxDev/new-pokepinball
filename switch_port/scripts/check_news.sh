@@ -33,7 +33,8 @@ if [ -n "$IMPORT" ]; then
     mkdir "$WORK/game"
     ln "$GAME"* "$PORT/build/$BUILD"/*.pack "$WORK/game/"
     cp "${MODELS_PACK:-$PORT/build/models/models.pack}" "$WORK/game/models.pack"
-    NOWHERE=models_url=http://127.0.0.1:1/models.pack # (no download from here, whatever goes wrong)
+    # (No download from here, whatever goes wrong; and the question of the Game Boy tables answered.)
+    NOWHERE="models_url=http://127.0.0.1:1/models.pack gameboy_asked=1"
     GAME="$WORK/game/pinballnx"
 fi
 FAILED=0

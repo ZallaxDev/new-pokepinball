@@ -66,7 +66,7 @@ fresh() {
 models() {
     fresh
     printf '30 A\n33 -\n' >"$WORK/data/input_script.txt"
-    (cd "$WORK" && PINBALL_EXIT_FRAME=900 timeout 120 "$GAME" save=0 language=${LANGUAGE:-0} "rom=$ROM" \
+    (cd "$WORK" && PINBALL_EXIT_FRAME=900 timeout 120 "$GAME" save=0 language=${LANGUAGE:-0} gameboy_asked=1 "rom=$ROM" \
         "models_url=https://127.0.0.1:$SERVER/models.pack" dump=899 >/dev/null 2>"$WORK/err")
     shot "$1"
 }
@@ -111,7 +111,7 @@ for how in "later $((YEAR + 86400)) date" "other 0 other"; do
     fresh
     printf '720 START\n724 -\n820 A\n824 -\n' >"$WORK/data/input_script.txt"
     cp "$MODELS" "$WORK/data/"
-    (cd "$WORK" && PINBALL_EXIT_FRAME=1100 timeout 120 "$GAME" save=0 language=${LANGUAGE:-0} "rom=$ROM" \
+    (cd "$WORK" && PINBALL_EXIT_FRAME=1100 timeout 120 "$GAME" save=0 language=${LANGUAGE:-0} gameboy_asked=1 "rom=$ROM" \
         "update_url=https://127.0.0.1:$SERVER/update.txt" >/dev/null 2>"$WORK/err")
     if [ $3 = date ]; then
         check "the updates' look, the date wrong: the log says it" log "this device's date or time is wrong"

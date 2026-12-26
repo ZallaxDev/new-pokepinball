@@ -76,6 +76,7 @@ typedef struct
         int balls; /* left, this one included */
         bool bonusField;
         bool dimmed; /* the board under it is dark already */
+        uint8_t gb;  /* the Game Boy's Red (1) or Blue (2): a saved game is gone on with from its page */
     } pause;
     struct
     {
@@ -125,12 +126,14 @@ typedef struct
         uint64_t score;
         int caught;
         int rank; /* the place it would take in the high scores, -1 none */
+        uint8_t gb; /* in those of the Game Boy's Red (1) or Blue (2), not field's */
     } over;
     struct
     {
         int kind;              /* FE_BANNER_* */
         int species, evolvesTo; /* its Pokémon (-1 none); the evolution's next stage */
         int flag;               /* the Pokédex's on evolvesTo */
+        bool whole;             /* all of it on its card, not its portrait's pose */
     } banner;
     struct
     {

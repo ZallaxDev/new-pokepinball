@@ -56,7 +56,7 @@ BUNDLE_DIR := $(ANDROID_PORT)/build/assets$(IMPORT:%=-%)
 EXTRA_PLATFORM_SRCS := $(wildcard $(ANDROID_PORT)/src/*.c)
 # clang knows no -fpermissive; the decomp's old C needs these left as warnings.
 GAME_CFLAGS_EXTRA := -Wno-error=int-conversion -Wno-error=incompatible-pointer-types \
-	-Wno-error=implicit-function-declaration -Wno-error=implicit-int -Wno-error=return-type
+	-Wno-error=implicit-int -Wno-error=return-type
 # Platform code is -Werror under GCC; these two clang-only warnings are
 # about idioms it uses on purpose ({0}-style tables, wrapped string lines).
 WARN_EXTRA := -Wno-missing-field-initializers -Wno-string-concatenation

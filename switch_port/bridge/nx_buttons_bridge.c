@@ -144,10 +144,29 @@ void NxButtons_Follow(void)
             gMain.buttonConfigs[i][0] = kOwnKeys[i], gMain.buttonConfigs[i][1] = 0;
 }
 
+unsigned NxButtons_Inputs(uint16_t keys, uint16_t touch, bool classic)
+{
+    NxButtons now;
+    u16 mine = keys & ~touch;
+    unsigned out = 0;
+
+    NxButtons_Now(&now, classic);
+    for (int i = 0; i < NX_BOARD_INPUTS; i++)
+    {
+        bool8 pressed = (touch & kPort[i]) != 0;
+
+        for (int j = 0; j < 3; j++)
+            pressed |= now.acts[i][j] != 0 && (mine & now.acts[i][j]) == now.acts[i][j];
+        out |= (unsigned)pressed << i;
+    }
+    return out;
+}
+
 uint16_t NxButtons_Board(uint16_t keys, uint16_t touch, bool classic)
 {
     NxButtons now;
     u16 mine = keys & ~touch, setup = 0, out;
+    unsigned inputs = NxButtons_Inputs(keys, touch, classic);
 
     NxButtons_Now(&now, classic);
     for (int i = 0; i < NX_BOARD_INPUTS; i++)
@@ -158,13 +177,7 @@ uint16_t NxButtons_Board(uint16_t keys, uint16_t touch, bool classic)
     if (!classic)
         out &= ~(L_BUTTON | R_BUTTON | DPAD_UP | DPAD_DOWN);
     for (int i = 0; i < NX_BOARD_INPUTS; i++)
-    {
-        bool8 pressed = (touch & kPort[i]) != 0;
-
-        for (int j = 0; j < 3; j++)
-            pressed |= now.acts[i][j] != 0 && (mine & now.acts[i][j]) == now.acts[i][j];
-        if (pressed)
+        if (inputs >> i & 1)
             out |= GameKeysOf(i);
-    }
     return out;
 }

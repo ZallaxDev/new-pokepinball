@@ -1,13 +1,14 @@
-/* The drain of the two main tables: past the flippers the floor stops at a
+/* The drain of the two main tables, of the Game Boy's and of their bonus boards: past the flippers the floor stops at a
  * lip, and the sand goes on a step lower, darker, down under the cabinet's
  * front wall, whose top hides what goes that way. Only a picture: the game has
  * no more board there. With the original sprites the floor goes on whole. */
-#define DRAIN_APRON 408.0f /* from here to the lip the floor is a mesh of its own */
-#define DRAIN_LIP 432.0f   /* where the floor ends */
-#define DRAIN_END 449.5f   /* the front wall */
-#define DRAIN_FAR 474.0f   /* under it, out of sight */
-#define DRAIN_LEFT 98.2f
-#define DRAIN_RIGHT 141.8f
+#define DRAIN_UP (GbBonusTable() ? 168.0f : 0) /* the bonus boards' flippers are that much higher */
+#define DRAIN_APRON (408.0f - DRAIN_UP) /* from here to the lip the floor is a mesh of its own */
+#define DRAIN_LIP (432.0f - DRAIN_UP)   /* where the floor ends */
+#define DRAIN_END (449.5f - DRAIN_UP)   /* the front wall */
+#define DRAIN_FAR (474.0f - DRAIN_UP)   /* under it, out of sight */
+#define DRAIN_LEFT (GbBonusTable() ? 84.8f : 98.2f)
+#define DRAIN_RIGHT (GbBonusTable() ? 154.7f : 141.8f)
 #define DRAIN_STEP 2.4f
 #define DRAIN_SLOPE .3f
 
@@ -17,7 +18,7 @@ static Mesh sFloorOpen, sDrainLip, sDrain;
 
 static bool DrainOpen(void)
 {
-    return sTable <= 1 && gNxSettings.pokemon3d && Uploaded(&sDrain);
+    return (sTable <= 1 || GbTable() || GbBonusTable()) && gNxSettings.pokemon3d && Uploaded(&sDrain);
 }
 
 /* The part of a polygon on one side of x or y = at (axis 0 or 1). */
@@ -60,12 +61,17 @@ static void DrainKeep(Mesh *mesh, const Vertex *polygon, unsigned count)
 static void DrainSand(const float p[4][3], const float shade[4])
 {
     unsigned v[4];
+#ifdef GBRED_PLAN_ROWS
+    const float rows = GbTable() ? GBRED_PLAN_ROWS : sData->floorRows; /* (a bonus board's plan has as many) */
+#else
+    const float rows = sData->floorRows;
+#endif
 
     for (unsigned i = 0; i < 4; i++)
     {
         Colour(262 * shade[i], 238 * shade[i], 226 * shade[i]);
         v[i] = Vert(&sDrain, p[i][0], p[i][1], p[i][2], p[i][0] / BOARD_WIDTH,
-                    1 - fminf(p[i][1], 446) / sData->floorRows, 0, 0, 1);
+                    1 - fminf(p[i][1], 446 - DRAIN_UP) / rows, 0, 0, 1);
     }
     Tri(&sDrain, v[0], v[1], v[2]);
     Tri(&sDrain, v[0], v[2], v[3]);
@@ -91,7 +97,7 @@ static bool DrainUnderBall(float x, float y, float *base)
 
 static bool BuildDrain(void)
 {
-    if (sTable > 1 || sTableModel == NULL)
+    if ((sTable > 1 && !GbTable() && !GbBonusTable()) || sTableModel == NULL)
         return true;
     unsigned tris = sFloorTops.indexCount / 3, cut = 0;
     for (unsigned t = 0; t < tris; t++)

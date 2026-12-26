@@ -127,6 +127,8 @@ static int Ask(const char *method, const char *signature, char *out, size_t size
     jmethodID id;
     int answer = 0;
 
+    if (out != NULL)
+        out[0] = 0;
     if (env == NULL || (*env)->PushLocalFrame(env, 8) != 0)
         return -1;
     activity = (jobject)SDL_AndroidGetActivity();
@@ -144,6 +146,12 @@ static int Ask(const char *method, const char *signature, char *out, size_t size
         answer = (*env)->CallIntMethod(env, activity, id);
     else
         (*env)->CallVoidMethod(env, activity, id);
+    if ((*env)->ExceptionCheck(env))
+    {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        answer = -1;
+    }
     (*env)->DeleteLocalRef(env, activity);
     (*env)->PopLocalFrame(env, NULL);
     return answer;
@@ -154,7 +162,6 @@ int NxAndroid_Controllers(void)
     return Ask("controllers", "()I", NULL, 0);
 }
 
-#ifdef ROM_IMPORT
 bool NxAndroid_PickFile(void)
 {
     return Ask("pickFile", "()V", NULL, 0) == 0;
@@ -185,6 +192,7 @@ bool NxAndroid_IsPicked(const char *path)
     return path[0] != 0 && strcmp(path, picked) == 0;
 }
 
+#ifdef ROM_IMPORT
 bool NxAndroid_Install(const char *path, const char *sha256)
 {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
@@ -277,14 +285,27 @@ int NxHttp_Get(const char *url, int64_t from, bool test, const NxHttpSink *sink)
 }
 #endif
 
-/* ── Rumble: the phone's vibrator (Rumble.java, through PinballActivity) ── */
+/* ── Rumble: Android's vibrators (Rumble.java, through PinballActivity) ── */
 
 int NxAndroid_RumbleKind(void)
 {
     return Ask("rumbleKind", "()I", NULL, 0);
 }
 
-void NxAndroid_RumbleStart(int ms, int strength, int level)
+int NxAndroid_RumbleRoute(char *pads, size_t size)
+{
+    int route = Ask("rumbleRoute", "()I", NULL, 0);
+
+    Ask("rumblePads", "()Ljava/lang/String;", pads, size);
+    return route < 0 ? 0 : route;
+}
+
+void NxAndroid_RumbleDevice(char *name, size_t size)
+{
+    Ask("rumbleDevice", "()Ljava/lang/String;", name, size);
+}
+
+void NxAndroid_RumbleStart(int where, int ms, int strength, int level)
 {
     JNIEnv *env = (JNIEnv *)SDL_AndroidGetJNIEnv();
     jobject activity;
@@ -293,9 +314,9 @@ void NxAndroid_RumbleStart(int ms, int strength, int level)
     if (env == NULL || (*env)->PushLocalFrame(env, 4) != 0)
         return;
     activity = (jobject)SDL_AndroidGetActivity();
-    id = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, activity), "rumbleStart", "(III)V");
+    id = (*env)->GetMethodID(env, (*env)->GetObjectClass(env, activity), "rumbleStart", "(IIII)V");
     if (id != NULL)
-        (*env)->CallVoidMethod(env, activity, id, (jint)ms, (jint)strength, (jint)level);
+        (*env)->CallVoidMethod(env, activity, id, (jint)where, (jint)ms, (jint)strength, (jint)level);
     if ((*env)->ExceptionCheck(env))
         (*env)->ExceptionClear(env);
     (*env)->PopLocalFrame(env, NULL);

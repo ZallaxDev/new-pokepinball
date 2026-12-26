@@ -53,7 +53,7 @@ play() {
     mkdir "$dir"
     [ -z "$IMPORT" ] || cp "$TMP/import/game.pack" "$dir/"
     (cd "$dir" && LANG=C PINBALL_DEBUG="${4:-}" PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$dir" PINBALL_SIZE="$3" \
-        PINBALL_EXIT_FRAME=$((LAST + 1)) timeout 120 "$GAME" save=0 "script=@$2" "dump=$FRAMES" \
+        PINBALL_EXIT_FRAME=$((LAST + 1)) timeout 120 "$GAME" save=0 gameboy_asked=1 "script=@$2" "dump=$FRAMES" \
         >"$dir/out" 2>"$dir/err")
     status=$?
     if [ $status -ne 0 ]; then

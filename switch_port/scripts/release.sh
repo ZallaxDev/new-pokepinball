@@ -81,6 +81,7 @@ OUT="$(realpath -m "${1:-$ROOT/build/release/$VERSION${ONLINE_TRIAL:+-trial}}")"
 ROM="$(realpath -m "${ROM:-$ROOT/pokepinballrs.gba}")"
 [ -z "${MODELS_PACK:-}" ] || [ -f "$MODELS_PACK" ] || { echo "MODELS_PACK: no file at $MODELS_PACK"; exit 1; }
 export MODELS_PACK="$(realpath -m "${MODELS_PACK:-$PORT/build/models/models.pack}")"
+export MODELS_GB_PACK="$(realpath -m "${MODELS_GB_PACK:-$PORT/build/models/models-gb.pack}")"
 # The key's path as Gradle will read it (from android_port/app, not from here).
 [ -z "${ANDROID_KEYSTORE:-}" ] || export ANDROID_KEYSTORE="$(realpath -m "$ANDROID_KEYSTORE")"
 [ -z "${UPDATE_KEY:-}" ] || UPDATE_KEY="$(realpath -m "$UPDATE_KEY")"
@@ -237,7 +238,7 @@ step gba "$DK" "make -j$JOBS compare" || { say "the GBA build fails: nothing els
 # build the audits run.
 step linux-import make -C "$PORT" PLATFORM=host ROM_DATA=import -j"$JOBS" \
     || { say "the Linux build fails: nothing else can be built"; exit 1; }
-[ -f "$MODELS_PACK" ] || step models make -C "$PORT" PLATFORM=host models -j"$JOBS"
+{ [ -f "$MODELS_PACK" ] && { [ -f "$MODELS_GB_PACK" ] || ! grep -q "^gameboy_url" "$PORT/models.lock"; }; } || step models make -C "$PORT" PLATFORM=host models -j"$JOBS"
 
 # 3. The packages.
 if ! skipped win; then

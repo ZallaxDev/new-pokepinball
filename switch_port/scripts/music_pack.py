@@ -4,7 +4,8 @@
   music_pack.py OUT DIR
 
 DIR holds one file per song, named by the song's constant in
-include/constants/bg_music.h in small letters (mus_field_ruby.flac), and
+include/constants/bg_music.h in small letters (mus_field_ruby.flac), or by a
+Game Boy table's in switch_port/include/nx_gb_songs.h (mus_gb_field_red.flac), and
 beside it its .loop (scripts/music_loop.py). A song with no .loop has its
 loop found now, and its .loop written beside it, to be looked at and kept
 with the song.
@@ -40,14 +41,16 @@ COPIES = {
     'MUS_SUCCESS': ['MUS_SUCCESS2', 'MUS_SUCCESS3'],
     'MUS_END_OF_BALL': ['MUS_END_OF_BALL2', 'MUS_END_OF_BALL3'],
     'MUS_EVO_MODE': ['MUS_EVO_MODE2'],
+    'MUS_GB_GASTLY': ['MUS_GB_HAUNTER'],    # (the same, two semitones up)
 }
 
 
 def song_numbers():
-    """{'mus_field_ruby': 0x1C, ...} from the game's own list."""
-    path = os.path.join(ROOT, 'include', 'constants', 'bg_music.h')
-    found = re.findall(r'^#define\s+(MUS_\w+)\s+(0x[0-9A-Fa-f]+|\d+)', open(path).read(), re.M)
-    return {name: int(value, 0) for name, value in found}
+    """{'MUS_FIELD_RUBY': 0x1C, ...} from the game's own list and the Game Boy tables'."""
+    paths = (os.path.join(ROOT, 'include', 'constants', 'bg_music.h'),
+             os.path.join(HERE, '..', 'include', 'nx_gb_songs.h'))
+    return {name: int(value, 0) for path in paths
+            for name, value in re.findall(r'^#define\s+(MUS_\w+)\s+(0x[0-9A-Fa-f]+|\d+)', open(path).read(), re.M)}
 
 
 def read_loop(path):
@@ -126,7 +129,7 @@ def main():
         if kind.lower() not in KINDS:
             continue
         if stem.lower() not in by_name:
-            sys.exit(f'{src}/{f}: no song is called {stem.upper()} (include/constants/bg_music.h; MUSIC.md lists them)')
+            sys.exit(f'{src}/{f}: no song is called {stem.upper()} (include/constants/bg_music.h, switch_port/include/nx_gb_songs.h; MUSIC.md lists them)')
         if by_name[stem.lower()] in files:
             sys.exit(f'{src}/{f}: {stem} has two files')
         files[by_name[stem.lower()]] = os.path.join(src, f)

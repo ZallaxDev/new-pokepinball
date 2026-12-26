@@ -15,11 +15,13 @@
 #include <string.h>
 
 #include "fe_addon.h"
+#include "fe_addgb.h"
 #include "fe_credits.h"
 #include "fe_update.h"
 #include "fe_options.h"
 #include "fe_ui.h"
 #include "nx_classic.h"
+#include "nx_models_get.h"
 #include "nx_buttons.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
@@ -48,7 +50,7 @@ extern bool NxTouch_Optional(void);
 /* ---------- the rows ---------- */
 
 enum { OPT_HEAD, OPT_SEG, OPT_STEP, OPT_TOGGLE, OPT_SLIDER, OPT_RESET, OPT_BIND, OPT_CREDITS, OPT_UPDATE };
-enum { UPDATES, NEWS }; /* what an OPT_UPDATE opens (arg) */
+enum { UPDATES, NEWS, GAMEBOY }; /* what an OPT_UPDATE opens (arg) */
 enum { TAG_NONE, TAG_GBA, TAG_NEW, TAG_PC };
 enum { SPECIAL_NONE, SPECIAL_CONFIG, SPECIAL_BIND, SPECIAL_BGM, SPECIAL_SE, SPECIAL_SCREEN_MODE, SPECIAL_CLASSIC_SCALE,
        SPECIAL_LANGUAGE };
@@ -127,6 +129,11 @@ static const Choice kBlur[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_BLUR_SOFT, NULL},
 #endif
 static const Choice kGrade[] = {{TX_OPT_COLOUR_NEUTRAL, NULL}, {TX_OPT_COLOUR_VIVID, NULL}, {TX_OPT_COLOUR_WARM, NULL},
                                 {TX_OPT_COLOUR_COOL, NULL}, END};
+/* (nx_classic_look.h's, in its order) */
+static const Choice kClassicBack[] = {{TX_OPT_CLASSIC_BACK_BALLS, NULL}, {TX_OPT_CLASSIC_BACK_BLUR, NULL},
+                                      {TX_OPT_CLASSIC_BACK_PLAIN, NULL}, {TX_OPT_CLASSIC_BACK_BLACK, NULL}, END};
+static const Choice kClassicFilter[] = {{TX_OPT_CLASSIC_FILTER_NONE, NULL}, {TX_OPT_CLASSIC_FILTER_GRID, NULL},
+                                        {TX_OPT_CLASSIC_FILTER_LINES, NULL}, {TX_OPT_CLASSIC_FILTER_SMOOTH, NULL}, END};
 static const Choice kClassicScale[] = {{TX_OPT_CLASSIC_SIZE_AUTO, NULL}, AS("x1"), AS("x2"), AS("x3"), AS("x4"), AS("x5"),
                                        AS("x6"), AS("x7"), AS("x8"), AS("x9"), AS("x10"), AS("x11"), AS("x12"), AS("x13"),
                                        AS("x14"), AS("x15"), AS("x16"), END};
@@ -164,6 +171,8 @@ static const Opt kGame[] = {
     /* The updates' screen (fe_update.c), over this one. */
     {OPT_UPDATE, TX_UPDATE_ROW, TX_UPDATE_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, ONLY_SCREEN},
 #endif
+    /* The Game Boy tables, to add them (fe_addgb.c). */
+    {OPT_UPDATE, TX_GAMEBOY_ROW, TX_GAMEBOY_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, GAMEBOY, TAG_NONE, ONLY_SCREEN},
     /* The last update's changes (fe_news.c), the same. */
     {OPT_UPDATE, TX_NEWS_ROW, TX_NEWS_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, NEWS, TAG_NONE, ONLY_SCREEN},
     /* A button that opens the credits (fe_credits.c) in the screen's place. */
@@ -240,6 +249,8 @@ static const Opt kPicture[] = {
     HEAD(TX_OPT_HEAD_CLASSIC),
     {OPT_STEP, TX_OPT_CLASSIC_SIZE, TX_OPT_CLASSIC_SIZE_HELP, &gNxSettings.classicScale, kClassicScale, 0, 0, 0, NULL,
      SPECIAL_CLASSIC_SCALE, 0, TAG_NONE, 0},
+    CHOICE(OPT_STEP, TX_OPT_CLASSIC_BACK, TX_OPT_CLASSIC_BACK_HELP, classicBack, kClassicBack, TAG_NEW),
+    CHOICE(OPT_STEP, TX_OPT_CLASSIC_FILTER, TX_OPT_CLASSIC_FILTER_HELP, classicFilter, kClassicFilter, TAG_NEW),
 };
 
 static const Opt kCamera[] = {
@@ -555,7 +566,7 @@ static void ResetLook(void)
     gNxSettings.shoulders = keep.shoulders, gNxSettings.shoulderKeys = keep.shoulderKeys;
     memcpy(gNxSettings.bind, keep.bind, sizeof(keep.bind));
     gNxSettings.updates = keep.updates, gNxSettings.updateAsked = keep.updateAsked;
-    gNxSettings.versionPlayed = keep.versionPlayed;
+    gNxSettings.versionPlayed = keep.versionPlayed, gNxSettings.gameboyAsked = keep.gameboyAsked;
     NxSettings_MarkChanged();
     NxSfx_Play(NX_SFX_TOGGLE_ON);
     S.flashT = gFeUi.t; /* the rows flash */
@@ -665,6 +676,8 @@ static void Change(int row, int d, bool viaA)
     case OPT_UPDATE:
         if (viaA && o->arg == NEWS)
             FeNews_Open();
+        else if (viaA && o->arg == GAMEBOY)
+            FeAddGb_Open(FE_ADDGB_OPTIONS);
 #ifdef ROM_IMPORT
         else if (viaA)
             FeUpdate_Open();
@@ -1420,7 +1433,7 @@ static void Row(const Layout *L, int row, float ry, float alpha)
             ResetButton(row, rx, ctlY, sel, FeText(TX_CREDITS_OPEN), alpha);
             break;
         case OPT_UPDATE:
-            ResetButton(row, rx, ctlY, sel, FeText(o->arg == NEWS ? TX_CREDITS_OPEN : TX_UPDATE_CHECK), alpha);
+            ResetButton(row, rx, ctlY, sel, FeText(o->arg != UPDATES ? TX_CREDITS_OPEN : TX_UPDATE_CHECK), alpha);
             break;
         case OPT_BIND:
             Binding(row, o, rx, L->stacked ? labelY : ctlY, rx - labelEnd, alpha);
@@ -1601,6 +1614,8 @@ static const char *HelpText(const Opt *o)
         if (o->special == SPECIAL_SE)
             return FeText(TX_OPT_SOUND_TEST_TOUCH);
     }
+    if (o->help == TX_GAMEBOY_ROW_HELP && !NxModelsGet_Named(NX_PACK_GAMEBOY))
+        return FeText(TX_GAMEBOY_ROW_HELP_ROM); /* (no models to be downloaded) */
     return KeysText(o->help);
 }
 
@@ -1785,7 +1800,7 @@ static void Prompts(float alpha)
             b[n] = buttons[2], words[n++] = o->type == OPT_BIND      ? FeText(TX_OPTIONS_SET)
                                           : o->type == OPT_RESET   ? FeText(TX_OPTIONS_RESTORE)
                                           : o->type == OPT_CREDITS ? FeText(TX_CREDITS_OPEN)
-                                          : o->type == OPT_UPDATE  ? FeText(o->arg == NEWS ? TX_CREDITS_OPEN : TX_UPDATE_CHECK)
+                                          : o->type == OPT_UPDATE  ? FeText(o->arg != UPDATES ? TX_CREDITS_OPEN : TX_UPDATE_CHECK)
                                                                    : FeText(TX_OPTIONS_PLAY);
         if (FeUi_ByTouch())
             n = 0; /* the rows are tapped where they are */

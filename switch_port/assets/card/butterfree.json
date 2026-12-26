@@ -1,0 +1,14 @@
+{"view": {"yaw": 0, "pitch": 0, "roll": 0, "zoom": 4.1, "x": 0, "y": 0.05},
+ "bends": {
+  "LFeelerC1": {"aim": [0.3, 1, 0.2]},
+  "LFeelerC2": {"aim": [0.4, 1, 0.2]},
+  "LFeelerC3": {"aim": [0.7, 1, 0.2]},
+  "LFeelerC4": {"aim": [1, 0.7, 0.2]},
+  "LFeelerC5": {"aim": [1, 0, 0.2]},
+  "LFeelerC6": {"aim": [0.7, -1, 0.2]},
+  "RFeelerC1": {"aim": [-0.3, 1, 0.2]},
+  "RFeelerC2": {"aim": [-0.4, 1, 0.2]},
+  "RFeelerC3": {"aim": [-0.7, 1, 0.2]},
+  "RFeelerC4": {"aim": [-1, 0.7, 0.2]},
+  "RFeelerC5": {"aim": [-1, 0, 0.2]},
+  "RFeelerC6": {"aim": [-0.7, -1, 0.2]}}}

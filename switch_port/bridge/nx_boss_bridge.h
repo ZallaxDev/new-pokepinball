@@ -990,7 +990,7 @@ static void ExpectModels(const struct PinballGame *game)
      * for the table to make their textures there (the board's own, not
      * drawn then, would only take their places back). */
     unsigned table = sTable.nextTable >= 0 && sTable.nextTable < (int)ARRAY_COUNT(kNxTableBosses)
-                         ? (unsigned)sTable.nextTable : (unsigned)gMain.selectedField;
+                         ? (unsigned)sTable.nextTable : (unsigned)TableOf(gMain.selectedField);
 
     for (unsigned i = 0; i < ARRAY_COUNT(kNxTableBosses[0]); i++)
         NxTable_Expect(-1, kNxTableBosses[table][i]);
@@ -999,8 +999,8 @@ static void ExpectModels(const struct PinballGame *game)
     if (game->boardState == MAIN_BOARD_STATE_EGG_HATCH_MODE)
         NxTable_Expect(-1, Hatchling(game->currentSpecies));
     if ((game->boardState == MAIN_BOARD_STATE_CATCH_EM_MODE || game->boardState == MAIN_BOARD_STATE_JIRACHI_CATCH_MODE)
-        && RubyCatchActor(game->currentSpecies) == NX_MON_CATCH_ANY)
-        NxTable_Expect(game->currentSpecies, NX_BOSS_COUNT);
+        && CatchActor(game) == NX_MON_CATCH_ANY)
+        NxTable_Expect(CatchSpecies(game), NX_BOSS_COUNT);
 }
 
 extern const s16 gShopGuardianAnimFramesetData[][2];
@@ -1162,6 +1162,8 @@ static void FillBosses(void)
         FillBallSaver(game);
         FillHatchling(game);
         FillTravelPainter();
+        if (OnGbTable())
+            break; /* (none of them on it: FillGbTable) */
         if (gMain.selectedField == FIELD_RUBY)
         {
             FillRubyWhiscash(game);
@@ -1177,7 +1179,10 @@ static void FillBosses(void)
             FillGuardian(game, MINUN_TARGET_BUTTON_IX, SG_SAPPHIRE_MINUN, NX_BOSS_MINUN);
         }
         break;
-    case FIELD_DUSCLOPS: FillDusclops(game); break;
+    case FIELD_DUSCLOPS:
+        if (!gGbTable) /* (its own: FillBonusTable) */
+            FillDusclops(game);
+        break;
     case FIELD_KECLEON: FillKecleon(game); break;
     case FIELD_KYOGRE: FillKyogre(game); break;
     case FIELD_GROUDON: FillGroudon(game); break;

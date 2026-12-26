@@ -95,7 +95,7 @@ compare() {
             if [ $name = first ]; then own=("rom=$ROM"); else ln "$PACK/game.pack" "$dir/game.pack"; fi
         fi
         (cd "$dir" && env "${vars[@]}" LANG=C PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$dir" PINBALL_SIZE="$size" \
-            PINBALL_EXIT_FRAME=$((last + 1)) timeout 1500 "$program" wav=1 "dump=$frames" "${args[@]}" "${own[@]}" \
+            PINBALL_EXIT_FRAME=$((last + 1)) timeout 1500 "$program" gameboy_asked=1 wav=1 "dump=$frames" "${args[@]}" "${own[@]}" \
             >/dev/null 2>"$dir/err"; echo $? >"$dir/status") &
     done
     wait

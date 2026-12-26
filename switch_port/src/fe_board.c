@@ -13,7 +13,9 @@
 
 #include "fe_addon.h"
 #include "fe_board.h"
+#include "fe_gameboy.h"
 #include "fe_dex_model.h"
+#include "fe_gb.h"
 #include "fe_options.h"
 #include "fe_smooth.h"
 #include "fe_ui.h"
@@ -350,7 +352,7 @@ static void FramedLive(FeMat m, int species, int flag, float w, float alpha, boo
                                  live && !Still() ? sinf((S.clock - since) * 1.7f) * SWAY : 0, flag == DEX_SEEN,
                                  flag == DEX_CAUGHT ? 1 : .55f, &tex, &shown);
     if (!model && species >= 0)
-        tex = Portrait(species, flag);
+        tex = Portrait(species, flag), shown = 1;
 
     FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 12)), w, h, w * .07f, 24, FE_HEX(0x0a1a44, .3f * alpha));
     if (tex == NULL && !model)
@@ -1584,7 +1586,8 @@ static void GameOver(float t, const FeBoardState *st)
         FeUi_Panel(m, cw, chh, ca);
         FeUi_TextFit(FeText(TX_OVER_FINAL_SCORE), m, 0, -chh / 2 + 70, 34, FE_FONT_BOLD, FE_HEX(0x9fb0d8, 1), .5f, ca,
                      cw - 80);
-        FeText_Number(num, sizeof(num), (uint64_t)(st->over.score * (Still() ? 1 : count)));
+        /* (A float has 24 bits: the score itself when the count is over.) */
+        FeText_Number(num, sizeof(num), Still() || count >= 1 ? st->over.score : (uint64_t)(st->over.score * (double)count));
         FeUi_Text(num, m, 0, -chh / 2 + 160, 100, FE_FONT_BLACK, FE_WHITE, .5f, ca);
         {
             /* Caught this game. */
@@ -1604,7 +1607,7 @@ static void GameOver(float t, const FeBoardState *st)
             float sheen = fmodf(t - 3.2f, 2.2f) / .8f;
 
             FeTextf(TX_OVER_HIGH_SCORE, buf, sizeof(buf), st->over.rank + 1,
-                    FeText(st->field ? TX_TABLE_SAPPHIRE : TX_TABLE_RUBY));
+                    FeText(st->over.gb == 2 ? TX_GAMEBOY_BLUE : st->over.gb ? TX_GAMEBOY_RED : st->field ? TX_TABLE_SAPPHIRE : TX_TABLE_RUBY));
             FeUi_Box(rm, cw - 120, 80, 18, FE_YELLOW, FE_HEX(0xf2a900, 1), FE_WHITE, 5, ca * FeUi_Clamp01(k));
             if (!Still() && t > 3.2f && sheen < 1)
             {
@@ -1778,6 +1781,8 @@ static void Banner(float t, const FeBoardState *st, bool gone)
             FeUi_Flush(FE_ID, a);
             Framed(FeUi_TRS(px - ko * 300, py + bob, -.1f + ko * -.4f, k * (1 - ko * .3f), k * (1 - ko * .3f)),
                    st->banner.species, 4, pw, a * (1 - ko));
+            if (st->banner.whole && gNxSettings.pokemon3d)
+                FeCardModel_Whole();
             if (st->banner.kind == FE_BANNER_EVOLUTION && st->banner.evolvesTo >= 0)
             {
                 /* What it becomes: a smaller card behind an arrow. */
@@ -1848,6 +1853,17 @@ static void Banner(float t, const FeBoardState *st, bool gone)
 
 static const char *AreaName(int area)
 {
+    static const uint16_t kGbAreas[] = {
+        TX_GB_AREA_PALLET, TX_GB_AREA_VIRIDIAN_CITY, TX_GB_AREA_VIRIDIAN_FOREST,
+        TX_GB_AREA_PEWTER, TX_GB_AREA_MT_MOON, TX_GB_AREA_CERULEAN,
+        TX_GB_AREA_VERMILION_SEASIDE, TX_GB_AREA_VERMILION_STREETS, TX_GB_AREA_ROCK_MOUNTAIN,
+        TX_GB_AREA_LAVENDER, TX_GB_AREA_CELADON, TX_GB_AREA_CYCLING_ROAD,
+        TX_GB_AREA_FUCHSIA, TX_GB_AREA_SAFARI, TX_GB_AREA_SAFFRON,
+        TX_GB_AREA_SEAFOAM, TX_GB_AREA_CINNABAR, TX_GB_AREA_INDIGO,
+    };
+
+    if (area >= FE_GB_AREAS && area < FE_GB_AREAS + (int)(sizeof(kGbAreas) / sizeof(kGbAreas[0])))
+        return FeText(kGbAreas[area - FE_GB_AREAS]);
     switch (area)
     {
     case 0:
@@ -2382,6 +2398,8 @@ static const char *PauseHelp(int line)
     case 1:
         return FeText(TX_PAUSE_OPTIONS_HELP);
     case 2:
+        if (FeGameBoy_Active() || S.pause.last.pause.gb)
+            return FeText(TX_GAMEBOY_SAVE_HELP);
         return FeAddon_SaveHelp() != NULL ? FeAddon_SaveHelp() : FeText(TX_PAUSE_SAVE_HELP);
     default:
         return FeText(TX_PAUSE_QUIT_HELP);

@@ -17,12 +17,17 @@ typedef enum
 } FeDexModelState;
 
 FeDexModelState FeDexModel_Load(int species);
+/* The pack has it (the Game Boy's may be missing): told at once. */
+bool FeDexModel_Has(int species);
 /* Draws the loaded one, outside a FeDraw frame: turned by yaw, standing at
  * foot (0 the bottom .. 1 the top) of a width x height picture and as large
  * as fits whatever way it faces; silhouette 0..1, bright 0..1. */
 void FeDexModel_Draw(int width, int height, float foot, float yaw, float silhouette, float bright);
 /* Premultiplied, its first row the bottom one; NULL before the first Draw. */
 NxGfxTexture *FeDexModel_Picture(void);
+/* The Game Boy tables' file is closed, for another to take its place; it is
+ * opened again when it is needed. */
+void FeDexModel_LetGo(void);
 void FeDexModel_Shutdown(void);
 
 /* The card's picture of a species, as it was last drawn (opaque, its first
@@ -31,6 +36,9 @@ void FeDexModel_Shutdown(void);
  * pose. shown: 0..1, since it was read. False: the pack has no such card. */
 bool FeCardModel_Want(int species, int width, bool live, float yaw, float silhouette, float bright, NxGfxTexture **picture,
                       float *shown);
+/* The card asked for last, all of the Pokémon from the front in place of its
+ * portrait's pose: some of those are a close look at a part of it. */
+void FeCardModel_Whole(void);
 /* Draws what was asked for since the last time, outside a FeDraw frame. */
 void FeCardModel_Prepare(void);
 

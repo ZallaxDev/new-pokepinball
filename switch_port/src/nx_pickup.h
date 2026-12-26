@@ -328,10 +328,12 @@ static const float kPickupRoll[PICKUP_KINDS] = {[PICKUP_BOLT] = .10f, [PICKUP_SU
 /* The item's place, the height of its middle, and that of the ground below it. */
 static float PickupPlace(const NxTableState *state, const NxTableActor *a, float *x, float *y, float *ground)
 {
-    const signed char *aside = kPickupAside[sTable == 1][a->tilePose[0] >> 4];
+    // (The Game Boy's tables have places of their own, and one floor.)
+    static const signed char none[3];
+    const signed char *aside = GbTable() ? none : kPickupAside[sTable == 1][a->tilePose[0] >> 4];
     float corner = a->tilePose[1] ? 0 : 16;
     *x = a->x + corner + aside[0], *y = a->y + corner + aside[1];
-    *ground = BallGround(state, *x, y, a->tilePose[0] >> 4 > 5 ? 2 : 0);
+    *ground = BallGround(state, *x, y, !GbTable() && a->tilePose[0] >> 4 > 5 ? 2 : 0);
     return *ground + PICKUP_HEIGHT + aside[2];
 }
 

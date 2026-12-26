@@ -19,11 +19,14 @@
 typedef struct
 {
     int song;          /* its number in the game's song table (MUS_*) */
+    int table;         /* the recording to be heard of it for a Game Boy table, if it is there (nx_gb_songs.h); 0: song's */
     uint32_t starts;   /* songs started so far: a song started again is seen */
     bool playing;      /* its tracks are running */
     bool paused;       /* stopped, and may be continued */
     int volume;        /* its volume control and fades, 0..64 */
     bool classic;      /* a classic game is on: the original music */
+    bool blends;       /* when another recording is heard of the same start, it comes in softly over the one that
+                        * was, and each goes on from where it was left (else: at once, from its beginning) */
 } NxMusicBgm;
 
 /* Implemented by the bridge. */

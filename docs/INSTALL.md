@@ -11,10 +11,13 @@ Builds are on the repository's [releases page](../../../releases).
   version, code `BPPE`, exactly 8 MB, SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`. A
   European or Japanese copy, a translation, a patched or trimmed ROM, or a `.zip` is refused, and
   the screen says why. Take the `.gba` out of any archive first.
-- **A connection the first time**, for the 3D models (`models.pack`, downloaded once and checked).
-  Without one, on PC and Switch, download `models.pack` on another device, from the address in
-  [`switch_port/models.lock`](../switch_port/models.lock), and copy it into the game's data folder
-  (below). A version of the game takes only its own.
+- **For the Red and Blue tables, a second ROM**, which is optional: *Pokémon Pinball* for Game Boy Color,
+  the American version, code `VPHE`, exactly 1 MB, SHA-1 `9402014d14969432142abfde728c6f1a10ee4dac`, as a
+  `.gbc` file. See [The Red and Blue tables](#the-red-and-blue-tables).
+- **A connection the first time**, for the 3D models (`models.pack`, downloaded once and checked; and
+  `models-gb.pack`, for who adds the second ROM). Without one, on PC and Switch, download them on
+  another device, from the addresses in [`switch_port/models.lock`](../switch_port/models.lock), and copy
+  them into the game's data folder (below). A version of the game takes only its own.
 - **Graphics with OpenGL 4.3** on PC.
 
 ## Windows
@@ -62,6 +65,20 @@ Android the models can only be downloaded for now: there is no way yet to give t
 
 Data folder: `sdmc:/switch/new-pokepinball`. Without a connection, copy `models.pack` there.
 
+## The Red and Blue tables
+
+They are the tables of *Pokémon Pinball* for Game Boy Color, and need its ROM.
+
+1. The first run asks for it after the other one. Choose the `.gbc` file as you chose the `.gba`, or go on
+   without it.
+2. To add it later, go to the Red and Blue page where you choose the table (past Ruby and Sapphire), or to
+   **Options > Game > Game Boy tables**.
+3. Then the game offers their 3D Pokémon (`models-gb.pack`, about 30 MB). Until they are there, Red and Blue
+   can be played in classic mode only.
+
+The game copies this ROM whole into its data folder, as `gameboy.gbc`, because classic mode plays it. Its
+saved games are beside it, in the files whose names begin with `gameboy`.
+
 ## Controls
 
 As the game comes. In **Options > Controls** there are the GBA's four button setups and your own, with
@@ -84,8 +101,9 @@ any button. The first game has a short guide.
   the game shows their letters.
 - On a handheld PC or Android console with A on the right, if A and B answer the wrong way round,
   turn on **Swap A/B and X/Y** in Options > Controls.
-- On PC, F11 changes between full screen and a window, and Tab opens the options. **Esc closes the
-  game at once**, without asking: to keep a game, use **Save and quit** in the pause menu.
+- On PC, F11 changes between full screen and a window, and Tab opens the options. Esc goes back in the
+  menus, opens and closes the pause in a game, and asks before closing the program. To keep a game, use
+  **Save and quit** in the pause menu.
 
 ## Updates
 
@@ -111,17 +129,18 @@ an update keeps. An update is only installed if the release's own key signed it.
 ## Your data
 
 The data folder holds your saves, settings and scores, `game.pack` (what the game took from your
-ROM), `models.pack` and `log.txt`. `game.pack` is made from the game: keep it to yourself, like the
-ROM. To start over, delete the folder (on Android, clear the app's storage in the system's settings): your
+ROM), `models.pack` and `log.txt`; with the Red and Blue tables, `gameboy.gbc`, its saved games and
+`models-gb.pack` too. `game.pack` is made from the game, and `gameboy.gbc` is your ROM: keep them to
+yourself. To start over, delete the folder (on Android, clear the app's storage in the system's settings): your
 saves go with it, and the game asks for the ROM again.
 
 ## Common problems
 
 | What you see | What to do |
 | :--- | :--- |
-| *It is another region's version* | The American ROM (`BPPE`) is the only one supported. |
+| *It is another region's version* | The American ROM is the only one supported: `BPPE`, and `VPHE` for Red and Blue. |
 | *It is not an exact copy* / *The file is too long* | The ROM was patched, translated or changed: dump it again from the cartridge. |
-| *The file is compressed* | Take the `.gba` out of the archive and choose that. |
+| *The file is compressed* | Take the `.gba` or `.gbc` out of the archive and choose that. |
 | *Open it through a game* (Switch) | See the Switch section: hold R while starting a game. |
 | *The date or time of this device is wrong* | Set the device's date and time right and try again: with them wrong, no secure connection can be made. |
 | *The server does not have the file right now* | The models' server does not answer: try later, or copy `models.pack` by hand. |

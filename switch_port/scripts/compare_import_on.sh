@@ -111,7 +111,7 @@ windows_run() {
     local flavour=$1 dir=$2 last=$3 frames=$4
     shift 4
     (cd "$dir" && PINBALL_HEADLESS=1 PINBALL_DATA_DIR="Z:$dir" PINBALL_SIZE=640x360 PINBALL_EXIT_FRAME=$((last + 1)) \
-        timeout 900 "$WINE" "$(echo "$WORK/win-$flavour"/*/$SLUG.exe)" save=0 language=0 wav=1 antialias=0 \
+        timeout 900 "$WINE" "$(echo "$WORK/win-$flavour"/*/$SLUG.exe)" save=0 language=0 gameboy_asked=1 wav=1 antialias=0 \
         "dump=$frames" "$@" >/dev/null 2>"$dir/err")
     echo $? >"$dir/status"
 }
@@ -146,7 +146,7 @@ switch_run() {
     rm -rf "$data" && mkdir -p "$data"
     [ ! -f "$dir/game.pack" ] || mv "$dir/game.pack" "$data/"
     [ $flavour = embed ] || cp "$MODELS" "$data/"
-    printf '%s\n' save=0 language=0 wav=1 "exit=$((last + 1))" "dump=$frames" "$@" >"$data/args.txt"
+    printf '%s\n' save=0 language=0 gameboy_asked=1 wav=1 "exit=$((last + 1))" "dump=$frames" "$@" >"$data/args.txt"
     "$RYU" -r "$ROOT" "$WORK/$flavour.nro" >"$dir/emu.log" 2>&1 &
     local pid=$! status=1
     # Done when audio.wav has its header (written as the game ends), or 15 minutes.
@@ -290,7 +290,7 @@ android_run() {
     fi
     "${ADB[@]}" shell input keyevent KEYCODE_WAKEUP
     "${ADB[@]}" shell am start -W -n $PKG/dev.zallax.pinball.PinballActivity --es args \
-        "'save=0 language=0 wav=1 adaptive=0 exit=$((last + 1)) dump=$frames $*'" >/dev/null
+        "'save=0 language=0 gameboy_asked=1 wav=1 adaptive=0 exit=$((last + 1)) dump=$frames $*'" >/dev/null
     local status=1
     for _ in $(seq 450); do  # 15 minutes at most
         sleep 2

@@ -1,7 +1,7 @@
 /*
- * models.pack on the first run: see nx_models_get.h.
+ * The packs of models: see nx_models_get.h.
  *
- * In the data folder:
+ * In the data folder, for each (models-gb for the Game Boy's):
  *   models.pack.part  what has come so far
  *   models.pack       a whole one
  *   models.ok         the SHA-256 and size of the models.pack already looked
@@ -14,10 +14,30 @@
 #include <string.h>
 #include <SDL.h>
 
-#include "models_lock.h" /* MODELS_URL, MODELS_SIZE, MODELS_SHA256: models.lock */
+#include "models_lock.h" /* MODELS_URL, MODELS_SIZE, MODELS_SHA256, and MODELS_GB_*: models.lock */
 #include "nx_models.h"
 #include "nx_models_get.h"
 #include "nx_platform.h"
+
+#ifndef MODELS_GB_URL /* the lock names none yet */
+#define MODELS_GB_URL NULL
+#define MODELS_GB_SIZE 0
+#define MODELS_GB_SHA256 ""
+#endif
+
+_Static_assert(MODELS_SIZE > 0 && MODELS_SIZE < 0x7fffffff && MODELS_GB_SIZE < 0x7fffffff, "kept in an atomic int");
+
+typedef struct
+{
+    const char *file, *part, *ok, *url, *sha256;
+    int64_t size;
+} Pack;
+
+static const Pack kPacks[NX_PACKS] = {
+    [NX_PACK_GAME] = {"models.pack", "models.pack.part", "models.ok", MODELS_URL, MODELS_SHA256, MODELS_SIZE},
+    [NX_PACK_GAMEBOY] = {"models-gb.pack", "models-gb.pack.part", "models-gb.ok", MODELS_GB_URL, MODELS_GB_SHA256,
+                         MODELS_GB_SIZE},
+};
 
 /* ── The files ────────────────────────────────────────────────────────── */
 
@@ -41,10 +61,10 @@ static void Remove(const char *name)
     remove(Path(path, name));
 }
 
-static void Mark(const char *text)
+static void Mark(const Pack *p, const char *text)
 {
     char path[640];
-    FILE *f = fopen(Path(path, "models.ok"), "w");
+    FILE *f = fopen(Path(path, p->ok), "w");
 
     /* (If it cannot be written, the file is looked at again the next time.) */
     if (f != NULL)
@@ -54,15 +74,15 @@ static void Mark(const char *text)
     }
 }
 
-void NxModelsGet_Distrust(void)
+void NxModelsGet_Distrust(NxModelsPack pack)
 {
-    Mark("damaged\n");
+    Mark(&kPacks[pack], "damaged\n");
 }
 
-static bool FoundDamaged(void)
+static bool FoundDamaged(const Pack *p)
 {
     char path[640], word[65] = "";
-    FILE *f = fopen(Path(path, "models.ok"), "r");
+    FILE *f = fopen(Path(path, p->ok), "r");
 
     if (f == NULL)
         return false;
@@ -72,178 +92,204 @@ static bool FoundDamaged(void)
     return strcmp(word, "damaged") == 0;
 }
 
-static bool Trusted(void)
+static bool Trusted(const Pack *p)
 {
     char path[640], sum[65];
     long long size;
-    FILE *f = fopen(Path(path, "models.ok"), "r");
-    bool good = f != NULL && fscanf(f, "%64s %lld", sum, &size) == 2 && strcmp(sum, MODELS_SHA256) == 0
-                && size == MODELS_SIZE && FileSize("models.pack") == MODELS_SIZE;
+    FILE *f = fopen(Path(path, p->ok), "r");
+    bool good = f != NULL && fscanf(f, "%64s %lld", sum, &size) == 2 && strcmp(sum, p->sha256) == 0
+                && size == p->size && FileSize(p->file) == p->size;
 
     if (f != NULL)
         fclose(f);
     return good;
 }
 
-static void Trust(void)
+static void Trust(const Pack *p)
 {
     char text[128];
 
-    snprintf(text, sizeof(text), "%s %lld\n", MODELS_SHA256, (long long)MODELS_SIZE);
-    Mark(text);
+    snprintf(text, sizeof(text), "%s %lld\n", p->sha256, (long long)p->size);
+    Mark(p, text);
 }
 
-static bool sInData; /* which one is in use: set by NxModelsGet_Ready */
+static bool sInData[NX_PACKS]; /* which of the two files is in use: set by NxModelsGet_Ready */
 
-FILE *NxModelsGet_OpenPack(void)
+FILE *NxModelsGet_OpenPack(NxModelsPack pack)
 {
     char path[640];
 
-    return sInData ? fopen(Path(path, "models.pack"), "rb") : NxPlatform_OpenCarried("models.pack");
+    return sInData[pack] ? fopen(Path(path, kPacks[pack].file), "rb") : NxPlatform_OpenCarried(kPacks[pack].file);
 }
 
-bool NxModelsGet_Ready(void)
+/* The one beside the program. */
+static bool Carried(const Pack *p)
 {
-    sInData = Trusted();
-    if (!sInData)
-    {
-        FILE *f = FoundDamaged() ? NULL : NxPlatform_OpenCarried("models.pack");
-        bool good = f != NULL && fseek(f, 0, SEEK_END) == 0 && ftell(f) == (long)MODELS_SIZE;
+    FILE *f = FoundDamaged(p) ? NULL : NxPlatform_OpenCarried(p->file);
+    bool good = f != NULL && fseek(f, 0, SEEK_END) == 0 && ftell(f) == (long)p->size;
 
-        if (f != NULL)
-            fclose(f);
-        if (!good)
-            return false;
-    }
-    if (NxModels_Open())
+    if (f != NULL)
+        fclose(f);
+    return good;
+}
+
+bool NxModelsGet_Named(NxModelsPack pack)
+{
+    return kPacks[pack].url != NULL;
+}
+
+const char *NxModelsGet_File(NxModelsPack pack)
+{
+    return kPacks[pack].file;
+}
+
+bool NxModelsGet_Ready(NxModelsPack pack)
+{
+    const Pack *p = &kPacks[pack];
+    bool inData = p->url != NULL && Trusted(p);
+
+    if (p->url == NULL || (!inData && !Carried(p)))
+        return false;
+    sInData[pack] = inData;
+    if (pack == NX_PACK_GAME ? NxModels_Open() : NxModels_OpenGameBoy())
         return true;
-    NxModelsGet_Distrust();
+    NxModelsGet_Distrust(pack);
     return false;
 }
 
 /* ── The work, on its thread ──────────────────────────────────────────── */
 
-static struct
+typedef struct
 {
+    const Pack *pack;
     SDL_Thread *thread;
     bool download;
     const char *url; /* a test's */
     NxFetch fetch;
-} G;
+} Get;
 
-_Static_assert(MODELS_SIZE > 0 && MODELS_SIZE < 0x7fffffff, "kept in an atomic int");
+static Get sGets[NX_PACKS];
 
-static void Set(NxGetState state)
+static void Set(Get *g, NxGetState state)
 {
-    SDL_AtomicSet(&G.fetch.state, state);
+    SDL_AtomicSet(&g->fetch.state, state);
 }
 
-static void Say(NxGetError error)
+static void Say(Get *g, NxGetError error)
 {
-    SDL_AtomicSet(&G.fetch.error, error);
+    SDL_AtomicSet(&g->fetch.error, error);
 }
 
-/* The models.pack in the data folder, copied there by hand or of before. */
-static bool CheckCopy(void)
+/* The pack in the data folder, copied there by hand or of before. */
+static bool CheckCopy(Get *g)
 {
+    const Pack *p = g->pack;
     char path[640], hex[65];
-    int64_t size = FileSize("models.pack");
+    int64_t size = FileSize(p->file);
     FILE *f;
     NxSha256 sha;
     bool good;
 
     if (size < 0)
         return false;
-    good = size == MODELS_SIZE && (f = fopen(Path(path, "models.pack"), "rb")) != NULL;
+    good = size == p->size && (f = fopen(Path(path, p->file), "rb")) != NULL;
     if (good)
     {
-        Set(NX_GET_CHECKING);
-        good = NxFetch_Sum(&G.fetch, f, &sha);
+        Set(g, NX_GET_CHECKING);
+        good = NxFetch_Sum(&g->fetch, f, &sha);
         NxSha256_Hex(&sha, hex);
-        good = good && strcmp(hex, MODELS_SHA256) == 0;
+        good = good && strcmp(hex, p->sha256) == 0;
         fclose(f);
     }
     if (good)
     {
-        Trust();
-        Remove("models.pack.part"); /* (a download left half way before it) */
+        Trust(p);
+        Remove(p->part); /* (a download left half way before it) */
     }
-    else if (!NxFetch_Stopped(&G.fetch))
+    else if (!NxFetch_Stopped(&g->fetch))
     {
-        NxLog_Write(NX_LOG_INFO, "models.pack: the one in the data folder is not this version's");
-        Say(NX_GET_WRONG_COPY);
+        NxLog_Write(NX_LOG_INFO, "%s: the one in the data folder is not this version's", p->file);
+        Say(g, NX_GET_WRONG_COPY);
     }
     return good;
 }
 
-static int Work(void *unused)
+static int Work(void *data)
 {
+    Get *g = data;
     bool whole;
 
-    (void)unused;
-    if (CheckCopy())
+    if (CheckCopy(g))
     {
-        Set(NX_GET_READY);
+        Set(g, NX_GET_READY);
         return 0;
     }
-    whole = G.download && !NxFetch_Stopped(&G.fetch) && NxFetch_Run(&G.fetch);
+    whole = g->download && !NxFetch_Stopped(&g->fetch) && NxFetch_Run(&g->fetch);
     if (whole)
-        Trust();
+        Trust(g->pack);
     else
-        NxFetch_Rest(&G.fetch);
-    Set(whole ? NX_GET_READY : NX_GET_WAITING);
+        NxFetch_Rest(&g->fetch);
+    Set(g, whole ? NX_GET_READY : NX_GET_WAITING);
     return 0;
 }
 
 /* ── From the main thread ─────────────────────────────────────────────── */
 
-void NxModelsGet_SetUrl(const char *url)
+void NxModelsGet_SetUrl(NxModelsPack pack, const char *url)
 {
-    G.url = url;
+    sGets[pack].url = url;
 }
 
-void NxModelsGet_AskStop(void)
+void NxModelsGet_AskStop(NxModelsPack pack)
 {
-    SDL_AtomicSet(&G.fetch.stop, 1);
+    SDL_AtomicSet(&sGets[pack].fetch.stop, 1);
 }
 
-void NxModelsGet_Stop(void)
+void NxModelsGet_Stop(NxModelsPack pack)
 {
-    if (G.thread == NULL)
-        return;
-    SDL_AtomicSet(&G.fetch.stop, 1);
-    SDL_WaitThread(G.thread, NULL);
-    G.thread = NULL;
-    SDL_AtomicSet(&G.fetch.stop, 0);
-}
+    Get *g = &sGets[pack];
 
-void NxModelsGet_Start(bool download)
-{
-    NxModelsGet_Stop();
-    G.download = download;
-    G.fetch.url = G.url != NULL ? G.url : MODELS_URL;
-    G.fetch.test = G.url != NULL;
-    G.fetch.size = MODELS_SIZE, G.fetch.sha256 = MODELS_SHA256;
-    snprintf(G.fetch.path, sizeof(G.fetch.path), "%s/models.pack", NxPlatform_DataDir());
-    snprintf(G.fetch.part, sizeof(G.fetch.part), "%s/models.pack.part", NxPlatform_DataDir());
-    Say(NX_GET_NO_ERROR);
-    NxFetch_Rest(&G.fetch);
-    if (!download && FileSize("models.pack") < 0)
+    if (g->thread != NULL)
     {
-        Set(NX_GET_WAITING);
+        SDL_AtomicSet(&g->fetch.stop, 1);
+        SDL_WaitThread(g->thread, NULL);
+        g->thread = NULL;
+    }
+    SDL_AtomicSet(&g->fetch.stop, 0); /* (it can be asked for with nothing running) */
+}
+
+void NxModelsGet_Start(NxModelsPack pack, bool download)
+{
+    const Pack *p = &kPacks[pack];
+    Get *g = &sGets[pack];
+
+    NxModelsGet_Stop(pack);
+    g->pack = p;
+    g->download = download;
+    g->fetch.url = g->url != NULL ? g->url : p->url;
+    g->fetch.test = g->url != NULL;
+    g->fetch.size = p->size, g->fetch.sha256 = p->sha256;
+    Path(g->fetch.path, p->file);
+    Path(g->fetch.part, p->part);
+    Say(g, NX_GET_NO_ERROR);
+    NxFetch_Rest(&g->fetch);
+    if (p->url == NULL || (!download && FileSize(p->file) < 0))
+    {
+        Set(g, NX_GET_WAITING);
         return;
     }
-    Set(NX_GET_CHECKING);
-    G.thread = SDL_CreateThread(Work, "models", NULL);
-    if (G.thread == NULL)
-        Set(NX_GET_WAITING), Say(NX_GET_DISK);
+    Set(g, NX_GET_CHECKING);
+    g->thread = SDL_CreateThread(Work, "models", g);
+    if (g->thread == NULL)
+        Set(g, NX_GET_WAITING), Say(g, NX_GET_DISK);
 }
 
-NxGetStatus NxModelsGet_Status(void)
+NxGetStatus NxModelsGet_Status(NxModelsPack pack)
 {
-    NxGetStatus status = {.state = (NxGetState)SDL_AtomicGet(&G.fetch.state), .total = MODELS_SIZE};
+    NxFetch *f = &sGets[pack].fetch;
+    NxGetStatus status = {.state = (NxGetState)SDL_AtomicGet(&f->state), .total = (uint64_t)kPacks[pack].size};
 
-    status.error = (NxGetError)SDL_AtomicGet(&G.fetch.error);
-    status.have = (uint64_t)SDL_AtomicGet(&G.fetch.have);
+    status.error = (NxGetError)SDL_AtomicGet(&f->error);
+    status.have = status.state == NX_GET_READY ? status.total : (uint64_t)SDL_AtomicGet(&f->have);
     return status;
 }

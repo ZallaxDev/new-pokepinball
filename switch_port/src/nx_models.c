@@ -1,6 +1,6 @@
 /*
- * The 3D Pokémon's file: see nx_models.h, and scripts/models_pack.py for how
- * it is written.
+ * The 3D Pokémon's files: see nx_models.h, and scripts/models_pack.py for how
+ * they are written.
  */
 #include <ctype.h>
 #include <stdlib.h>
@@ -8,6 +8,7 @@
 #include <SDL.h>
 #include <zlib.h>
 
+#include "fe_gb.h"
 #include "nx_boss_models.h"
 #include "nx_catch_models.h"
 #include "nx_models.h"
@@ -36,85 +37,130 @@ typedef struct
     uint64_t at;
 } Entry;
 
-static Entry *sEntries;
-static unsigned sCount;
+/* The game's and the Game Boy tables' (nx_models_get.h): no name is in both. */
+static struct
+{
+    Entry *entries; /* NULL: not open */
+    unsigned count;
+    bool spoilt; /* something in it did not read */
+} sPacks[NX_PACKS];
+static const char *const kFiles[NX_PACKS] = {"models.pack", "models-gb.pack"};
 static unsigned sEntriesGen;
 
 /* ── The file ─────────────────────────────────────────────────────────── */
 
 static void FinishJob(bool wait);
-static FILE *OpenPack(void);
 
 void NxModels_Close(void)
 {
     FinishJob(true); /* (it reads by an entry, and from romfs) */
-    free(sEntries);
-    sEntries = NULL;
-    sCount = 0;
+    for (int i = 0; i < NX_PACKS; i++)
+    {
+        free(sPacks[i].entries);
+        memset(&sPacks[i], 0, sizeof(sPacks[i]));
+    }
     sEntriesGen++;
+}
+
+static FILE *OpenPack(NxModelsPack pack)
+{
+#ifdef ROM_IMPORT
+    return NxModelsGet_OpenPack(pack);
+#else
+    return NxPlatform_OpenBundled(kFiles[pack]);
+#endif
+}
+
+/* The pack's table, checked, in place of the one there was. */
+static bool ReadTable(NxModelsPack pack)
+{
+    Header header;
+    Entry *entries = NULL;
+    FILE *f = OpenPack(pack);
+    bool good;
+    long size;
+
+    if (f == NULL)
+        return false;
+    FinishJob(true); /* (of an entry of the table there was) */
+    good = fread(&header, sizeof(header), 1, f) == 1 && memcmp(header.magic, "PINBALLM", 8) == 0
+           && header.format == PACK_FORMAT && header.count <= MAX_ENTRIES
+           && (entries = malloc((header.count + 1) * sizeof(*entries))) != NULL
+           && fread(entries, sizeof(*entries), header.count, f) == header.count
+           && crc32(0, (const Bytef *)entries, header.count * sizeof(*entries)) == header.crc
+           && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && (uint64_t)size == header.size;
+    for (uint32_t i = 0; good && i < header.count; i++)
+        good = entries[i].name[sizeof(entries[i].name) - 1] == 0 && entries[i].at <= header.size
+               && entries[i].packed <= header.size - entries[i].at;
+    fclose(f);
+    if (!good)
+    {
+        NxLog_Write(NX_LOG_INFO, "%s: cut short, damaged or of another version", kFiles[pack]);
+        free(entries);
+        return false;
+    }
+    /* (The table it takes the place of is not freed: a model in memory may
+     * still be of one of its entries. It is one that was found damaged.) */
+    sPacks[pack].entries = entries;
+    sPacks[pack].count = header.count;
+    sPacks[pack].spoilt = false;
+    sEntriesGen++;
+    NxLog_Write(NX_LOG_INFO, "%s: %u entries, %lu KiB", kFiles[pack], header.count, (unsigned long)(header.size >> 10));
+    return true;
 }
 
 bool NxModels_Open(void)
 {
-    Header header;
-    FILE *f = OpenPack();
-    bool good;
-    long size;
-
     NxModels_Close();
-    if (f == NULL)
-        return false;
-    good = fread(&header, sizeof(header), 1, f) == 1 && memcmp(header.magic, "PINBALLM", 8) == 0
-           && header.format == PACK_FORMAT && header.count <= MAX_ENTRIES
-           && (sEntries = malloc((header.count + 1) * sizeof(*sEntries))) != NULL
-           && fread(sEntries, sizeof(*sEntries), header.count, f) == header.count
-           && crc32(0, (const Bytef *)sEntries, header.count * sizeof(*sEntries)) == header.crc
-           && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 && (uint64_t)size == header.size;
-    for (uint32_t i = 0; good && i < header.count; i++)
-        good = sEntries[i].name[sizeof(sEntries[i].name) - 1] == 0 && sEntries[i].at <= header.size
-               && sEntries[i].packed <= header.size - sEntries[i].at;
-    fclose(f);
-    if (!good)
-    {
-        NxLog_Write(NX_LOG_INFO, "models.pack: cut short, damaged or of another version");
-        NxModels_Close();
-        return false;
-    }
-    sCount = header.count;
-    sEntriesGen++;
-    NxLog_Write(NX_LOG_INFO, "models.pack: %u entries, %lu KiB", sCount, (unsigned long)(header.size >> 10));
-    return true;
+    return ReadTable(NX_PACK_GAME);
+}
+
+bool NxModels_OpenGameBoy(void)
+{
+    return NxModels_HasGameBoy() || ReadTable(NX_PACK_GAMEBOY);
+}
+
+bool NxModels_HasGameBoy(void)
+{
+    return sPacks[NX_PACK_GAMEBOY].entries != NULL && !sPacks[NX_PACK_GAMEBOY].spoilt;
+}
+
+unsigned NxModels_Generation(void)
+{
+    return sEntriesGen;
+}
+
+/* The one it is in; the game's for one that is nowhere. */
+static NxModelsPack PackOf(const Entry *entry)
+{
+    const Entry *first = sPacks[NX_PACK_GAMEBOY].entries;
+
+    return entry != NULL && first != NULL && entry >= first && entry < first + sPacks[NX_PACK_GAMEBOY].count
+               ? NX_PACK_GAMEBOY : NX_PACK_GAME;
 }
 
 /* An entry that does not read: a file that was good no longer is. */
-static void Damaged(const char *name)
+static void Damaged(const char *name, NxModelsPack pack)
 {
-    NxLog_Write(NX_LOG_ERROR, "models.pack: %s is not there or is damaged", name);
+    NxLog_Write(NX_LOG_ERROR, "%s: %s is not there or is damaged", kFiles[pack], name);
 #ifdef ROM_IMPORT
-    NxModelsGet_Distrust();
-#endif
-}
-
-static FILE *OpenPack(void)
-{
-#ifdef ROM_IMPORT
-    return NxModelsGet_OpenPack();
-#else
-    return NxPlatform_OpenBundled("models.pack");
+    sPacks[pack].spoilt = true; /* (to be got again) */
+    NxModelsGet_Distrust(pack);
 #endif
 }
 
 static const Entry *Find(const char *name)
 {
-    for (unsigned i = 0; i < sCount; i++)
-        if (strcmp(sEntries[i].name, name) == 0)
-            return &sEntries[i];
+    for (int pack = 0; pack < NX_PACKS; pack++)
+        for (unsigned i = 0; i < sPacks[pack].count; i++)
+            if (strcmp(sPacks[pack].entries[i].name, name) == 0)
+                return &sPacks[pack].entries[i];
     return NULL;
 }
 
 static FILE *OpenAt(const Entry *entry)
 {
-    FILE *f = entry != NULL ? OpenPack() : NULL;
+    FILE *f = entry != NULL ? OpenPack(PackOf(entry)) : NULL;
 
     if (f != NULL && fseek(f, (long)entry->at, SEEK_SET) != 0)
     {
@@ -122,6 +168,11 @@ static FILE *OpenAt(const Entry *entry)
         f = NULL;
     }
     return f;
+}
+
+void NxModels_EntryDamaged(const char *name)
+{
+    Damaged(name, PackOf(Find(name)));
 }
 
 FILE *NxModels_OpenEntry(const char *name)
@@ -180,7 +231,7 @@ void *NxModels_Load(const char *name, size_t *size)
     void *data = f != NULL ? ReadEntry(entry, f) : NULL;
 
     if (data == NULL)
-        Damaged(name);
+        Damaged(name, PackOf(entry));
     else if (size != NULL)
         *size = entry->size;
     return data;
@@ -300,7 +351,7 @@ static void Fill(Slot *slot, uint8_t *data)
 
     if (!good)
     {
-        Damaged(slot->entry->name);
+        Damaged(slot->entry->name, PackOf(slot->entry));
         free(data);
         data = NULL;
     }
@@ -385,8 +436,8 @@ static void Expect(const Entry *entry, bool boss)
 
 static const Entry *CatchEntry(unsigned species)
 {
-    static const Entry *sFound[512];
-    static uint8_t sKnown[512];
+    static const Entry *sFound[FE_GB_SPECIES_END];
+    static uint8_t sKnown[FE_GB_SPECIES_END];
     static unsigned sOfGen = ~0u;
     char name[32];
 
@@ -395,7 +446,7 @@ static const Entry *CatchEntry(unsigned species)
         memset(sKnown, 0, sizeof(sKnown));
         sOfGen = sEntriesGen;
     }
-    if (species < 512)
+    if (species < FE_GB_SPECIES_END)
     {
         if (!sKnown[species])
         {
@@ -403,7 +454,7 @@ static const Entry *CatchEntry(unsigned species)
             sFound[species] = Find(name);
             sKnown[species] = 1;
         }
-        return sCount != 0 ? sFound[species] : NULL;
+        return sFound[species];
     }
     snprintf(name, sizeof(name), "catch/%u", species);
     return Find(name);
@@ -431,7 +482,7 @@ static const Entry *BossEntry(unsigned boss)
         }
         sOfGen = sEntriesGen;
     }
-    return boss < NX_BOSS_COUNT && sCount != 0 ? sFound[boss] : NULL;
+    return boss < NX_BOSS_COUNT ? sFound[boss] : NULL;
 }
 
 bool NxBossModel_Exists(unsigned boss)
@@ -503,7 +554,7 @@ bool NxSetModel_Load(unsigned kind, NxSetModel *model)
     }
     if (n == NULL || parts.at != size || !Indices(model->indices, n[2], n[0]))
     {
-        Damaged(name);
+        Damaged(name, NX_PACK_GAME);
         NxSetModel_Free(model);
         return false;
     }

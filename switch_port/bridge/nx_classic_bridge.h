@@ -7,6 +7,7 @@
  * frame's are kept for the next. */
 
 #include "nx_classic.h"
+#include "nx_gb_red.h"
 
 extern void UpdateFrameProcess4_FlipperLogic_MainBoards(void);
 extern void UpdateFrameProcess7_DrawBall_MainBoards(void);
@@ -694,6 +695,7 @@ static void FillClassicFrame(void)
     f->trees = gMain.selectedField == FIELD_DUSCLOPS;
     f->panel = mainBoard && gMain.shopPanelActive;
     f->mainBoard = mainBoard;
+    f->picture = mainBoard ? GbRed_Picture() : NULL;
     f->spriteCount = shown->count;
     f->sprites = shown->sprites;
     memcpy(f->affine, shown->affine, sizeof(f->affine));

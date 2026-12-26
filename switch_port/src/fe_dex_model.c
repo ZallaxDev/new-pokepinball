@@ -12,6 +12,7 @@
 #include <zlib.h>
 
 #include "fe_dex_model.h"
+#include "fe_gb.h"
 #include "fe_menu.h"
 #include "nx_models.h"
 #include "nx_platform.h"
@@ -26,6 +27,7 @@
 #else
 #define CARD_SAMPLES SAMPLES
 #endif
+#define PACKED (FE_DEX_COUNT + FE_GB_SPECIES_END - FE_GB_SPECIES) /* this game's, and the Game Boy's by National number */
 #define PITCH 0.21f    /* looked at from a little above */
 #define DISTANCE 7.0f  /* the eye, in model units (the model's size is 1) */
 #define MARGIN 0.05f   /* of the picture, free around it */
@@ -76,10 +78,16 @@ static const NxGfxLayout kLayout = {3,
                                     {sizeof(Vertex), 0},
                                     {false, false}};
 
-static FILE *sPack; /* models.pack, whose entry dex starts at sPackAt */
-static long sPackAt;
-static bool sPackTried;
-static uint32_t sTable[2][FE_DEX_COUNT][3]; /* standing, on the card: offset, packed bytes, whole bytes */
+/* The entry dex of models.pack, and the Game Boy tables' own (dex-gb of
+ * models-gb.pack), which may come while this is in use. */
+static struct
+{
+    FILE *file; /* NULL: not there */
+    long at;    /* where the entry starts */
+    bool tried;
+    unsigned generation; /* of the packs when it was looked for */
+} sPacks[2];
+static uint32_t sTable[2][PACKED][3]; /* standing, on the card: offset, packed bytes, whole bytes */
 
 /* What the thread makes; only its own until done is set. */
 static struct
@@ -118,6 +126,7 @@ static struct
     NxGfxTexture *picture;
     float yaw, silhouette, bright;                /* as they are now */
     float drawnYaw, drawnSilhouette, drawnBright; /* as the picture has them */
+    bool whole, drawnWhole;                       /* FeCardModel_Whole() */
     int shown;                                    /* frames it has had a picture */
     unsigned used;
 } sCards[CARDS];
@@ -125,32 +134,60 @@ static struct
 static struct
 {
     int species, width;
-    bool live;
+    bool live, whole;
     float yaw, silhouette, bright;
 } sWants[CARDS];
-static int sWantCount;
+static int sWantCount, sWantLast;
 static unsigned sCardClock, sCardIdle;
-static bool sCardBad[FE_DEX_COUNT];
+static bool sCardBad[PACKED];
 static NxGfxTexture *sCardColour, *sCardDepth;
 
-static void OpenPack(void)
+/* One of the two, its species from `first` on. */
+static bool OpenPack(int which, const char *name, uint32_t first, uint32_t wanted)
 {
     char magic[4];
     uint32_t count;
+    FILE *f = NxModels_OpenEntry(name);
 
-    if (sPackTried)
-        return;
-    sPackTried = true;
-    sPack = NxModels_OpenEntry("dex");
-    if (sPack != NULL
-        && ((sPackAt = ftell(sPack)) < 0 || fread(magic, 1, 4, sPack) != 4 || memcmp(magic, "NXD2", 4) != 0 || fread(&count, 4, 1, sPack) != 1
-            || count != FE_DEX_COUNT || fread(sTable, sizeof(sTable), 1, sPack) != 1))
+    if (f != NULL
+        && ((sPacks[which].at = ftell(f)) < 0 || fread(magic, 1, 4, f) != 4 || memcmp(magic, "NXD2", 4) != 0
+            || fread(&count, 4, 1, f) != 1 || count != wanted
+            || fread(sTable[0] + first, sizeof(sTable[0][0]), count, f) != count
+            || fread(sTable[1] + first, sizeof(sTable[1][0]), count, f) != count))
     {
-        fclose(sPack);
-        sPack = NULL;
+        fclose(f);
+        f = NULL;
     }
-    if (sPack == NULL)
+    sPacks[which].file = f;
+    sPacks[which].tried = true;
+    return f != NULL;
+}
+
+static void OpenPacks(void)
+{
+    if (!sPacks[0].tried && !OpenPack(0, "dex", 0, FE_DEX_COUNT))
         NxLog_Write(NX_LOG_ERROR, "the Pokédex's models: not found or unreadable, the frontend shows pictures");
+    if (sPacks[1].file == NULL && (!sPacks[1].tried || sPacks[1].generation != NxModels_Generation()))
+    {
+        sPacks[1].generation = NxModels_Generation();
+        OpenPack(1, "dex-gb", FE_DEX_COUNT, PACKED - FE_DEX_COUNT);
+    }
+}
+
+static bool InPack(int species, bool card)
+{
+    OpenPacks();
+    return species >= 0 && species < PACKED && sPacks[species >= FE_DEX_COUNT].file != NULL && sTable[card][species][1] != 0;
+}
+
+/* Where a species' model is in the pack: one of the Game Boy's that is in this
+ * game too has its one. */
+static int Packing(int species)
+{
+    if (species < FE_GB_SPECIES || species >= FE_GB_SPECIES_END)
+        return species < FE_DEX_COUNT ? species : -1;
+    int here = NxFrontend_GbInRuby(species); /* (Its number is no use: this game's are Hoenn's.) */
+    return here >= 0 ? here : FE_DEX_COUNT + species - FE_GB_SPECIES;
 }
 
 static void Free(Model *model)
@@ -174,8 +211,10 @@ static uint8_t *Unpack(int species, bool card, Header *head, View *view, Parts *
     size_t start = sizeof(Header) + (card ? sizeof(View) : 0);
     uint8_t *packed = malloc(at[1]), *whole = malloc(at[2]);
     uLongf size = at[2];
-    bool good = packed != NULL && whole != NULL && fseek(sPack, sPackAt + (long)at[0], SEEK_SET) == 0
-                && fread(packed, 1, at[1], sPack) == at[1] && uncompress(whole, &size, packed, at[1]) == Z_OK
+    FILE *file = sPacks[species >= FE_DEX_COUNT].file;
+    long entry = sPacks[species >= FE_DEX_COUNT].at;
+    bool good = packed != NULL && whole != NULL && fseek(file, entry + (long)at[0], SEEK_SET) == 0
+                && fread(packed, 1, at[1], file) == at[1] && uncompress(whole, &size, packed, at[1]) == Z_OK
                 && size == at[2] && size > start;
 
     if (good)
@@ -288,6 +327,8 @@ static bool Upload(Model *model)
     Free(model);
     model->head = *head;
     model->view = sJob.view;
+    if (!sJob.good && sJob.species >= FE_DEX_COUNT)
+        NxModels_EntryDamaged("dex-gb"); /* (to be got again) */
     if (sJob.good)
     {
         model->vertices = NxGfx_CreateBuffer(sJob.vertices, head->vertices * sizeof(Vertex));
@@ -315,8 +356,7 @@ static bool Upload(Model *model)
 /* Sets the thread to read one (there must be none at it). */
 static bool Read(int species, bool card)
 {
-    OpenPack();
-    if (sPack == NULL || species < 0 || species >= FE_DEX_COUNT || sTable[card][species][1] == 0)
+    if (!InPack(species, card))
         return false;
     sJob.species = species;
     sJob.card = card;
@@ -328,8 +368,16 @@ static bool Read(int species, bool card)
     return sThread != NULL;
 }
 
+bool FeDexModel_Has(int species)
+{
+    return InPack(Packing(species), false);
+}
+
 FeDexModelState FeDexModel_Load(int species)
 {
+    species = Packing(species);
+    if (species < 0)
+        return FE_DEX_MODEL_NONE;
     if (species == sSpecies)
         return FE_DEX_MODEL_READY;
     if (sThread != NULL)
@@ -476,8 +524,9 @@ bool FeCardModel_Want(int species, int width, bool live, float yaw, float silhou
     int k, i;
 
     *picture = NULL, *shown = 0;
-    OpenPack();
-    if (sPack == NULL || species < 0 || species >= FE_DEX_COUNT || sTable[1][species][1] == 0 || sCardBad[species])
+    sWantLast = CARDS;
+    species = Packing(species);
+    if (!InPack(species, true) || sCardBad[species])
         return false;
     for (i = 0; i < sWantCount && sWants[i].species != species; i++)
         ;
@@ -485,7 +534,7 @@ bool FeCardModel_Want(int species, int width, bool live, float yaw, float silhou
         return false;
     if (i == sWantCount)
         memset(&sWants[sWantCount++], 0, sizeof(sWants[0]));
-    sWants[i].species = species;
+    sWants[i].species = species, sWantLast = i;
     sWants[i].silhouette = silhouette, sWants[i].bright = bright;
     if (width > sWants[i].width)
         sWants[i].width = width;
@@ -497,9 +546,18 @@ bool FeCardModel_Want(int species, int width, bool live, float yaw, float silhou
     return true;
 }
 
+void FeCardModel_Whole(void)
+{
+    if (sWantLast < sWantCount)
+        sWants[sWantLast].whole = true;
+}
+
 static void DrawCard(int k, int width, int height)
 {
-    const View *view = &sCards[k].model.view;
+    const Header *head = &sCards[k].model.head;
+    /* From the front and a little above, with some of the card free around it. */
+    View whole = {.yaw = -.35f, .pitch = .12f, .zoom = fminf(1.72f / head->tall, 1.6f * CARD_ASPECT / (2 * head->reach))};
+    const View *view = sCards[k].whole ? &whole : &sCards[k].model.view;
     float cy = cosf(view->yaw + sCards[k].yaw), sy = sinf(view->yaw + sCards[k].yaw), cp = cosf(view->pitch);
     float sp = sinf(view->pitch), cr = cosf(view->roll), sr = sinf(view->roll);
     Uniforms u = {.eye = {0, 0, CARD_DISTANCE, 0}, .known = {sCards[k].silhouette, sCards[k].bright, 0, 0}};
@@ -561,6 +619,7 @@ static void DrawCard(int k, int width, int height)
     NxGfx_GenerateMipmaps(picture);
 #endif
     sCards[k].drawnYaw = sCards[k].yaw, sCards[k].drawnSilhouette = sCards[k].silhouette, sCards[k].drawnBright = sCards[k].bright;
+    sCards[k].drawnWhole = sCards[k].whole;
 }
 
 /* The one read, if it is a card's, in place of the one longest unasked for.
@@ -634,9 +693,10 @@ void FeCardModel_Prepare(void)
         sCards[k].yaw += (sWants[i].yaw - sCards[k].yaw) * .15f;
         if (fabsf(sCards[k].yaw - sWants[i].yaw) < .0005f)
             sCards[k].yaw = sWants[i].yaw;
-        sCards[k].silhouette = sWants[i].silhouette, sCards[k].bright = sWants[i].bright;
+        sCards[k].silhouette = sWants[i].silhouette, sCards[k].bright = sWants[i].bright, sCards[k].whole = sWants[i].whole;
         bool needDraw = sCards[k].picture == NULL || NxGfx_TextureWidth(sCards[k].picture) != width
-                        || sCards[k].silhouette != sCards[k].drawnSilhouette || sCards[k].bright != sCards[k].drawnBright;
+                        || sCards[k].silhouette != sCards[k].drawnSilhouette || sCards[k].bright != sCards[k].drawnBright
+                        || sCards[k].whole != sCards[k].drawnWhole;
         bool yawMoved = sCards[k].yaw != sCards[k].drawnYaw;
 #ifdef __SWITCH__
         /* On Switch handheld, redraw a live swaying card at 30 Hz once shown
@@ -651,6 +711,18 @@ void FeCardModel_Prepare(void)
     sWantCount = 0;
 }
 
+void FeDexModel_LetGo(void)
+{
+    if (sThread != NULL)
+        SDL_WaitThread(sThread, NULL);
+    sThread = NULL;
+    FreeJob();
+    if (sPacks[1].file != NULL)
+        fclose(sPacks[1].file);
+    memset(&sPacks[1], 0, sizeof(sPacks[1]));
+    memset(sCardBad + FE_DEX_COUNT, 0, sizeof(sCardBad) - FE_DEX_COUNT * sizeof(sCardBad[0]));
+}
+
 void FeDexModel_Shutdown(void)
 {
     if (sThread != NULL)
@@ -663,7 +735,8 @@ void FeDexModel_Shutdown(void)
     NxGfx_DestroyTexture(&sColour);
     NxGfx_DestroyTexture(&sDepth);
     NxGfx_DestroyTexture(&sPicture);
-    if (sPack != NULL)
-        fclose(sPack);
-    sPack = NULL, sPackTried = false;
+    for (int i = 0; i < 2; i++)
+        if (sPacks[i].file != NULL)
+            fclose(sPacks[i].file);
+    memset(sPacks, 0, sizeof(sPacks));
 }

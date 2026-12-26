@@ -23,10 +23,15 @@ boards are rebuilt in 3D, with 3D Pokémon on them, in landscape or portrait and
 Under that picture runs the original game: its rules and physics, frame for frame, from the
 [pret/pokepinballrs](https://github.com/pret/pokepinballrs) decompilation.
 
+Since 2.0 it also has the two tables of the first *Pokémon Pinball* (1999, Game Boy Color), **Red** and
+**Blue**: remade in 3D on the same engine, or in classic mode, just as they were. They are optional, and
+need your own copy of that game too.
+
 > [!IMPORTANT]
 > **You need your own copy of the game.** This project is not official and does not give the game
 > away: there is no ROM here nor in the downloads, and no file taken from one. On its first run the
 > program asks for the ROM of your cartridge, takes what it needs from it, and does not ask again.
+> Red and Blue come from a second ROM, the Game Boy Color game's; without it, all the rest is there.
 
 ## Pictures
 
@@ -39,8 +44,18 @@ Click a picture to see it full size.
     <td align="center" valign="top"><a href="docs/images/kyogre.jpg"><img src="docs/images/kyogre.jpg" width="270" alt="Kyogre on its bonus board, a whirlpool and a frozen ball in front of it"></a><br><sub>Kyogre's bonus board</sub></td>
   </tr>
   <tr>
+    <td align="center" valign="top"><a href="docs/images/red.jpg"><img src="docs/images/red.jpg" width="270" alt="The Red table in 3D, with its three Voltorb, Ditto and Bellsprout"></a><br><sub>Red</sub></td>
+    <td align="center" valign="top"><a href="docs/images/blue.jpg"><img src="docs/images/blue.jpg" width="270" alt="The Blue table in 3D, with its three Shellder, Slowpoke and Cloyster"></a><br><sub>Blue</sub></td>
+    <td align="center" valign="top"><a href="docs/images/gengar.jpg"><img src="docs/images/gengar.jpg" width="270" alt="Gengar in the graveyard of the Red table's bonus board"></a><br><sub>Gengar's bonus board</sub></td>
+  </tr>
+  <tr>
     <td align="center" valign="top"><a href="docs/images/groudon.jpg"><img src="docs/images/groudon.jpg" width="270" alt="Groudon on its bonus board, behind a wall of fire"></a><br><sub>Groudon's bonus board</sub></td>
+    <td align="center" valign="top"><a href="docs/images/meowth.jpg"><img src="docs/images/meowth.jpg" width="270" alt="Meowth throwing coins on the Blue table's bonus board"></a><br><sub>Meowth's bonus board</sub></td>
+    <td align="center" valign="top"><a href="docs/images/pokedex.jpg"><img src="docs/images/pokedex.jpg" width="270" alt="The Pokédex on the Red and Blue collection, with a Pokémon in 3D"></a><br><sub>The Red and Blue Pokédex</sub></td>
+  </tr>
+  <tr>
     <td align="center" valign="top"><a href="docs/images/field-select.jpg"><img src="docs/images/field-select.jpg" width="270" alt="The choice between the Ruby and Sapphire tables, with a switch between New and Classic"></a><br><sub>Table and mode</sub></td>
+    <td align="center" valign="top"><a href="docs/images/field-select-gb.jpg"><img src="docs/images/field-select-gb.jpg" width="270" alt="The page of the Red and Blue tables, past Ruby and Sapphire"></a><br><sub>The page of Red and Blue</sub></td>
     <td align="center" valign="top"><a href="docs/images/collection.jpg"><img src="docs/images/collection.jpg" width="270" alt="The collection: a row of backgrounds, some still locked, over the machine"></a><br><sub>The collection</sub></td>
   </tr>
 </table>
@@ -49,8 +64,15 @@ Click a picture to see it full size.
   <tr>
     <td align="center" valign="top"><a href="docs/images/ruby-portrait.jpg"><img src="docs/images/ruby-portrait.jpg" width="150" alt="The Ruby table filling an upright screen"></a><br><sub>Ruby, upright</sub></td>
     <td align="center" valign="top"><a href="docs/images/sapphire-portrait.jpg"><img src="docs/images/sapphire-portrait.jpg" width="150" alt="The Sapphire table filling an upright screen"></a><br><sub>Sapphire, upright</sub></td>
+    <td align="center" valign="top"><a href="docs/images/blue-portrait.jpg"><img src="docs/images/blue-portrait.jpg" width="150" alt="The Blue table filling an upright screen"></a><br><sub>Blue, upright</sub></td>
     <td align="center" valign="top"><a href="docs/images/classic-sapphire-portrait.png"><img src="docs/images/classic-sapphire-portrait.png" width="150" alt="Classic mode: the original Sapphire table filling an upright screen"></a><br><sub>Classic mode, upright</sub></td>
-    <td align="center" valign="top"><a href="docs/images/classic-ruby.png"><img src="docs/images/classic-ruby.png" width="330" alt="Classic mode: the original Ruby table, whole, in the middle of a wide screen"></a><br><sub>Classic mode</sub></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td align="center" valign="top"><a href="docs/images/classic-ruby.png"><img src="docs/images/classic-ruby.png" width="330" alt="Classic mode: the original Ruby table, whole, in the middle of a wide screen"></a><br><sub>Classic mode, Ruby</sub></td>
+    <td align="center" valign="top"><a href="docs/images/classic-red.png"><img src="docs/images/classic-red.png" width="330" alt="Classic mode: the original Red table of the Game Boy Color, whole, in the middle of a wide screen"></a><br><sub>Classic mode, Red</sub></td>
   </tr>
 </table>
 
@@ -62,16 +84,31 @@ Click a picture to see it full size.
   zoomed in, a camera that follows the ball. The original sprites and backgrounds stay one option away.
 - **3D Pokémon.** The tables' own, the ones you catch and the bonus boards' bosses, as cel-shaded
   models timed to the original animations.
-- **Remastered soundtrack.** 22 songs for the tables, their modes, the bonus boards and the menus. The
-  original music is one switch away.
+- **Remastered soundtrack.** 36 songs, 14 of them for Red and Blue: the tables, their modes, the bonus
+  boards and the menus. The original music is one switch away.
 - **Collection.** 13 backgrounds to put around the machine (or none) and 8 hands to pull the plunger,
   most of them won by playing.
 
+**Red and Blue, from the Game Boy Color**
+
+- **Two more tables in 3D**, with their five bonus boards: Diglett, Gengar and Mewtwo from Red; Meowth, Seel
+  and Mewtwo from Blue.
+- **Mostly their own rules.** What starts travel and evolution, the wild Pokémon of each area and what the
+  bonus boards ask for are the old game's, and so are the walls and the bonus boards' sounds. The physics
+  are Ruby and Sapphire's.
+- **The 151**, to catch and evolve, in 3D and with their cries, in a Pokédex of their own.
+- **The original too.** In classic mode the Game Boy's game runs just as it was, from your ROM, with its
+  own saved games and scores.
+- **Only if you want them.** They need a second ROM and a second download, on the first run or whenever
+  you like.
+
 **The original, untouched**
 
-- **Same rules, same physics.** The picture is new; the game under it is not.
+- **Same rules, same physics.** Ruby and Sapphire's picture is new; the game under it is not.
 - **Classic mode.** Chosen when a game starts: the original table, screens and music at whole-number
-  scales, shown whole when the screen allows it. Saved games remember their mode; scores are shared.
+  scales, shown whole when the screen allows it, with a background around and, if you like, a filter: a
+  portable's screen grid, a television's lines or softer edges. Saved games remember their mode; Ruby and
+  Sapphire's scores are shared by both.
 
 **Your way**
 
@@ -82,7 +119,7 @@ Click a picture to see it full size.
 - **Rumble.** The cartridge's Rumble Pak, on controllers that have it; on a phone played with the
   finger, its vibration.
 - **Seven languages.** English, Spanish, French, German, Italian, Brazilian Portuguese and Japanese,
-  Pokédex included. Classic mode's tables keep the original's English.
+  both Pokédex included. Classic mode's tables keep the original's English.
 - **New menus.** Title screen, options, Pokédex, scores and a short guide in the first game.
 
 ## Download and install
@@ -117,10 +154,17 @@ problems.
    (code `BPPE`, 8 MB, SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`). Other regions, patched
    ROMs and compressed files are refused, each with its reason. The game copies what it needs into
    its data folder and does not keep the ROM.
-3. **The 3D models.** The game downloads its 3D Pokémon once (`models.pack`), from the address in
-   [`switch_port/models.lock`](switch_port/models.lock), and checks its SHA-256. Interrupted
-   downloads resume. Without a connection, download that file on another device and copy it into
-   the game's data folder (PC and Switch).
+3. **The Game Boy Color ROM, if you have it.** For the Red and Blue tables: a `.gbc` file, an exact copy
+   of the American *Pokémon Pinball* (code `VPHE`, 1 MB, SHA-1
+   `9402014d14969432142abfde728c6f1a10ee4dac`). You can go on without it and add it later, on the Red
+   and Blue page where you choose the table, or in **Options > Game**. This one is copied whole into the
+   data folder, because classic mode plays it.
+4. **The 3D models.** The game downloads its 3D Pokémon once (`models.pack`, 51 MB), from the address in
+   [`switch_port/models.lock`](switch_port/models.lock), and checks its SHA-256. If you added the Game
+   Boy Color ROM, those of Red and Blue come after it, in a file of their own (`models-gb.pack`, about
+   30 MB); without them, those two tables can be played in classic mode. Interrupted downloads resume.
+   Without a connection, download the files on another device and copy them into the game's data
+   folder (PC and Switch).
 
 The models are made from [Pokemon-3D-api/assets](https://github.com/Pokemon-3D-api/assets),
 fan-made by other authors; [MODELS.md](MODELS.md) lists each file with its author and licence
@@ -169,7 +213,7 @@ That is the short version: what to install first (Blender among it), and the Win
 Switch and Android builds, are in **[docs/BUILDING.md](docs/BUILDING.md)**. Every change has to pass
 `switch_port/scripts/check.sh`.
 
-A build of your own is the whole game, both tables, both modes and your own high scores,
+A build of your own is the whole game, every table, both modes and your own high scores,
 but without the online ranking, which is reserved for the official builds.
 
 <details>
@@ -190,7 +234,7 @@ but without the online ranking, which is reserved for the official builds.
 
 Read [docs/INSTALL.md](docs/INSTALL.md) first; its last section covers the common problems.
 Bugs and ideas go to the [issues](../../issues), with the templates' questions answered.
-Never attach a ROM, a `game.pack` or anything made from the game. Pull requests are welcome:
+Never attach a ROM, a `game.pack`, a `gameboy.gbc` or anything made from the games. Pull requests are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## The author

@@ -56,14 +56,16 @@ ARCH :=
 PLATFORM_DEFS :=
 SDL_CFLAGS := $(shell pkg-config --cflags sdl2)
 SDL_LIBS := $(shell pkg-config --libs sdl2)
-LDFLAGS := -no-pie -g $(ASAN)
+# The program above 4 GB, as Android and the Switch load theirs: an address kept
+# in 32 bits then fails here too, and the checks see it.
+LDFLAGS := -pie -g $(ASAN)
 LIBS := $(SDL_LIBS) -lz -lm
 CURL_LIBS = $(shell pkg-config --libs libcurl)
 TARGET := $(BUILD)/pinballnx
 # The renderer's backend (nx_gfx.h): OpenGL 4.3, shaders as GLSL text.
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c
-PIC := -fno-pie
+PIC := -fPIE
 # x86-64 compilers may assume large extern arrays are 16-byte aligned.
 DATA64_ARRAY_ALIGN := $(if $(filter x86_64,$(shell uname -m)),16)
 else ifeq ($(PLATFORM),nx)
@@ -171,7 +173,11 @@ GAME_CPPFLAGS := -std=gnu11 -DPORTABLE -DPLATFORM_SWITCH $(PLATFORM_DEFS) \
 # Decomp code predates these warnings; platform code stays -Werror. agbcc's
 # char is signed (aarch64's is not by default), and its numbers wrap when they
 # overflow (Random counts on it).
-GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,-fpermissive) -fsigned-char -fwrapv -fno-strict-aliasing -w \
+# A function that a file calls without its declaration is refused (here, and by
+# Android's clang): it is taken to give an int, and an address loses its upper
+# half (a game over on Red or Blue ended the program on a phone, 2026-12-26).
+GAME_LENIENT := $(if $(filter host,$(PLATFORM)),-Wno-error=int-conversion -Wno-error=incompatible-pointer-types,-fpermissive)
+GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,$(GAME_LENIENT)) -fsigned-char -fwrapv -fno-strict-aliasing -w \
 	$(GAME_CFLAGS_EXTRA)
 
 # ── Sources ──────────────────────────────────────────────────────────────
@@ -179,7 +185,7 @@ GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,-fpermissive) -fsig
 # (nx_rom*.c: reading the player's ROM, nx_models_get.c and the next three:
 # getting the models; fe_language.c, fe_rom.c, fe_step.c: the first run's screens; for ROM_DATA=import.
 # fe_step.c, their card, also for a build with screens of its own.)
-PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_pick.c src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_rom.c src/fe_update.c),$(wildcard src/*.c))
+PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_update.c),$(wildcard src/*.c))
 # Platform code kept in another port's folder (android_port/src).
 EXTRA_PLATFORM_SRCS ?=
 EXTRA_BRIDGE_SRCS ?=
@@ -206,6 +212,8 @@ NEWS_OBJ := $(BUILD)/platform/fe_news_data.o
 OBJS := $(PLATFORM_OBJS) $(SHADER_OBJ) $(ART_OBJ) $(TEXT_OBJ) $(CREDITS_OBJ) $(NEWS_OBJ) $(BRIDGE_OBJS) $(GAME_OBJS) $(DATA_OBJS) $(BUILD)/ram_bss.o
 # (Windows: its manifest, windows.mk.)
 OBJS += $(WIN_RES)
+include gameboy.mk
+OBJS += $(GAMEBOY_OBJS)
 
 # ── The game's data taken out (ROM_DATA=import) ─────────────────────────
 # Every object that holds the game's data is linked as scripts/rom_split.py
@@ -299,7 +307,7 @@ MUSIC_NAMES := $(MUSIC_DIR) $(sort $(notdir $(wildcard $(addprefix $(MUSIC_DIR)/
 ifneq ($(strip $(MUSIC_NAMES)),$(strip $(shell cat $(MUSIC_LIST) 2>/dev/null)))
 $(shell mkdir -p build/music && echo '$(MUSIC_NAMES)' > $(MUSIC_LIST))
 endif
-$(MUSIC_FILE): scripts/music_pack.py scripts/music_loop.py $(MUSIC_LIST) $(wildcard $(MUSIC_DIR)/*)
+$(MUSIC_FILE): scripts/music_pack.py scripts/music_loop.py include/nx_gb_songs.h $(MUSIC_LIST) $(wildcard $(MUSIC_DIR)/*)
 	@mkdir -p $(dir $@)
 	python3 scripts/music_pack.py $@ $(MUSIC_DIR)
 MUSIC_PACK := $(if $(MUSIC_DECODER),$(BUNDLE_DIR)/music.pack)
@@ -311,8 +319,10 @@ endif
 .PHONY: music
 music: $(MUSIC_FILE)
 
-# models.pack: every 3D Pokémon in one file, the same for every platform, with
-# nothing of the ROM in it (scripts/models_pack.py says what is there). Each
+# models.pack: the 3D Pokémon in one file, the same for every platform, with
+# nothing of the ROM in it (scripts/models_pack.py says what is there); and
+# models-gb.pack, those that only the Game Boy's tables use, for who has their
+# ROM: what goes in it is GB_PACK_ENTRIES, below. Each
 # entry is made by its script into build/models, from the model as it comes
 # and what we say of it (assets/*/NAME.json), so that only what changed is
 # made again. The normal build carries it; the public one (ROM_DATA=import)
@@ -320,6 +330,7 @@ music: $(MUSIC_FILE)
 # which one, src/nx_models_get.c).
 MODELS_DIR := build/models
 MODELS_FILE := $(MODELS_DIR)/models.pack
+MODELS_GB_FILE := $(MODELS_DIR)/models-gb.pack
 
 # Always on the main boards, and their sheet.
 SET_SRCS := $(patsubst %,assets/%.glb,chinchou lotad gulpin sharpedo chikorita makuhita nuzleaf pikachu pichu spoink \
@@ -337,8 +348,22 @@ $(MODELS_DIR)/catch/%.bin: scripts/catch_models.py scripts/mid_pose.py scripts/r
 	@mkdir -p $(dir $@)
 	python3 scripts/catch_models.py $* assets/catch/$*.glb assets/catch/$*.json $(BUILD)/read_model > $@.tmp && mv $@.tmp $@
 
+# Those only the Game Boy's tables have: assets/gb_catch/NAME.json poses the
+# Pokédex's model, from where dex_models.py finds it.
+GB_CATCH_NAMES := $(sort $(patsubst assets/gb_catch/%.json,%,$(wildcard assets/gb_catch/*.json)))
+$(foreach n,$(GB_CATCH_NAMES),$(eval $(MODELS_DIR)/gb_catch/$(n).bin: $(wildcard assets/*/$(n).glb assets/*/$(n).json)))
+$(MODELS_DIR)/gb_catch/%.bin: scripts/gb_catch_models.py scripts/dex_models.py scripts/boss_models.py scripts/catch_models.py \
+		scripts/mid_pose.py scripts/ruby_models.py assets/gb_catch/%.json | $(BUILD)/read_model
+	@mkdir -p $(dir $@)
+	python3 scripts/gb_catch_models.py $* $(BUILD)/read_model > $@.tmp && mv $@.tmp $@
+
+# Those of assets/boss that stand on the Game Boy's tables, in their pack; one
+# named here whose files are still to come is left out until they do.
+GB_BOSS_NAMES := bellsprout cloyster diglett ditto dugtrio gastly gengar haunter meowth mewtwo poliwag psyduck seel \
+	shellder slowpoke staryu voltorb
+GB_BOSS_NAMES := $(patsubst assets/boss/%.json,%,$(wildcard $(GB_BOSS_NAMES:%=assets/boss/%.json)))
 # The bonus boards' Pokémon, and the hatchlings (assets/egg) as egg_NAME.
-BOSS_NAMES := $(sort $(patsubst assets/boss/%.json,%,$(wildcard assets/boss/*.json)))
+BOSS_NAMES := $(filter-out $(GB_BOSS_NAMES),$(sort $(patsubst assets/boss/%.json,%,$(wildcard assets/boss/*.json))))
 # Egg couriers and travel painters share the catch GLBs with their own poses.
 BOSS_NAMES += $(patsubst assets/delivery/%.json,%,$(wildcard assets/delivery/*.json))
 $(MODELS_DIR)/boss/%.bin: scripts/delivery_models.py scripts/boss_models.py scripts/catch_models.py \
@@ -366,19 +391,40 @@ $(MODELS_DIR)/boss/%.bin: scripts/boss_models.py scripts/catch_models.py assets/
 	python3 scripts/boss_models.py $* assets/boss/$*.glb assets/boss/$*.json $(BUILD)/read_model > $@.tmp && mv $@.tmp $@
 
 # The Pokédex's, and posed for the boards' cards (fe_dex_model.c); build/dex
-# keeps each one packed.
+# keeps each one packed. The Game Boy's 103 that are not in this game, apart.
 DEX_MODELS := build/dex/dex.pack
+GB_DEX_MODELS := build/dex/dex-gb.pack
 $(DEX_MODELS) $(MODELS_DIR)/boss/kecleon.bin: scripts/kecleon_tail.py
-$(DEX_MODELS): scripts/dex_models.py scripts/boss_models.py scripts/catch_models.py scripts/ruby_models.py \
+$(DEX_MODELS) $(GB_DEX_MODELS): scripts/dex_models.py scripts/boss_models.py scripts/catch_models.py scripts/ruby_models.py \
 		$(wildcard assets/*.glb assets/dex/* assets/catch/* assets/egg/* assets/boss/* assets/card/*) | $(BUILD)/read_model
 	@mkdir -p $(dir $@)
-	python3 scripts/dex_models.py $@ $(BUILD)/read_model build/dex/models
+	python3 scripts/dex_models.py $(if $(filter $(GB_DEX_MODELS),$@),--gameboy) $@ $(BUILD)/read_model build/dex/models
+
+# Made again when what goes in each pack is another list.
+$(MODELS_DIR)/lists: FORCE
+	@mkdir -p $(dir $@)
+	@echo '$(SET_NAMES) / $(CATCH_NAMES) / $(BOSS_NAMES) $(EGG_NAMES) / $(GB_CATCH_NAMES) $(GB_BOSS_NAMES)' | cmp -s - $@ \
+		|| echo '$(SET_NAMES) / $(CATCH_NAMES) / $(BOSS_NAMES) $(EGG_NAMES) / $(GB_CATCH_NAMES) $(GB_BOSS_NAMES)' > $@
+$(MODELS_FILE) $(MODELS_GB_FILE): $(MODELS_DIR)/lists
 
 $(MODELS_FILE): scripts/models_pack.py $(MODELS_DIR)/table/made $(CATCH_NAMES:%=$(MODELS_DIR)/catch/%.bin) \
 		$(BOSS_NAMES:%=$(MODELS_DIR)/boss/%.bin) $(EGG_NAMES:%=$(MODELS_DIR)/boss/%.bin) $(DEX_MODELS)
 	python3 scripts/models_pack.py $@ $(foreach n,$(SET_NAMES),table/$(n)=$(MODELS_DIR)/table/$(n).bin) \
 		$$(python3 scripts/catch_models.py --ids $(CATCH_NAMES) | sed -E 's#([^ :]+):([0-9]+)#catch/\2=$(MODELS_DIR)/catch/\1.bin#g') \
 		$(foreach n,$(BOSS_NAMES) $(EGG_NAMES),boss/$(n)=$(MODELS_DIR)/boss/$(n).bin) dex=$(DEX_MODELS)
+	@grep -qx "sha256 $$(sha256sum $@ | cut -d' ' -f1)" models.lock \
+		|| echo "models.pack is not the published one (models.lock): is a new model only the Game Boy tables', for GB_BOSS_NAMES?"
+
+# The Game Boy's: what their tables bring that the other pack has not. (A new
+# board's Pokémon: its name in GB_BOSS_NAMES, or its file and NAME=FILE here.)
+GB_PACK_FILES := $(GB_CATCH_NAMES:%=$(MODELS_DIR)/gb_catch/%.bin) $(GB_BOSS_NAMES:%=$(MODELS_DIR)/boss/%.bin) \
+	$(GB_DEX_MODELS)
+GB_PACK_ENTRIES = $$(python3 scripts/gb_catch_models.py --ids $(GB_CATCH_NAMES) \
+		| sed -E 's,([^ :]+):([0-9]+),catch/\2=$(MODELS_DIR)/gb_catch/\1.bin,g') \
+	$(foreach n,$(GB_BOSS_NAMES),boss/$(n)=$(MODELS_DIR)/boss/$(n).bin) \
+	dex-gb=$(GB_DEX_MODELS)
+$(MODELS_GB_FILE): scripts/models_pack.py $(GB_PACK_FILES)
+	python3 scripts/models_pack.py $@ $(GB_PACK_ENTRIES)
 
 # Which file the game downloads, for nx_models_get.c. (MODELS_LOCK: another
 # lock, for a test with models not published yet: scripts/check_appimage.sh.)
@@ -386,7 +432,9 @@ MODELS_LOCK ?= models.lock
 $(BUILD)/models_lock.h: $(MODELS_LOCK) $(BUILD)/models_lock_path
 	@mkdir -p $(dir $@)
 	sed -n -e 's/^url \(.*\)/#define MODELS_URL "\1"/p' -e 's/^size \(.*\)/#define MODELS_SIZE \1/p' \
-		-e 's/^sha256 \(.*\)/#define MODELS_SHA256 "\1"/p' $< > $@.tmp && mv $@.tmp $@
+		-e 's/^sha256 \(.*\)/#define MODELS_SHA256 "\1"/p' -e 's/^gameboy_url \(.*\)/#define MODELS_GB_URL "\1"/p' \
+		-e 's/^gameboy_size \(.*\)/#define MODELS_GB_SIZE \1/p' -e 's/^gameboy_sha256 \(.*\)/#define MODELS_GB_SHA256 "\1"/p' \
+		$< > $@.tmp && mv $@.tmp $@
 $(BUILD)/platform/nx_models_get.o: $(BUILD)/models_lock.h
 # Made again when the lock is another file.
 $(BUILD)/models_lock_path: FORCE
@@ -396,11 +444,11 @@ $(BUILD)/models_lock_path: FORCE
 FORCE:
 
 .PHONY: models
-models: $(MODELS_FILE)
+models: $(MODELS_FILE) $(MODELS_GB_FILE)
 
-MODELS_PACK := $(if $(IMPORT),,$(BUNDLE_DIR)/models.pack)
+MODELS_PACK := $(if $(IMPORT),,$(BUNDLE_DIR)/models.pack $(BUNDLE_DIR)/models-gb.pack)
 ifneq ($(MODELS_PACK),)
-$(MODELS_PACK): $(MODELS_FILE)
+$(MODELS_PACK): $(BUNDLE_DIR)/%: $(MODELS_DIR)/%
 	@mkdir -p $(dir $@)
 	cp $< $@
 endif
@@ -482,7 +530,7 @@ $(BUILD)/nx_gl_aliases.h: include/nx_gl.h
 
 # The texts of the game, a table per language (texts/, scripts/texts.py). What
 # a language lacks shows in English, and every build ends saying it.
-TEXT_TABLES := $(wildcard texts/*.txt texts/dex/*.txt) ../include/constants/species.h
+TEXT_TABLES := $(wildcard texts/*.txt texts/dex/*.txt texts/dex_gb/*.txt) ../include/constants/species.h
 $(BUILD)/fe_text_ids.h: scripts/texts.py $(TEXT_TABLES)
 	@mkdir -p $(dir $@)
 	python3 scripts/texts.py header $@
@@ -565,7 +613,7 @@ $(BUILD)/pinballnx-news-%: $(filter-out $(NEWS_OBJ),$(OBJS)) $(BUILD)/news-%/fe_
 # (licenses/ itself too: a file taken out changes it.)
 CREDITS_SOURCES := $(addprefix $(ROOT)/,NOTICE.md MODELS.md LICENSE-PORT.md upstream.lock licenses) $(wildcard $(ROOT)/licenses/*) \
 	assets/music/CREDITS.md
-$(BUILD)/fe_credits_data.c: scripts/credits.py scripts/texts.py src/fe_font.h src/fe_credits.c texts/en.txt $(CREDITS_SOURCES)
+$(BUILD)/fe_credits_data.c: scripts/credits.py scripts/models_release.py scripts/texts.py src/fe_font.h src/fe_credits.c texts/en.txt $(CREDITS_SOURCES)
 	@mkdir -p $(dir $@)
 	python3 scripts/credits.py $@
 
@@ -634,14 +682,26 @@ $(TABLE_DIR)/ruby_geometry.h: $(BOARD_TOOLS)/gen_walls.py $(BOARD_TOOLS)/collisi
 # their sources; elsewhere (the NX image) the ones there are used. A build
 # without one falls back to the generated table, which looks broken: it
 # stops instead (ALLOW_MISSING_MODELS=1 to build anyway).
-MODELLED_TABLES := ruby sapphire dusclops kecleon kyogre groudon rayquaza spheal
+MODELLED_TABLES := ruby sapphire dusclops kecleon kyogre groudon rayquaza spheal gbred gbblue gbdiglett gbgengar gbmewtwo gbmeowth gbseel
 ALL_MODELS := $(foreach t,$(MODELLED_TABLES),$(TABLE_DIR)/$(t)_model.h)
 TABLE_MODELS := $(wildcard $(TABLE_DIR)/*_model.h)
 ifneq ($(PLATFORM),nx)
 ifneq ($(shell command -v blender),)
 TABLE_MODELS := $(sort $(TABLE_MODELS) $(ALL_MODELS))
-MODEL_SRCS := scripts/model.sh $(wildcard $(BOARD_TOOLS)/blender/*.py $(BOARD_TOOLS)/blender/*.png art/menu/logo/*.png) \
+# (gb_red.py, gb_blue.py and gb_bonus.py are the Game Boy tables' alone.)
+MODEL_SRCS := scripts/model.sh $(filter-out %/gb_red.py %/gb_blue.py %/gb_bonus.py,$(wildcard $(BOARD_TOOLS)/blender/*.py)) $(wildcard $(BOARD_TOOLS)/blender/*.png art/menu/logo/*.png) \
 	$(BOARD_TOOLS)/blender/ruby.blend $(addprefix $(BOARD_TOOLS)/,gen_table.py gen_walls.py collision.py art.py regions.py)
+GB_BONUS_MODELS := $(foreach t,diglett gengar mewtwo meowth seel,$(TABLE_DIR)/gb$(t)_model.h)
+$(TABLE_DIR)/gbred_model.h $(TABLE_DIR)/gbblue_model.h $(GB_BONUS_MODELS): \
+	scripts/gb_red_art.py $(BOARD_TOOLS)/gb_red_shapes.py $(BOARD_TOOLS)/blender/gb_red.py
+$(GB_BONUS_MODELS): \
+	scripts/gb_bonus_art.py $(BOARD_TOOLS)/gb_bonus_shapes.py $(BOARD_TOOLS)/blender/gb_bonus.py
+$(TABLE_DIR)/gbblue_model.h: scripts/gb_blue_art.py $(BOARD_TOOLS)/gb_blue_shapes.py $(BOARD_TOOLS)/blender/gb_blue.py $(wildcard art/gb_blue/*.png)
+$(TABLE_DIR)/gbdiglett_model.h: $(wildcard art/gb_bonus/diglett_*.png)
+$(TABLE_DIR)/gbgengar_model.h: $(wildcard art/gb_bonus/gengar_*.png)
+$(TABLE_DIR)/gbmewtwo_model.h: $(wildcard art/gb_bonus/mewtwo_*.png)
+$(TABLE_DIR)/gbmeowth_model.h: $(wildcard art/gb_bonus/meowth_*.png)
+$(TABLE_DIR)/gbseel_model.h: $(wildcard art/gb_bonus/seel_*.png)
 $(TABLE_DIR)/%_model.h: $(MODEL_SRCS)
 	@mkdir -p $(dir $@)
 	bash scripts/model.sh $*
@@ -823,10 +883,11 @@ $(BUILD)/rom_art_version.h: $(ROM_ART_SRCS) Makefile $(BUILD)/models_lock_path
 $(BUILD)/platform/nx_rom.o: $(if $(IMPORT),$(BUILD)/rom_art_version.h)
 
 # The models' headers have what is ours apart from the game's (scene.py): one
-# from before that would put the game's art in the build.
+# from before that would put the game's art in the build. (The Game Boy tables'
+# sheets are all ours: gb_red_art.py, gb_bonus_art.py.)
 ifneq ($(IMPORT),)
 $(BUILD)/platform/nx_table.o: $(BUILD)/models_checked
-$(BUILD)/models_checked: $(TABLE_MODELS)
+$(BUILD)/models_checked: $(filter-out $(TABLE_DIR)/gb%_model.h,$(TABLE_MODELS))
 	@for m in $^; do [ "$$(grep -c '^#ifndef ROM_IMPORT' $$m)" = 2 ] \
 		|| { echo "$$m is from before ROM_DATA=import and has the game's art: make it again"; exit 1; }; done
 	touch $@

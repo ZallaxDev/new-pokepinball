@@ -29,6 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
 import texts  # noqa: E402  (font_letters, c_string)
+from models_release import UNNAMED  # noqa: E402
 
 # The licence texts, by file, with the title the screen gives each (in the
 # order shown). A new file in licenses/ needs its line here.
@@ -47,6 +48,9 @@ LICENCE_TITLES = {
     'LLVM-libcxx-Apache-2.0.txt': 'LLVM libc++: Apache License 2.0 with LLVM Exceptions',
     'Xiph-libogg-libvorbis-BSD.txt': 'libogg and libvorbis: BSD-style licence',
     'stb_vorbis-MIT-Unlicense.txt': 'stb_vorbis: MIT licence or public domain',
+    'mGBA-MPL-2.0.txt': 'mGBA: Mozilla Public License 2.0',
+    'blip_buf-LGPL-2.1.txt': 'blip_buf (inside mGBA): GNU Lesser General Public License 2.1',
+    'inih-BSD.txt': 'inih (inside mGBA): New BSD licence',
 }
 
 # Kinds of line, as fe_credits.c has them.
@@ -231,7 +235,7 @@ def main(path):
     missing = []
     for number, species, _, author, licence, _ in rows:
         author, licence = plain(author), plain(licence)
-        if author == 'missing' and licence == 'missing':
+        if (author, licence) == UNNAMED:
             missing.append(species)
         else:
             add('DETAIL', f'{species}: {author} · {licence}')

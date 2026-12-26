@@ -1,6 +1,301 @@
 Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, screens and save.
 Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
 
+diff --git a/include/gb_table.h b/include/gb_table.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1616d3bbd83382185aea59315716af0e23d0e5ae
+--- /dev/null
++++ b/include/gb_table.h
+@@ -0,0 +1,289 @@
++#ifndef GUARD_GB_TABLE_H
++#define GUARD_GB_TABLE_H
++
++// The Game Boy game's tables in this engine (PORTABLE only). To the shared code
++// such a game is one on the Ruby board (gMain.selectedField is FIELD_RUBY); what
++// is the board's own (walls, places, what is on it) asks gGbTable and is in
++// switch_port/bridge/nx_gb_red.c.
++
++#include "constants/areas.h"
++#include "constants/fields.h"
++#include "constants/pinball_game.h"
++#include "constants/species.h"
++
++#ifdef PORTABLE
++enum GbTable
++{
++    GB_TABLE_NONE,
++    GB_TABLE_RED,
++    GB_TABLE_BLUE,
++};
++
++extern u8 gGbTable;
++
++// ── What it keeps of a game ─────────────────────────────────────────────
++// All that changes a game on these tables and that the engine has no place for:
++// saved with the game, and part of the state that a recorded game has to
++// repeat. Plain numbers, no pointers; no part of it comes from outside the game.
++
++//
++// It is compared byte by byte: a gap that the compiler leaves between two
++// members does not compile (-Wpadded). One is written out, and stays 0.
++#pragma GCC diagnostic push
++#pragma GCC diagnostic error "-Wpadded"
++
++// Something that moves on a bonus board. Places are its corner's in the old
++// game's pixels, in 256ths (a jewel goes past 128 of them).
++struct GbBonusThing
++{
++    s32 x, y;
++    u8 state, step, ticks; // of its animation (nx_gb_bonus.c)
++    u8 frame;
++    u8 left, pace;         // of a ghost's drift; the times that a Seel or a jewel does it again
++    u8 place;              // of an orb's circle, or of a jewel's way
++    bool8 there;
++    bool8 solid;           // (one that comes out over the ball waits for it to leave)
++    bool8 struck;          // by the ball, in this tick
++    u8 gap[2];
++};
++
++#define GB_BONUS_THINGS 6
++#define GB_BONUS_DIGLETTS 31
++
++struct GbBonusState
++{
++    u8 board;     // GB_BONUS_... (nx_gb_walls.h)
++    u8 phase;
++    u8 phaseTicks;
++    bool8 closed; // the way in, once the ball is
++    u8 hits;      // in this phase
++    u8 level;     // Mewtwo's, of blows
++    u8 ballType;  // the player's, that comes back after it
++    u8 shake;     // ticks left of the board's
++    u16 ballTimer;
++    u8 touching;  // the gravestone that the ball is at, from 1
++    u8 graveStruck;
++    u32 points;   // made on it
++    u8 streak;    // Meowth's and Seel's: blows in a row
++    u8 score;     // of the 20 that clear theirs
++    u8 clock;
++    s8 climbs;    // Meowth: up or down, to its other row
++    u8 throws;    // a jewel: 1, now; 2, once it is on its row
++    u8 timesTicks; // how long what a blow counts for is seen, and where
++    u16 times;
++    s32 timesX, timesY;
++    u8 diglett[GB_BONUS_DIGLETTS]; // 0, up; or the ticks since it was struck
++    u8 clockHeld; // ticks that the clock has waited at its start
++    struct GbBonusThing boss;
++    struct GbBonusThing things[GB_BONUS_THINGS];
++};
++
++struct GbTableState
++{
++    u8 laneClosed : 1, roofOpen : 1, flat : 3, bits : 3; // flat: GB_FLAT_..., a bit each, still to be paid; (3 to spare)
++    u8 downAlley : 1; // Red: the ball has come down an alley, and goes by the Diglett
++    u8 entries : 7;   // of this ball into Bellsprout, or into Slowpoke and Cloyster, up to 100
++    u8 staryuTimer;  // ticks until the roof changes
++    // The Digletts (Poliwag and Psyduck), left and right: each counts its own blows, three start the travel.
++    u8 blowSide;        // the one struck last
++    u8 diglettTimer[2]; // ticks until a hit on it counts again
++    u8 blows[2];
++    u16 blowTicks[2];   // until its count drops by one
++    u8 nextBonus;    // GB_BONUS_...
++    u8 mewtwoWins;   // up to 2: then Mew may come, and they are counted again
++    u8 mewHits;
++    bool8 evoOpen;   // Red: Ditto has drawn back from the hole where evolution starts
++    bool8 evoStarts; // the ball is in that hole, or in Slowpoke, for it
++    u8 lastCaught;    // the last Pokémon caught or evolved in this game: its National number
++    u8 upgradeLane;   // the one of the three that the ball is on, from 1; and 0x80, in this tick
++    u8 slotCatch;     // the slot's catch is about to start: 1, of the common ones; 2, of the rare
++    u8 travelSide;    // whose third blow called the travel, 1 left, 2 right; 0, no travel
++    u8 field;        // Blue: where the field between Slowpoke and Cloyster points, GB_FIELD_...
++    u8 fieldBefore;  // the last side it pointed to
++    bool8 fieldDown; // something was struck: at rest it points down, until the ball goes down
++    u16 fieldTicks;
++    s16 restX, restY; // the place that the ball has not left in restTicks
++    u8 restTicks;
++    u8 pushes;        // that it has been given to leave one
++    struct GbBonusState bonus;
++};
++#pragma GCC diagnostic pop
++
++extern struct GbTableState gGbState;
++
++struct Vector16;
++struct HighScoreEntry;
++// A game starts, or is taken up again: which table it is on.
++void GbTable_Choose(bool8 saved);
++void GbTable_Restore(void); // the saved game's gGbState again: the board's start has cleared it
++bool8 GbTable_CanContinue(void); // the title's saved game: it is Ruby's or Sapphire's
++// What is saved of it is apart from Ruby's and Sapphire's: where the game on
++// the board is saved in the save memory, and its high scores (NULL: this game
++// is not of these tables), kept once changed.
++u32 GbTable_SavedGameAt(void);
++struct HighScoreEntry *GbTable_Scores(void);
++void GbTable_KeepScores(void);
++s16 CollisionCheck_GbRed(struct Vector16 *ballPosition, u16 *collisionAngle);
++void GbRed_LoadBoard(void);
++void GbRed_SetCollisionConfig(s16 closed);
++void GbRed_HideSprites(void);
++void GbRed_InitBoardLogic(void);
++void GbRed_UpdateEntityRendering(void);
++void GbRed_UpdateEntityLogic(void);
++
++// Its bonus boards (switch_port/bridge/nx_gb_bonus.c): to the
++// shared code, Dusclops's (FIELD_DUSCLOPS), of which they use the flow.
++#define ON_GB_BONUS (gGbTable && gMain.selectedField == FIELD_DUSCLOPS)
++void GbBonus_LoadBoard(void);
++void GbBonus_InitBoardLogic(void);
++void GbBonus_UpdateBoardLogic(void);
++bool8 GbBonus_BallLost(void); // it drained: TRUE if that ends the board here, and not as Dusclops's
++bool8 GbBonus_Timed(void);
++s16 CollisionCheck_GbBonus(struct Vector16 *ballPosition, u16 *collisionAngle);
++int GbBonus_NextSpecies(void); // whose board is next: its National number
++bool8 IsGbBonusPortrait(s16 displayMode, s16 picIx); // the board's window shows who it is
++// The song that calls for the next one: Mewtwo's is a legendary's.
++#define BONUS_CHANCE_STAGE \
++    (!gGbTable ? gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT \
++     : GbBonus_NextSpecies() == 150 ? BONUS_STAGE_LOOP_FIRST_SIMPLE_CLEARED : BONUS_STAGE_LOOP_START)
++
++// One step of the ball's physics, with nothing touched: the Blue table's field.
++void GbRed_Pull(void);
++
++// The three items of the evolution got, and the ball in the hole: TRUE, of one
++// that does not evolve, and it goes on without an evolution.
++bool8 GbRed_NobodyEvolves(void);
++
++// What the ball multiplies by, of its BALL_UPGRADE_TYPE_...: a Master Ball, by
++// five on these tables.
++#define BALL_TIMES(type) (gGbTable && (type) == BALL_UPGRADE_TYPE_MASTER_BALL ? 5 : (type) + 1)
++
++// The balls to play that can be held.
++#define MOST_BALLS (gGbTable ? 10 : 9)
++
++// The slot won with the four lights, and not yet used, outlives the ball.
++#define KEEPS_SLOT (gGbTable && gCurrentPinballGame->allHolesLit)
++
++// Points that the ball does not multiply. They go to the score in the first
++// frame in which nothing else scores, one kind at a time.
++enum
++{
++    GB_FLAT_NOBODY, // the evolution of one that does not evolve
++    GB_FLAT_UPGRADE, // a better ball, with the best one on already
++    GB_FLAT_EXTRA_BALL, // an extra ball, with MOST_BALLS held already
++    GB_FLAT_COUNT
++};
++void GbRed_GiveFlat(int kind);
++void GbRed_BallLost(void); // and not saved
++u32 GbRed_NextFlat(void); // what this frame pays, or 0
++u32 GbRed_TakeFlat(void); // the same, and it is paid
++
++bool8 GbRed_WayLit(int side, int arrow); // an arrow of a travel's good way
++
++// Where an item of the evolution mode is, of its eight places.
++void GbRed_EvoItemPlace(int slot, s16 *x, s16 *y);
++bool8 GbRed_TakesEvoItem(int slot); // the ball is where it takes it
++
++// The second kickback is Pichu's; on the Game Boy's table, another Pikachu's.
++#define PICHU_OR_PIKACHU(pichu, pikachu) (gGbTable ? (pikachu) : (pichu))
++
++// What its 3D table shows of it (nx_red_table_bridge.h).
++
++// The outlanes' middle, where Pikachu throws the ball from (side: 0 or 1).
++#define OUTLANE_CENTER_X(side) (gGbTable ? ((side) ? 212 : 28) : gOutlaneCenterXPositions[side])
++// The centre hole (the slot cave, on the Red table).
++#define CENTER_HOLE_Y (gGbTable ? 235 : 279)
++
++// ── Its Pokémon and its areas (switch_port/bridge/nx_gb_species.c) ──────
++// On that board a species is one of the old game's 151, its National number
++// minus 1 (SPECIES_NONE is still none), and an area one of the old game's.
++// Their numbers mean another thing here than in the rest of the engine, so the
++// shared code asks for all that it wants of one through these. On the bonus
++// boards, which are still this game's, they are its own again.
++#define GB_SPECIES_COUNT 151
++
++struct PokemonSpecies;
++extern u8 gGbDex[SPECIES_NONE + 1]; // SPECIES_DEX_... of each
++
++const struct PokemonSpecies *GbSpecies_Info(u16 species);
++u16 GbSpecies_Wild(int area, int rare, int slot);
++const u8 *GbSpecies_PortraitGfx(u16 species);
++const u16 *GbSpecies_PortraitPal(u16 species);
++const u16 *GbSpecies_ShadowPal(u16 species);
++const u8 *GbSpecies_AreaGfx(int area);
++const u16 *GbSpecies_AreaPal(int area);
++void GbSpecies_LoadCatchSprite(u16 species, u8 tiles[3][0x480], u16 palettes[3][16]);
++bool8 GbSpecies_IsRare(u16 species);
++bool8 GbSpecies_PlayCry(u16 species); // the old game's own; FALSE: it cannot be played
++void GbSpecies_PlaySound(int number); // one of its sounds, by PlaySoundEffect's number
++bool8 GbSpecies_SetDexFlag(s16 species, u8 flag); // FALSE: this game is not of these tables
++s16 GbSpecies_RouletteArea(int slot);
++void GbSpecies_NextAreas(int farSlot);
++void GbSpecies_PickWild(void); // currentSpecies, for the catch that starts
++void GbSpecies_SlotCatch(void); // it will be the slot's
++bool8 GbSpecies_HitCounts(void); // the one that is out was struck: FALSE, it is no nearer to be caught
++void GbSpecies_TimeOut(void); // it was not caught in time
++
++#define ON_GB_BOARD (gGbTable && gMain.selectedField == FIELD_RUBY)
++
++#define SPECIES_INFO(species) (*(ON_GB_BOARD ? GbSpecies_Info(species) : &gSpeciesInfo[species]))
++#define DEX_FLAGS (ON_GB_BOARD ? gGbDex : gMain_saveData.pokedexFlags)
++// To compare with one of this game's by name: on that board it is none of them.
++#define RUBY_SPECIES(species) (ON_GB_BOARD ? -1 : (species))
++// What only happens on this game's own boards.
++#define ONLY_RS(condition) (!ON_GB_BOARD && (condition))
++
++#define WILD_MON(area, rare, slot) (ON_GB_BOARD ? GbSpecies_Wild(area, rare, slot) : gWildMonLocations[area][rare][slot])
++#define WILD_MON_SLOTS (ON_GB_BOARD ? 16 : WILD_MON_LOCATION_COUNT)
++
++#define IS_GB_PORTRAIT(index) (ON_GB_BOARD && (index) < GB_SPECIES_COUNT)
++#define MON_PORTRAIT_GFX(index) \
++    (IS_GB_PORTRAIT(index) ? GbSpecies_PortraitGfx(index) : gMonPortraitGroupGfx[(index) / 15] + ((index) % 15) * 0x300)
++#define MON_PORTRAIT_PAL(index) \
++    (IS_GB_PORTRAIT(index) ? GbSpecies_PortraitPal(index) : (const u16 *)gMonPortraitGroupPals[(index) / 15][(index) % 15])
++// (The same for all of this game's.)
++#define MON_SHADOW_PAL(index) (IS_GB_PORTRAIT(index) ? GbSpecies_ShadowPal(index) : (const u16 *)gMonPortraitGroupPals[0][15])
++
++#define AREA_PORTRAIT_GFX(index) (ON_GB_BOARD ? GbSpecies_AreaGfx(index) : gLocationPortraitGfx[index])
++// (By its first colour, 16 for each area.)
++#define AREA_PORTRAIT_PAL(colour) (ON_GB_BOARD ? GbSpecies_AreaPal((colour) / 0x10) : &gLocation_Pals[colour])
++#define AREA_PORTRAIT_INDEX(area) (ON_GB_BOARD ? (area) : gAreaPortraitIndexes[area])
++
++// The areas' roulette: the seven that a game can start on there, and then its
++// special one (Indigo Plateau, in the ruins' place).
++#define ROULETTE_AREA(slot) (ON_GB_BOARD ? GbSpecies_RouletteArea(slot) : gAreaRouletteTable[gMain.selectedField][slot])
++#define ROULETTE_SLOTS (ON_GB_BOARD ? 7 : AREA_ROULETTE_SLOT_COUNT)
++#define ROULETTE_LAST_SLOT (ON_GB_BOARD ? 7 : AREA_BONUS_RUIN_SLOT_IX)
++#define ROULETTE_ALL_SLOTS (ON_GB_BOARD ? 8 : AREA_TABLE_SLOT_COUNT)
++// Areas seen as a game starts, towards the special one: the old game counts the first.
++#define FIRST_AREA_VISITS (ON_GB_BOARD ? 1 : 0)
++#else
++#define ON_GB_BONUS FALSE
++#define BALL_TIMES(type) ((type) + 1)
++#define KEEPS_SLOT FALSE
++#define MOST_BALLS 9
++#define BONUS_CHANCE_STAGE (gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT)
++#define PICHU_OR_PIKACHU(pichu, pikachu) (pichu)
++#define OUTLANE_CENTER_X(side) gOutlaneCenterXPositions[side]
++#define CENTER_HOLE_Y 279
++
++#define SPECIES_INFO(species) gSpeciesInfo[species]
++#define DEX_FLAGS gMain_saveData.pokedexFlags
++#define RUBY_SPECIES(species) (species)
++#define ONLY_RS(condition) (condition)
++#define WILD_MON(area, rare, slot) gWildMonLocations[area][rare][slot]
++#define WILD_MON_SLOTS WILD_MON_LOCATION_COUNT
++#define MON_PORTRAIT_GFX(index) (gMonPortraitGroupGfx[(index) / 15] + ((index) % 15) * 0x300)
++#define MON_PORTRAIT_PAL(index) gMonPortraitGroupPals[(index) / 15][(index) % 15]
++#define MON_SHADOW_PAL(index) gMonPortraitGroupPals[0][15]
++#define AREA_PORTRAIT_GFX(index) gLocationPortraitGfx[index]
++#define AREA_PORTRAIT_PAL(index) &gLocation_Pals[index]
++#define AREA_PORTRAIT_INDEX(area) gAreaPortraitIndexes[area]
++#define ROULETTE_AREA(slot) gAreaRouletteTable[gMain.selectedField][slot]
++#define ROULETTE_SLOTS AREA_ROULETTE_SLOT_COUNT
++#define ROULETTE_LAST_SLOT AREA_BONUS_RUIN_SLOT_IX
++#define ROULETTE_ALL_SLOTS AREA_TABLE_SLOT_COUNT
++#define FIRST_AREA_VISITS 0
++#endif
++
++#endif // GUARD_GB_TABLE_H
 diff --git a/src/field_select.c b/src/field_select.c
 index 10f4ad3ba1ee10da6434903629275b0eac50c635..5eae81d4d5a291d7b5ae4f67d99cd40ad6028e93 100644
 --- a/src/field_select.c
@@ -209,17 +504,42 @@ index f837951992ff84ff847d38d45c4ce2c11bf9ce16..a65db4f8ffcc91ae69b9cf5f6c4e85b2
  void InitSio32Hardware(void)
  {
 diff --git a/src/high_scores.c b/src/high_scores.c
-index 3089773c76830482dd37ba118da4b03a6da9b05b..7fc63b71f1763b9ee92ab8e3b9410db6f1216936 100644
+index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a0f9443a0 100644
 --- a/src/high_scores.c
 +++ b/src/high_scores.c
-@@ -59,6 +59,52 @@ EWRAM_DATA s16 gScoreDigitBuffer[0x10];
+@@ -9,6 +9,9 @@
+ #include "constants/sprite_groups.h"
+ #include "constants/score.h"
+ #include "constants/mem_layout/high_score.h"
++#ifdef PORTABLE
++#include "gb_table.h"
++#endif
+ 
+ struct HighScoreScreenState
+ {
+@@ -58,6 +61,66 @@ EWRAM_DATA u16 gLinkPacketCounter;
+ EWRAM_DATA s16 gScoreDigitBuffer[0x10];
  EWRAM_DATA struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
  
- 
++#ifdef PORTABLE
++// After a game on one of the Game Boy's tables, its own scores, which are on
++// this screen as the first table's; that one's are left alone.
++static struct HighScoreEntry *sGbScores;
++#define SAVED_SCORES(field) (sGbScores != NULL && (field) == FIELD_RUBY ? sGbScores : gMain_saveData.highScores[field])
++#else
++#define SAVED_SCORES(field) gMain_saveData.highScores[field]
++#endif
++
++
 +#ifdef PLATFORM_SWITCH
 +// switch_port/bridge/nx_frontend_bridge.c draws this screen anew from its
 +// state: field, new row, letter and its character, page scroll, where it
 +// was reached from, popup shown and its type, completion banner.
++bool8 HighScores_PortOfGameBoy(void) // (the first table is one of the Game Boy's)
++{
++    return sGbScores != NULL;
++}
++
 +void HighScores_PortState(s32 *out)
 +{
 +    out[0] = gHighScoreScreenState.mainField;
@@ -261,10 +581,101 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..7fc63b71f1763b9ee92ab8e3b9410db6
 +    gHighScoreScreenState.currentNameChar = name[slot];
 +}
 +#endif
-+
+ 
  struct HighScoreNamePosition
  {
-     u32 yBaseOffset;
+@@ -165,12 +228,15 @@ void LoadHighScoreGraphics(void)
+ void InitHighScoreData(void)
+ {
+     int i, j, k;
++#ifdef PORTABLE
++    sGbScores = gHighScoreEntrySource == 1 ? GbTable_Scores() : NULL;
++#endif
+     for(i = 0; i < MAIN_FIELD_COUNT; i++)
+     {
+         for(j = 0; j < NUM_HIGH_SCORES; j++)
+         {
+             for(k = 0; k < HIGH_SCORE_NAME_LENGTH + 2; k++) // ? use an array count instead?
+-                gWorkingHighScores[i][j].data.raw[k] = gMain_saveData.highScores[i][j].data.raw[k];
++                gWorkingHighScores[i][j].data.raw[k] = SAVED_SCORES(i)[j].data.raw[k];
+         }
+     }
+     for(i = 0; i < MAIN_FIELD_COUNT; i++)
+@@ -222,6 +288,11 @@ void InitHighScoreData(void)
+             }
+             gHighScoreScreenState.currentNameChar = gHighScoreNameEntry[0];
+         }
++#ifdef PORTABLE
++        if (sGbScores != NULL) // (the Pokédex it asks about is Ruby's and Sapphire's)
++            gHighScoreScreenState.nextSubState = HIGH_SCORE_STATE_FLASH_NEW_SCORE_POSITION;
++        else
++#endif
+         if(CheckAllPokemonCaught() == TRUE)
+         {
+             if(!gCompletionBannerDone)
+@@ -383,6 +454,17 @@ void HighScore_BrowseScores(void)
+         gHighScoreScreenState.flashElapsedFrames = 1 - gHighScoreScreenState.flashElapsedFrames;
+         gHighScoreScreenState.pressStartBlinkToggle = 1 - gHighScoreScreenState.pressStartBlinkToggle;
+     }
++#ifdef PORTABLE
++    if (sGbScores != NULL) // its table alone: neither the others', the link nor the deletion, which are not its
++    {
++        if (JOY_NEW(A_BUTTON | B_BUTTON))
++        {
++            m4aSongNumStart(SE_MENU_CANCEL);
++            gMain.subState = HIGH_SCORE_STATE_EXIT_TO_TITLE;
++        }
++        return;
++    }
++#endif
+     if(JOY_NEW(DPAD_LEFT))
+     {
+          if(gScrollDirection != -1)
+@@ -560,11 +642,15 @@ void HighScore_NameEntry(void)
+                 for (j = 0; j < NUM_HIGH_SCORES; j++)
+                 {
+                     for (k = 0; k < 6; k++)
+-                        gMain_saveData.highScores[i][j].data.raw[k] = gWorkingHighScores[i][j].data.raw[k];
++                        SAVED_SCORES(i)[j].data.raw[k] = gWorkingHighScores[i][j].data.raw[k];
+                 }
+             }
+ 
+             SaveFile_WriteToSram();
++#ifdef PORTABLE
++            if (sGbScores != NULL)
++                GbTable_KeepScores();
++#endif
+             gMain.subState = HIGH_SCORE_STATE_BROWSE_SCORES;
+         }
+         else
+@@ -713,7 +799,7 @@ void HighScore_LinkSuccess(void)
+             {
+                 for (k = 0; k < 6; k++)
+                 {
+-                    gMain_saveData.highScores[i][j].data.raw[k] = gWorkingHighScores[i][j].data.raw[k];
++                    SAVED_SCORES(i)[j].data.raw[k] = gWorkingHighScores[i][j].data.raw[k];
+                 }
+             }
+         }
+@@ -787,6 +873,9 @@ void IdleHighScore_LoadGraphics(void)
+ void InitIdleHighScoreData(void)
+ {
+     int i, j, k;
++#ifdef PORTABLE
++    sGbScores = NULL;
++#endif
+ 
+     for (i = 0; i < MAIN_FIELD_COUNT; i++)
+     {
+@@ -794,7 +883,7 @@ void InitIdleHighScoreData(void)
+         {
+             for (k = 0; k < 6; k++)
+             {
+-                gWorkingHighScores[i][j].data.raw[k] = gMain_saveData.highScores[i][j].data.raw[k];
++                gWorkingHighScores[i][j].data.raw[k] = SAVED_SCORES(i)[j].data.raw[k];
+             }
+         }
+     }
 diff --git a/src/intro.c b/src/intro.c
 index 534cc1a50d7800967f24617b1336cd712da611ee..4eb62aedc71a4c4ee35e52ac48695d99f90d94bd 100644
 --- a/src/intro.c
@@ -395,11 +806,84 @@ index be7dda14e17911ffcbf573f2ad45bc3294fd2203..58ac979b332d8b30a7bfa437ac5c2cdc
  void Pokedex_PostScrollRefresh(void)
  {
      RefreshPokedexListDisplay();
+diff --git a/src/pokemon_cry.c b/src/pokemon_cry.c
+index a49e5b2e6e0110fddaa65bac65a1ab535122b842..3b5b01b7c1f0e784e5db70e7b9111520b3190608 100644
+--- a/src/pokemon_cry.c
++++ b/src/pokemon_cry.c
+@@ -3,6 +3,9 @@
+ #include "agb_sram.h"
+ #include "main.h"
+ #include "constants/species_rs.h"
++#ifdef PORTABLE
++#include "gb_table.h"
++#endif
+ 
+ // Rom_1 data
+ extern const u16 gSpeciesRSToCryId[];
+@@ -26,7 +29,16 @@ int SpeciesRSToCryId(u16 speciesRS)
+ 
+ void PlayCry_Normal(u16 speciesRS, s8 pan)
+ {
++#ifdef PORTABLE
++    // One of the Game Boy tables' that this game has no cry of: the old game's.
++    if (speciesRS == 0 && !GbSpecies_PlayCry(gCurrentPinballGame->currentSpecies))
++        return;
++#endif
+     m4aMPlayVolumeControl(&gMPlayInfo_BGM, TRACKS_ALL, 153);
++#ifdef PORTABLE
++    if (speciesRS == 0)
++        return;
++#endif
+     PlayCryInternal(speciesRS, pan, 125, 10, 0);
+ }
+ 
+diff --git a/src/save.c b/src/save.c
+index 758306ef90c1d0e3821e1afac2f36a22d0071441..38bea830ebd5037bd278f2a4f2c152bef284caa8 100644
+--- a/src/save.c
++++ b/src/save.c
+@@ -2,6 +2,7 @@
+ #include "m4a.h"
+ #include "agb_sram.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/species_rs.h"
+ 
+ // Rom_2 data
+@@ -103,6 +104,10 @@ void SaveFile_SetPokedexFlags(s16 species, u8 flag)
+     size_t size = sizeof(gMain_saveData);
+     u32 checksum;
+ 
++#ifdef PORTABLE
++    if (GbSpecies_SetDexFlag(species, flag)) // (a collection of its own)
++        return;
++#endif
+     if (gMain_saveData.pokedexFlags[species] < flag)
+     {
+         gMain_saveData.saveChangeCounter++;
+@@ -128,6 +133,10 @@ void SaveFile_SetPokedexFlags(s16 species, u8 flag)
+ void SaveFile_ReadSavedGamePresent(void)
+ {
+     ReadSramFast((void *)(SRAM + 0x544), (u8 *)&gMain.hasSavedGame, sizeof(gMain.hasSavedGame));
++#ifdef PORTABLE
++    if (gMain.hasSavedGame == TRUE && !GbTable_CanContinue())
++        gMain.hasSavedGame = FALSE;
++#endif
+ }
+ 
+ void ResetSaveFile(void)
 diff --git a/src/save_and_restore_game.c b/src/save_and_restore_game.c
-index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..e73883858cfbd3794c1dc8276c52caf9898a19ae 100644
+index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..5833941b70a789dc53ad6b630bc363fc504c3af5 100644
 --- a/src/save_and_restore_game.c
 +++ b/src/save_and_restore_game.c
-@@ -15,6 +15,9 @@
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "agb_sram.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "m4a.h"
+ #include "constants/board/main_board.h"
+ #include "constants/board/groudon_states.h"
+@@ -15,6 +16,9 @@
  #include "constants/mem_layout/spheal.h"
  #include "constants/mem_layout/ruby.h"
  #include "constants/mem_layout/sapphire.h"
@@ -409,10 +893,20 @@ index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..e73883858cfbd3794c1dc8276c52caf9
  
  extern EWRAM_DATA u8 gBoardBGTileBufferAlt[32 * 0x400];
  extern EWRAM_DATA u8 gBoardBGTileBuffer[];
-@@ -150,7 +153,20 @@ void SaveGameStateSnapshot(s16 arg0)
+@@ -147,10 +151,29 @@ void SaveGameStateSnapshot(s16 arg0)
+         gCurrentPinballGame->eReaderBonuses[i] = gMain.eReaderBonuses[i];
+ }
+ 
++#ifdef PORTABLE
++#define SAVED_GAME ((void *)SRAM + GbTable_SavedGameAt())
++#else
++#define SAVED_GAME ((void *)SRAM + 0x544)
++#endif
++
  void SaveGameToSram(void)
  {
      gCurrentPinballGame->saveDataValid = TRUE;
+-    WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, (void *)SRAM + 0x544, sizeof(*gCurrentPinballGame));
 +#ifdef PLATFORM_SWITCH
 +    Platform_GameSaved();
 +#endif
@@ -422,25 +916,26 @@ index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..e73883858cfbd3794c1dc8276c52caf9
 +        static u8 gba[GBA_PINBALL_GAME_SIZE];
 +
 +        PortPinballGameToGba(gba, gCurrentPinballGame);
-+        WriteAndVerifySramFast(gba, (void *)SRAM + 0x544, sizeof(gba));
++        WriteAndVerifySramFast(gba, SAVED_GAME, sizeof(gba));
 +    }
 +#else
-     WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, (void *)SRAM + 0x544, sizeof(*gCurrentPinballGame));
++    WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, SAVED_GAME, sizeof(*gCurrentPinballGame));
 +#endif
  }
  
  /// @brief
-@@ -162,11 +178,22 @@ void RestoreGameState(u16 arg0)
+@@ -162,11 +185,22 @@ void RestoreGameState(u16 arg0)
  
      if (arg0 == 1)
      {
+-        ReadSramFast((void *)SRAM + 0x544, (u8 *)gCurrentPinballGame, sizeof(*gCurrentPinballGame));
 +#ifdef PORT_GBA_LAYOUT_DIFFERS
 +        static u8 gba[GBA_PINBALL_GAME_SIZE];
 +
-+        ReadSramFast((void *)SRAM + 0x544, gba, sizeof(gba));
++        ReadSramFast(SAVED_GAME, gba, sizeof(gba));
 +        PortPinballGameFromGba(gCurrentPinballGame, gba);
 +#else
-         ReadSramFast((void *)SRAM + 0x544, (u8 *)gCurrentPinballGame, sizeof(*gCurrentPinballGame));
++        ReadSramFast(SAVED_GAME, (u8 *)gCurrentPinballGame, sizeof(*gCurrentPinballGame));
 +#endif
      }
      else if (arg0 == 2)
@@ -453,6 +948,126 @@ index 93f5b8d7d5677d03a4f391374973eb852a35fe5c..e73883858cfbd3794c1dc8276c52caf9
          gCurrentPinballGame->ball = &gCurrentPinballGame->ballStates[0];
          gCurrentPinballGame->cameraBall = &gCurrentPinballGame->ballStates[0];
  
+@@ -227,6 +261,10 @@ void RestoreGameState(u16 arg0)
+     }
+ 
+     gCurrentPinballGame->fadeSubState = 0;
++#ifdef PORTABLE
++    if (gMain.continueFromSave)
++        GbTable_Restore();
++#endif
+     gMain.continueFromSave = FALSE;
+     loadFieldBoardGraphics();
+     if (gMain.selectedField == FIELD_RUBY && gCurrentPinballGame->boardCollisionConfigChanged)
+@@ -315,7 +353,7 @@ void RestoreGameState(u16 arg0)
+     if (arg0 == 1)
+     {
+         gCurrentPinballGame->saveDataValid = FALSE;
+-        WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, (void *)SRAM + 0x544, sizeof(gCurrentPinballGame->saveDataValid));
++        WriteAndVerifySramFast((const u8 *)gCurrentPinballGame, SAVED_GAME, sizeof(gCurrentPinballGame->saveDataValid));
+     }
+ }
+ 
+@@ -368,7 +406,7 @@ void RestoreFieldSpecificGraphics(void)
+         if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES
+             && gCurrentPinballGame->outLaneSide == OUTLANE_RIGHT)
+         {
+-            DmaCopy16(3, gPichuKickbackFx_Gfx, OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_PIKA_SAVER_KICKBACK_TILES);
++            DmaCopy16(3, PICHU_OR_PIKACHU(gPichuKickbackFx_Gfx, gPikachuKickbackFx_Gfx), OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_PIKA_SAVER_KICKBACK_TILES);
+         }
+         else
+         {
+@@ -411,13 +449,13 @@ void RestoreFieldSpecificGraphics(void)
+     case FX_MON_SELECTION_NAME:
+         for (i = 0; i < 10; i++)
+         {
+-            if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')
++            if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] == ' ')
+             {
+                 DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             }
+             else
+             {
+-                int letterTileIx = gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A';
++                int letterTileIx = SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] - 'A';
+                 DmaCopy16(3, gAlphabetTilesGfx[letterTileIx], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             }
+         }
+@@ -426,13 +464,13 @@ void RestoreFieldSpecificGraphics(void)
+     case FX_MON_WAS_CAUGHT_CUTSCENE:
+         for (i = 0; i < 10; i++)
+         {
+-            if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')
++            if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] == ' ')
+             {
+                 DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             }
+             else
+             {
+-                int letterTileIx = gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A';
++                int letterTileIx = SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] - 'A';
+                 DmaCopy16(3, gAlphabetTilesGfx[letterTileIx], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             }
+         }
+@@ -527,36 +565,36 @@ void RestoreMainFieldDynamicGraphics(void)
+         switch (gCurrentPinballGame->portraitRenderMode[i])
+         {
+         case PORTRAIT_STATE_CURRENT_LOCATION:
+-            DmaCopy16(3, gLocationPortraitGfx[gCurrentPinballGame->portraitGfxIndex[i]], OBJ_VRAM_ADDR_PORTRAIT0_TILES + i * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
++            DmaCopy16(3, AREA_PORTRAIT_GFX(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_VRAM_ADDR_PORTRAIT0_TILES + i * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
+             gCurrentPinballGame->ball += 0; //TODO: Dumb match is still a match...
+             break;
+         case PORTRAIT_STATE_EVO_PREVIEW:
+             if (gCurrentPinballGame->evoChainPosition > 0)
+             {
+-                if (gMain_saveData.pokedexFlags[gCurrentPinballGame->evoTargetSpecies] == SPECIES_DEX_UNSEEN)
++                if (DEX_FLAGS[gCurrentPinballGame->evoTargetSpecies] == SPECIES_DEX_UNSEEN)
+                 {
+                     gCurrentPinballGame->portraitGfxIndex[i] = 205;
+-                    DmaCopy16(3, gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[i] / 15][gCurrentPinballGame->portraitGfxIndex[i] % 15], OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
++                    DmaCopy16(3, MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
+                 }
+-                else if (gMain_saveData.pokedexFlags[gCurrentPinballGame->evoTargetSpecies] < SPECIES_DEX_CAUGHT)
++                else if (DEX_FLAGS[gCurrentPinballGame->evoTargetSpecies] < SPECIES_DEX_CAUGHT)
+                 {
+                     gCurrentPinballGame->portraitGfxIndex[i] = gCurrentPinballGame->evoTargetSpecies;
+-                    DmaCopy16(3, gMonPortraitGroupPals[0][15], OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
++                    DmaCopy16(3, MON_SHADOW_PAL(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
+                 }
+                 else
+                 {
+                     gCurrentPinballGame->portraitGfxIndex[i] = gCurrentPinballGame->evoTargetSpecies;
+-                    DmaCopy16(3, gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[i] / 15][gCurrentPinballGame->portraitGfxIndex[i] % 15], OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
++                    DmaCopy16(3, MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT), PLTT_SLOT_SIZE);
+                 }
+             }
+             else
+             {
+                 gCurrentPinballGame->portraitGfxIndex[i] = gCurrentPinballGame->currentSpecies;
+-                DmaCopy16(3, gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[i] / 15][gCurrentPinballGame->portraitGfxIndex[i] % 15], OBJ_PLTT_SLOT(PAL_IX_LOCATION_PORTRAIT), PLTT_SLOT_SIZE);
++                DmaCopy16(3, MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_PLTT_SLOT(PAL_IX_LOCATION_PORTRAIT), PLTT_SLOT_SIZE);
+             }
+         case PORTRAIT_STATE_POKEMON_DISPLAY:
+             // Bug: missing the * 0x20; but not a problem since only portrait 0 gets displayed
+-            DmaCopy16(3, gMonPortraitGroupGfx[gCurrentPinballGame->portraitGfxIndex[i] / 15] + (gCurrentPinballGame->portraitGfxIndex[i] % 15) * 0x300, OBJ_VRAM_ADDR_PORTRAIT0_TILES + (i * 0x18), SIZE_OF_VRAM_PORTRAIT_TILES);
++            DmaCopy16(3, MON_PORTRAIT_GFX(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_VRAM_ADDR_PORTRAIT0_TILES + (i * 0x18), SIZE_OF_VRAM_PORTRAIT_TILES);
+             break;
+         case PORTRAIT_STATE_SLOT_START_CARD:
+         case PORTRAIT_STATE_ROULETTE_WHEEL:
+@@ -564,6 +602,13 @@ void RestoreMainFieldDynamicGraphics(void)
+         case PORTRAIT_STATE_SHOP_SELECTOR:
+         case PORTRAIT_STATE_CONFIRMATION_PROMPT:
+         case PORTRAIT_STATE_ROULETTE_OUTCOME:
++#ifdef PORTABLE
++            if (IsGbBonusPortrait(gCurrentPinballGame->portraitRenderMode[i], i))
++            {
++                DmaCopy16(3, GbSpecies_PortraitGfx(gCurrentPinballGame->portraitGfxIndex[i]), OBJ_VRAM_ADDR_PORTRAIT0_TILES + i * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
++                break;
++            }
++#endif
+             DmaCopy16(3, gPortraitAnimFrameGraphics[gCurrentPinballGame->portraitGfxIndex[i]], OBJ_VRAM_ADDR_PORTRAIT0_TILES + i * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
+             break;
+         }
 diff --git a/src/titlescreen.c b/src/titlescreen.c
 index 2545cfd4075292b594d08746c2c968ff075b263f..70f035ed6f3e2d77431c0d9b7d432ecb20d18e01 100644
 --- a/src/titlescreen.c

@@ -97,7 +97,7 @@ if [ $FLAVOUR = import ]; then
         echo "== First start: the ROM screen, the data in ~/.local/share"
         H="$WORK/first"
         rm -rf "$H" && mkdir -p "$H"
-        game "$H" "$H" PINBALL_EXIT_FRAME=121 -- save=0 language=0 dump=120 >"$H/out" 2>"$H/err"
+        game "$H" "$H" PINBALL_EXIT_FRAME=121 -- save=0 language=0 gameboy_asked=1 dump=120 >"$H/out" 2>"$H/err"
         if [ -f "$(data "$H")/rom_00120.bmp" ] && grep -q "data in $(data "$H")" "$(data "$H")/log.txt"; then
             echo "ok     first start"
         else
@@ -107,7 +107,7 @@ if [ $FLAVOUR = import ]; then
     echo "== First run: the ROM"
     PACK="$WORK/import"
     rm -rf "$PACK" && mkdir -p "$PACK"
-    game "$PACK" "$PACK" PINBALL_EXIT_FRAME=1 -- save=0 language=0 "rom=$ROM" >"$PACK/out" 2>"$PACK/err"
+    game "$PACK" "$PACK" PINBALL_EXIT_FRAME=1 -- save=0 language=0 gameboy_asked=1 "rom=$ROM" >"$PACK/out" 2>"$PACK/err"
     grep -h '^\[error\]' "$(data "$PACK")/log.txt"
     PACK="$(data "$PACK")/game.pack"
     [ -f "$PACK" ] && grep -q "game.pack is ready" "$(dirname "$PACK")/log.txt" || { fail "the import"; tail -n 15 "$(dirname "$PACK")/log.txt"; }
@@ -126,7 +126,7 @@ play() {
         cp "$PACK" "$MODELS" "$dir/"
     fi
     game "$home" "$home" PINBALL_DEBUG="${4:-}" PINBALL_SIZE="$3" PINBALL_EXIT_FRAME=$((LAST + 1)) \
-        -- save=0 language=0 "script=@$2" "dump=$FRAMES" >"$home/out" 2>"$home/err"
+        -- save=0 language=0 gameboy_asked=1 "script=@$2" "dump=$FRAMES" >"$home/out" 2>"$home/err"
     status=$?
     if [ $status -ne 0 ]; then
         fail "$1: the game ended with status $status"
@@ -174,7 +174,7 @@ if [ $FLAVOUR = import ] && wanted download; then
         printf '%b\n' "$3" >"$DATA/input_script.txt"
         : >"$WORK/server"
         game "$H" "$H" PINBALL_SIZE=640x360 PINBALL_EXIT_FRAME=$(($2 * 60)) \
-            -- save=0 language=0 "models_url=http://127.0.0.1:$SERVER/$1/models.pack" dump=200 >/dev/null 2>"$H/err"
+            -- save=0 language=0 gameboy_asked=1 "models_url=http://127.0.0.1:$SERVER/$1/models.pack" dump=200 >/dev/null 2>"$H/err"
     }
     new() { rm -rf "$H" && mkdir -p "$DATA" && cp "$PACK" "$DATA/"; }
     played() { [ -f "$DATA/screen_00200.bmp" ]; }
@@ -204,7 +204,7 @@ if [ $FLAVOUR = import ] && wanted https; then
         H="$WORK/$name"
         rm -rf "$H" && mkdir -p "$(data "$H")" && cp "$PACK" "$(data "$H")/"
         printf '30 A\n33 -\n' >"$(data "$H")/input_script.txt"
-        game "$H" "$H" PINBALL_SIZE=640x360 PINBALL_EXIT_FRAME=480 "$@" -- save=0 language=0 >/dev/null 2>"$H/err"
+        game "$H" "$H" PINBALL_SIZE=640x360 PINBALL_EXIT_FRAME=480 "$@" -- save=0 language=0 gameboy_asked=1 >/dev/null 2>"$H/err"
         grep -h '^\[info\] download:' "$(data "$H")/log.txt" | head -n 2
     }
     mkdir -p "$WORK/no-certificates"

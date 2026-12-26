@@ -41,6 +41,7 @@ static struct
     int nameIndex, nameChar;
     float popupK;
     int popup;
+    uint8_t gb; /* the first table is the Game Boy's Red, and the only one */
 } S = {.sub = -1};
 
 /* One character of a name (the game's numbering) as text; ♥ is drawn. */
@@ -79,7 +80,7 @@ static void Name(const uint8_t name[4], float x, float y, float size, float step
 
 static const char *FieldName(int f)
 {
-    return FeText(f ? TX_TABLE_SAPPHIRE : TX_TABLE_RUBY);
+    return FeText(f ? TX_TABLE_SAPPHIRE : S.gb == 2 ? TX_GAMEBOY_BLUE : S.gb ? TX_GAMEBOY_RED : TX_TABLE_RUBY);
 }
 
 /* A medal with the rank (1 gold, 2 silver, 3 bronze, others plain). */
@@ -181,24 +182,36 @@ static void Table(const FeMenuState *st, int f, float cx, const FeAddonScores *p
     }
 }
 
-/* Ruby / Sapphire tabs between the shoulder buttons. */
+/* Whose the tab f is: 0 Ruby, 1 Sapphire, 2 Red, 3 Blue. */
+static int TabBoard(const FeAddonScores *place, int f)
+{
+    return S.gb ? S.gb + 1 : f < 2 ? f : place->board[f - 2 < place->more ? f - 2 : 0];
+}
+
+/* Ruby / Sapphire tabs between the shoulder buttons, and those the add-on puts after them; or a Game Boy table's, alone. */
 static void Tabs(const FeAddonScores *place, float scroll, float alpha)
 {
     float cx = place->tabsX, y = place->tabsY, tw = place->tabW, th = 84, gap = 22;
+    int tabs = S.gb ? 1 : 2 + place->more;
 
-    for (int f = 0; f < 2; f++)
+    scroll += place->on;
+    for (int f = 0; f < tabs; f++)
     {
-        float on = 1 - fabsf(scroll - f), x = cx + (f ? 1 : -1) * (tw + gap) / 2;
+        int board = TabBoard(place, f);
+        float on = fmaxf(0, 1 - fabsf(scroll - f)), x = cx + (f - (tabs - 1) / 2.0f) * (tw + gap);
         float s = .92f + .13f * FeUi_Spring(on, 1) * on;
         FeMat m = FeUi_Mul(FeUi_T(x, y), FeUi_TRS(0, 0, 0, s, s));
 
         FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 10)), tw, th, th / 2, 20, FE_HEX(0x000000, (.15f + .15f * on) * alpha));
-        FeUi_Box(m, tw, th, th / 2, FeUi_Board(f, false), FeUi_Board(f, true), FE_WHITE, 6, alpha * (.5f + .5f * on));
-        FeUi_TextFit(FieldName(f), m, 0, 0, 42, FE_FONT_BLACK, FE_WHITE, .5f, alpha * (.6f + .4f * on), tw - 50);
-        FeUi_Hit(FE_HIT_TAB, f, x, y, tw, th);
+        FeUi_Box(m, tw, th, th / 2, FeUi_Board(board, false), FeUi_Board(board, true), FE_WHITE, 6, alpha * (.5f + .5f * on));
+        FeUi_TextFit(board == 2 ? FeText(TX_GAMEBOY_RED) : board == 3 ? FeText(TX_GAMEBOY_BLUE) : FieldName(f), m, 0, 0, 42, FE_FONT_BLACK, FE_WHITE, .5f, alpha * (.6f + .4f * on), tw - 50);
+        if (!place->more)
+            FeUi_Hit(FE_HIT_TAB, f, x, y, tw, th);
     }
-    FeUi_Glyph(FE_BTN_L, cx - tw - gap / 2 - 60, y, 50, alpha);
-    FeUi_Glyph(FE_BTN_R, cx + tw + gap / 2 + 60, y, 50, alpha);
+    if (S.gb)
+        return;
+    FeUi_Glyph(FE_BTN_L, cx - (tw + gap) * tabs / 2 + gap / 2 - 60, y, 50, alpha);
+    FeUi_Glyph(FE_BTN_R, cx + (tw + gap) * tabs / 2 - gap / 2 + 60, y, 50, alpha);
 }
 
 /* ---------- the name entry ---------- */
@@ -399,6 +412,7 @@ static void Follow(const FeMenuState *st)
 {
     int page = st->hs.scroll >= .5f;
 
+    S.gb = st->hs.gb;
     if (S.sub < 0)
     {
         S.enterT = gFeUi.t;
@@ -428,12 +442,30 @@ void FeScores_Draw(const FeMenuState *st)
 {
     float alpha = 1, cw = gFeUi.land ? 1240 : 980;
     bool naming = st->subState == HS_NAME;
+    /* (A 3:4 picture: under the title, not on it.) */
+    float top = gFeUi.land ? 270 : fmaxf(gFeUi.h / 2 - 470, 300), blue, fade = 1;
+    FeAddonScores place = {.tabsX = gFeUi.w / 2, .tabsY = top - 70, .tabW = gFeUi.land ? 330 : 360, .top = top,
+                           .rowH = gFeUi.land ? 66 : 104, .firstH = gFeUi.land ? 100 : 130};
 
     Follow(st);
-    /* The colour is the table's on the screen, not the one it was opened with; between the two it fades out. */
     if (!naming)
-        gFeUi.field = st->hs.scroll >= .5f;
-    FeUi_MenuBackground(naming ? .5f + .5f * st->hs.field : (.5f + .5f * st->hs.scroll) * fabsf(1 - 2 * st->hs.scroll));
+        FeAddon_ScoresPlace(st, &place);
+    /* The colour is the table's on the screen, not the one it was opened with; between a red one and a blue one it fades out. */
+    if (S.gb)
+        blue = S.gb - 1;
+    else if (naming)
+        blue = st->hs.field;
+    else
+    {
+        float at = st->hs.scroll + place.on, part = at - floorf(at);
+        float from = TabBoard(&place, (int)at) & 1, to = TabBoard(&place, (int)ceilf(at)) & 1;
+
+        blue = from + (to - from) * part;
+        fade = fabsf(1 - 2 * blue);
+    }
+    if (S.gb || !naming)
+        gFeUi.field = blue >= .5f;
+    FeUi_MenuBackground((.5f + .5f * blue) * fade);
     FeUi_Badge(naming ? FeText(TX_SCORES_TITLE_NEW) : FeText(TX_SCORES_TITLE), gFeUi.w / 2,
                gFeUi.land ? 76 : 110, FeUi_Clamp01((gFeUi.t - S.enterT) * 3));
     if (naming)
@@ -449,15 +481,8 @@ void FeScores_Draw(const FeMenuState *st)
     }
     else
     {
-        /* (A 3:4 picture: under the title, not on it.) */
-        float top = gFeUi.land ? 270 : fmaxf(gFeUi.h / 2 - 470, 300);
-
         bool ribbon = st->hs.afterGame && st->subState == HS_FLASH && st->hs.newIndex >= 0;
 
-        FeAddonScores place = {.tabsX = gFeUi.w / 2, .tabsY = top - 70, .tabW = gFeUi.land ? 330 : 360, .top = top,
-                               .rowH = gFeUi.land ? 66 : 104, .firstH = gFeUi.land ? 100 : 130};
-
-        FeAddon_ScoresPlace(st, &place);
         Tabs(&place, st->hs.scroll, alpha * (ribbon ? .15f : 1));
         FeAddon_ScoresDraw(st, &place, alpha);
         for (int f = 0; f < 2 && !place.theirs; f++)
@@ -487,7 +512,7 @@ void FeScores_Draw(const FeMenuState *st)
             static const int kButtons[] = {FE_BTN_LEFTRIGHT, FE_BTN_B};
             const char *words[] = {FeText(TX_SCORES_BOARD), FeText(TX_HINT_BACK)};
             if (!FeAddon_ScoresPrompts(st, alpha))
-                FeUi_Prompts(kButtons, words, 2, alpha);
+                FeUi_Prompts(kButtons + (S.gb != 0), words + (S.gb != 0), 2 - (S.gb != 0), alpha);
         }
         else if (st->subState == HS_FLASH || st->subState == HS_BANNER)
         {

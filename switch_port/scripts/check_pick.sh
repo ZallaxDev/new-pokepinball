@@ -44,7 +44,7 @@ URI="file://$HOME/Downloads/My%20Games/Pinball%20%28USA%29%20%C3%BC.gba"
 FAILED=0
 say() { printf '%-6s %s\n' "$1" "$2"; [ "$1" = ok ] || FAILED=1; }
 new() { rm -rf "$DATA"; mkdir -p "$DATA"; printf "$1" >"$DATA/input_script.txt"; : >"$PORTAL_LOG"; }
-play() { (cd "$WORK" && env "$@" "$GAME" save=0 language=0 dump=29 >/dev/null 2>"$WORK/err"); }
+play() { (cd "$WORK" && env "$@" "$GAME" save=0 language=0 gameboy_asked=1 dump=29 >/dev/null 2>"$WORK/err"); }
 portal() { PORTAL_RESPONSE=$1 PORTAL_URI=${2:-} python3 "$PORT/tools/fake_portal.py" & PORTAL=$!; sleep 1; }
 unportal() { kill $PORTAL; wait $PORTAL 2>/dev/null; PORTAL=; sleep .3; }
 last() { tail -n 2 "$WORK/err" | tr '\n' ' '; }

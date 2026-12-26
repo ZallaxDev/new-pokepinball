@@ -15,7 +15,7 @@ It does **not** relicense:
   from the ROM (`game.pack`, the derived art);
 - the [pret/pokepinballrs](https://github.com/pret/pokepinballrs) decompilation, including the
   upstream lines that appear as context in the patches: it states no licence;
-- the 3D Pokémon models, each under its own terms (`MODELS.md`), or the `models.pack` made from them;
+- the 3D Pokémon models, each under its own terms (`MODELS.md`), or the `models.pack` and `models-gb.pack` made from them;
 - third-party libraries, fonts, sounds and tools, which keep their own licences (`NOTICE.md`).
 
 A modified upstream file is covered here only for this project's contribution to it.

@@ -9,6 +9,8 @@
 #   VARIANT=release android_port/scripts/build.sh
 #   ROM_DATA=import android_port/scripts/build.sh   without the game's data: it
 #                                                 asks for the player's ROM
+#   APP_ID=dev.zallax.trial android_port/scripts/build.sh   beside the installed
+#                                                 game, which it does not touch
 #
 # Output: android_port/build/new-pokepinball-<variant>.apk (-import-<variant>)
 set -euo pipefail

@@ -397,10 +397,10 @@ for SYSTEM in $SYSTEMS; do
     # A player's files: the ROM imported, the settings changed.
     rm -rf "${WORK:?}/import" && mkdir -p "$WORK/import"
     fresh
-    EXIT=1 start save=0 language=0 "rom=$([ $SYSTEM = windows ] && echo Z:)$ROM" >"$WORK/out" 2>"$WORK/err"
+    EXIT=1 start save=0 language=0 gameboy_asked=1 "rom=$([ $SYSTEM = windows ] && echo Z:)$ROM" >"$WORK/out" 2>"$WORK/err"
     [ -f "$DATA/game.pack" ] || { tail "$DATA/log.txt" "$WORK/err"; echo "FAILED: the import"; exit 1; }
-    [ ! -f "$DATA/settings.txt" ] || sed -i -e '/^language /d' -e '/^volume /d' "$DATA/settings.txt"
-    printf 'language 0\nvolume 70\nversion_played %d\n' "$(number "$OLD")" >>"$DATA/settings.txt"
+    [ ! -f "$DATA/settings.txt" ] || sed -i -e '/^language /d' -e '/^volume /d' -e '/^gameboy_asked /d' "$DATA/settings.txt"
+    printf 'language 0\nvolume 70\ngameboy_asked 1\nversion_played %d\n' "$(number "$OLD")" >>"$DATA/settings.txt"
     EXIT=900 start >"$WORK/out" 2>"$WORK/err"
     echo "a player has: $(ls "$DATA" | tr '\n' ' ')"
     for f in "$DATA"/*; do case "$f" in */models.pack | */log.txt | *.bmp | */input_script.txt) ;; *) [ ! -f "$f" ] || cp "$f" "$WORK/import/" ;; esac; done

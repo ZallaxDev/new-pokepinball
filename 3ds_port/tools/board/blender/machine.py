@@ -90,7 +90,7 @@ def side_palette(sapphire, short=False):
     return (118, 7, 40), (220, 14, 63), (255, 65, 77)
 
 
-def build(model, Builder, sapphire=False, short=False, palette=None, length=216):
+def build(model, Builder, sapphire=False, short=False, palette=None, length=216, backlit=True):
     dark, base, bright = palette or (side_palette(sapphire, short) if sapphire or short else (WINE, RUBY, RED))
     pieces = []
 
@@ -100,12 +100,15 @@ def build(model, Builder, sapphire=False, short=False, palette=None, length=216)
         if short:
             points = [(x, y - (472 - length) * min(1, max(0, (y - 80) / 340)), z) for x, y, z in points]
         verts = [b.vert(*p) for p in points]
-        # The bonus panel has its own backlit artwork on sheet two.
-        material = 2 if short and rect and rect[0] == .5 else 0
+        # The bonus panel has its own backlit artwork on sheet two (backlit).
+        material = 2 if short and backlit and rect and rect[0] == .5 else 0
         f = b.face(verts, colour, material=material if rect else 1)
         if rect:
             x, y, w, h = rect
             coords = [(x, y), (x+w, y), (x+w, y+h), (x, y+h)]
+            if len(points) != 4:  # a round, clockwise from the right
+                turns = [2*math.pi*i/len(points) for i in range(len(points))]
+                coords = [(x + w*(1 + math.cos(a))/2, y + h*(1 + math.sin(a))/2) for a in turns]
             for loop in f.loops:
                 u, v = coords[verts.index(loop.vert)]
                 loop[b.uv].uv = (u/512, 1-v/1024)
@@ -256,7 +259,10 @@ def build(model, Builder, sapphire=False, short=False, palette=None, length=216)
                         for i in range(12)]
             link(ring(28,1),ring(26,5),STEEL)
             link(ring(26,5),ring(23,5),GOLD)
-            panel(x-23,x+23,z-23,z+23,4,WHITE,(204,901,94,94))
+            link(ring(23,5),ring(23,4),INK)
+            # (Round as its ring: a square's corners came out behind it.)
+            grille = ring(23,4)
+            face([grille[-i] for i in range(12)],WHITE,(204,901,94,94))
         for z in (85,220):
             panel(x-17,x+17,z-3,z+3,2,bright)
             panel(x-13,x+13,z-1,z+1,3,LIGHT)
@@ -265,6 +271,9 @@ def build(model, Builder, sapphire=False, short=False, palette=None, length=216)
     for i in range(-9,10):
         panel(i*12-4,i*12+4,73,78,3,LIGHT if i%2 else bright)
     finish()
+    # The header stands: lit as if it lay flat, like the table's art, its
+    # speakers shone blue when the camera was low.
+    del pieces[-1]['painted_light']
     return pieces
 
 

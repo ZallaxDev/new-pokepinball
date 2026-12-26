@@ -1,0 +1,99 @@
+# 2.0.0: since 1.0.0. (1.0.0.txt says how this file is written.)
+
+[en]
+New tables: Red and Blue, from Pokémon Pinball for Game Boy Color. They need your own ROM of that game.
+Play them remastered, in 3D and with five bonus boards of their own, or in classic mode, just as they were.
+Their rules are mostly the old game's, and their bonus boards have its sounds. The physics are Ruby and Sapphire's.
+To add them, choose your ROM on the Red and Blue page, when you pick a table. It is asked for only once.
+Their 3D Pokémon are a separate download, only for those who add that ROM.
+The Pokédex has a second collection: the 151 Pokémon of Red and Blue, in 3D and with their cries.
+New remastered songs for the Red and Blue tables.
+Classic mode: new backgrounds, such as Poké Balls, and filters for the original's pixels, in Options.
+The saved game is not lost if the power goes off while saving, or if there is no room left.
+The button that answers a question on the table no longer moves the flippers or nudges as well.
+pc: Escape goes back or pauses, and asks before closing the game.
+android: Vibration now works on phones and consoles where nothing was felt.
+
+[es]
+Mesas nuevas: Red y Blue, de Pokémon Pinball para Game Boy Color. Necesitan tu propia ROM de ese juego.
+Juégalas remasterizadas, en 3D y con cinco minijuegos propios, o en modo clásico, tal como eran.
+Sus reglas son casi todas las del juego antiguo, y sus minijuegos suenan como en él. La física es la de Ruby y Sapphire.
+Para añadirlas, elige tu ROM en la página de Red y Blue, al escoger mesa. Solo se pide una vez.
+Sus Pokémon en 3D son una descarga aparte, solo para quien añade esa ROM.
+La Pokédex tiene una segunda colección: los 151 Pokémon de Red y Blue, en 3D y con sus gritos.
+Nuevas canciones remasterizadas para las mesas Red y Blue.
+Modo clásico: fondos nuevos, como el de Poké Balls, y filtros para los píxeles originales, en Opciones.
+La partida guardada no se pierde si se va la luz al guardar o si no queda espacio.
+El botón que responde a una pregunta en la mesa ya no mueve además los flippers ni golpea la mesa.
+pc: Escape vuelve atrás o pausa, y pregunta antes de cerrar el juego.
+android: La vibración funciona ahora en móviles y consolas donde no se notaba nada.
+
+[fr]
+Nouvelles tables : Red et Blue, de Pokémon Pinball sur Game Boy Color. Il faut votre propre ROM de ce jeu.
+Jouez-y en version remastérisée, en 3D avec cinq tables bonus, ou en mode classique, comme à l'origine.
+Leurs règles sont surtout celles du jeu d'origine, et les tables bonus en ont les sons. La physique est celle de Ruby et Sapphire.
+Pour les ajouter, choisissez votre ROM sur la page Red et Blue, au choix de la table. Une seule fois suffit.
+Leurs Pokémon en 3D se téléchargent à part, seulement si vous ajoutez cette ROM.
+Le Pokédex a une seconde collection : les 151 Pokémon de Red et Blue, en 3D et avec leurs cris.
+De nouveaux morceaux remastérisés pour les tables Red et Blue.
+Mode classique : nouveaux fonds, dont des Poké Balls, et filtres pour les pixels d'origine, dans Options.
+La sauvegarde n'est plus perdue en cas de coupure de courant ou de manque d'espace.
+Le bouton qui répond à une question sur la table n'actionne plus aussi les batteurs ni les secousses.
+pc: Échap revient en arrière ou met en pause, et demande avant de fermer le jeu.
+android: Les vibrations marchent sur des téléphones et consoles où l'on ne sentait rien.
+
+[de]
+Neue Tische: Red und Blue aus Pokémon Pinball für Game Boy Color. Sie brauchen deine eigene ROM des Spiels.
+Spiele sie als Remaster, in 3D und mit fünf eigenen Bonustischen, oder im klassischen Modus wie im Original.
+Ihre Regeln sind meist die des alten Spiels, die Bonustische klingen auch so. Die Physik ist die von Ruby und Sapphire.
+Zum Hinzufügen wähle deine ROM auf der Seite Red und Blue bei der Tischwahl. Das ist nur einmal nötig.
+Ihre 3D-Pokémon werden getrennt geladen, nur wenn du diese ROM hinzufügst.
+Der Pokédex hat eine zweite Sammlung: die 151 Pokémon von Red und Blue, in 3D und mit ihren Rufen.
+Neue Remaster-Musik für die Tische Red und Blue.
+Klassischer Modus: neue Hintergründe, etwa Poké Bälle, und Filter für die Originalpixel in den Optionen.
+Der Spielstand geht bei Stromausfall oder vollem Speicher nicht mehr verloren.
+Die Taste, die eine Frage am Tisch beantwortet, bewegt nicht mehr zugleich Flipper oder Tisch.
+pc: Escape geht zurück oder pausiert und fragt, bevor das Spiel schließt.
+android: Die Vibration geht jetzt auch auf Handys und Konsolen, auf denen nichts zu spüren war.
+
+[it]
+Nuovi tavoli: Red e Blue, da Pokémon Pinball per Game Boy Color. Serve la tua ROM di quel gioco.
+Giocali rimasterizzati, in 3D e con cinque tavoli bonus tutti loro, o in modalità classica, com'erano.
+Le regole sono quasi tutte quelle del vecchio gioco, come i suoni dei tavoli bonus. La fisica è quella di Ruby e Sapphire.
+Per aggiungerli, scegli la tua ROM nella pagina Red e Blue, alla scelta del tavolo. Basta una volta sola.
+I loro Pokémon in 3D si scaricano a parte, solo se aggiungi quella ROM.
+Il Pokédex ha una seconda collezione: i 151 Pokémon di Red e Blue, in 3D e con i loro versi.
+Nuovi brani rimasterizzati per i tavoli Red e Blue.
+Modalità classica: nuovi sfondi, come le Poké Ball, e filtri per i pixel originali, nelle Opzioni.
+Il salvataggio non va più perso se manca la corrente o se lo spazio è finito.
+Il pulsante che risponde a una domanda sul tavolo non muove più anche i flipper né spinge il tavolo.
+pc: Esc torna indietro o mette in pausa, e chiede conferma prima di chiudere il gioco.
+android: La vibrazione ora funziona su telefoni e console dove non si sentiva nulla.
+
+[pt-BR]
+Mesas novas: Red e Blue, de Pokémon Pinball para Game Boy Color. É preciso ter sua própria ROM desse jogo.
+Jogue-as remasterizadas, em 3D e com cinco mesas bônus próprias, ou no modo clássico, como eram.
+As regras são quase todas as do jogo antigo, e as mesas bônus soam como nele. A física é a de Ruby e Sapphire.
+Para adicioná-las, escolha sua ROM na página Red e Blue, ao escolher a mesa. Só é pedida uma vez.
+Os Pokémon em 3D delas são um download à parte, só para quem adiciona essa ROM.
+A Pokédex tem uma segunda coleção: os 151 Pokémon de Red e Blue, em 3D e com seus gritos.
+Novas músicas remasterizadas para as mesas Red e Blue.
+Modo clássico: novos fundos, como o de Poké Bolas, e filtros para os pixels originais, em Opções.
+O jogo salvo não se perde se faltar energia ao salvar ou se não houver mais espaço.
+O botão que responde a uma pergunta na mesa não move mais também os flippers nem empurra a mesa.
+pc: Esc volta ou pausa, e pergunta antes de fechar o jogo.
+android: A vibração agora funciona em celulares e consoles onde não se sentia nada.
+
+[ja]
+新しい台「レッド」と「ブルー」。ゲームボーイカラー版『ポケモンピンボール』のROMが必要です。
+3Dのリマスターでは、5つのボーナスステージも遊べます。元のままのクラシックモードもあります。
+ルールはほとんどが元のゲームのもので、ボーナスステージの音も同じです。ボールの動きはルビー・サファイアのものです。
+台をえらぶ画面の「レッドとブルー」のページでROMをえらぶと遊べます。えらぶのは一度だけです。
+この台の3Dポケモンは、ROMをえらんだ人だけの別のダウンロードです。
+ポケモンずかんに、レッドとブルーの151ひきがくわわりました。3Dのすがたと鳴き声つきです。
+レッドとブルーの台に、新しいリマスター曲がくわわりました。
+クラシックモードに、モンスターボールなどの背景と、画面のフィルターがくわわりました。
+セーブ中にでんげんが切れても、空きがなくなっても、セーブデータは消えません。
+台の上の質問に答えるボタンで、フリッパーや台がいっしょに動かなくなりました。
+pc: Escapeキーで、もどるかポーズします。ゲームを終わる前には、かくにんします。
+android: 振動が感じられなかったスマートフォンやゲーム機でも、振動するようになりました。

@@ -142,15 +142,6 @@ bool FeUpdate_Update(uint16_t pressed, uint16_t held)
     return true;
 }
 
-static const char *Megabytes(char out[24], uint64_t bytes)
-{
-    char number[16];
-
-    FeText_Tenths(number, sizeof(number), (unsigned)((bytes * 10 + 500000) / 1000000));
-    FeTextf(TX_FORMAT_MEGABYTES, out, 24, number);
-    return out;
-}
-
 static int ErrorText(NxGetError error)
 {
     return error == NX_GET_NO_CONNECTION ? TX_MODELS_NO_CONNECTION
@@ -180,7 +171,7 @@ static void Draw(void)
         S.ball += gFeUi.dt * 2.4f;
     else
         S.ball = FeUi_Approach(S.ball, 0, .2f);
-    Megabytes(have, s.have), Megabytes(total, s.total);
+    FeStep_Megabytes(have, s.have), FeStep_Megabytes(total, s.total);
     title[0] = 0;
 
     if (S.wentBack)

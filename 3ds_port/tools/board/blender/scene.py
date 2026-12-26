@@ -1955,12 +1955,17 @@ def handmade_objects():
         build_model.finish_ruby(objects, HD[0], OURS[0])
     materials()
     if name == 'ruby':
-        # Build the returns from their stations to separate both levels.
-        objects = [o for o in objects if o.get('kind') != 'ramps' and not o.name.startswith('button.')]
+        # Build the returns from their stations to separate both levels, and
+        # the machine as the other tables' (machine.py), not as it was saved.
+        objects = [o for o in objects if o.get('kind') != 'ramps' and not o.name.startswith(('button.', 'machine.'))]
         build_model.MATERIALS[:] = MATERIALS
         out.extend(build_model.guide_lights(bpy.context.collection))
         out.extend(build_model.ramps(bpy.context.collection, name))
         out.append(build_model.multiplier_sign(bpy.context.collection))
+        # (The saved ones go first: the new take their names, which export looks for.)
+        for old in [o for o in bpy.data.objects if o.name.startswith('machine.')]:
+            bpy.data.objects.remove(old)
+        out.extend(machine.build(bpy.context.collection, build_model.Builder))
     for obj in objects:
         if obj.type != 'MESH':
             continue

@@ -8,7 +8,6 @@
 #include "nx_http.h"
 #include "nx_platform.h"
 
-#define BLOCK (256 * 1024)
 #define TRIES 4 /* without a byte more, before it is said */
 
 static void Set(NxFetch *f, NxGetState state)
@@ -35,13 +34,12 @@ int64_t NxFetch_FileSize(const char *path)
 
 bool NxFetch_Sum(NxFetch *f, FILE *file, NxSha256 *sha)
 {
-    static uint8_t block[BLOCK]; /* (one fetch runs at a time) */
     size_t n;
 
     NxSha256_Start(sha);
-    while (!NxFetch_Stopped(f) && (n = fread(block, 1, sizeof(block), file)) > 0)
+    while (!NxFetch_Stopped(f) && (n = fread(f->block, 1, sizeof(f->block), file)) > 0)
     {
-        NxSha256_Add(sha, block, n);
+        NxSha256_Add(sha, f->block, n);
         SDL_AtomicSet(&f->have, (int)((int64_t)sha->size < f->size ? (int64_t)sha->size : f->size));
     }
     return !NxFetch_Stopped(f) && !ferror(file);

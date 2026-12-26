@@ -103,7 +103,8 @@ into the series by topic when porting it back.
 ### Translations
 
 The game's texts are in `switch_port/texts/`, one file for each language beside `en.txt`, the
-reference; the Pokédex's entries are in `texts/dex/` and what each version changed in `texts/news/`.
+reference; the Pokédex's entries are in `texts/dex/` (`texts/dex_gb/` for Red and Blue's) and what each
+version changed in `texts/news/`.
 The comments in `en.txt` say what each text is for and which have to be short. Corrections from
 native speakers are very welcome: look at the screen you changed, upright too, since a longer word
 may not fit. `languages.txt` says how to add a language.

@@ -442,6 +442,13 @@ static void ComposeRow(const NxClassicFrame *f, const NxClassicView *v, int row,
         if (!(display & (0x100u << bg)) || (f->screenLayers & (1u << bg)) || first == last)
             continue;
         memset(l->bg[bg], 0, (size_t)width * sizeof(l->bg[bg][0]));
+        if (f->picture != NULL)
+        {
+            if (bg == 3)
+                memcpy(l->bg[bg] + first, f->picture + (y + f->layerY[bg]) * 256 + v->x + first + f->layerX[bg],
+                       (size_t)(last - first) * sizeof(l->bg[bg][0])), shown |= 1u << bg;
+            continue;
+        }
         if (bg != 2 && f->trees && !v->window)
         {
             uint16_t whole[256];

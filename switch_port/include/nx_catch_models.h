@@ -1,14 +1,15 @@
 /* Wild encounters' 3D models for the catch mode, one per species.
  * scripts/catch_models.py packs each from switch_port/assets/catch/NAME.glb
- * and NAME.json into its own entry of models.pack; the renderer loads only the encounter
- * on the board (src/nx_table.c, LoadCatchModel). */
+ * and NAME.json into its own entry of models.pack, and scripts/gb_catch_models.py
+ * those only the Game Boy's tables have, from assets/gb_catch/NAME.json; the
+ * renderer loads only the encounter on the board (src/nx_table.c, LoadCatchModel). */
 #pragma once
 
 #include <stdint.h>
 
 typedef struct
 {
-    uint16_t species; /* the game's species ID (include/constants/species.h) */
+    uint16_t species; /* the game's species ID (include/constants/species.h), or fe_gb.h's */
     uint16_t width, height; /* the RGB565 texture */
     const uint16_t *pixels;
     uint32_t vertexCount, indexCount;

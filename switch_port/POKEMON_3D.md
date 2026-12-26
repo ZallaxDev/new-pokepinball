@@ -4,14 +4,15 @@ Track each species once. A model can be ready on the board while its hatchling, 
 
 | Milestone | Done | Remaining | Scope |
 | --- | ---: | ---: | --- |
-| Source GLB in Git | 205 | 0 | All 205 species |
+| Source GLB in Git | 308 | 0 | All 205 species, and the 103 of the [Game Boy's 151](#red-and-blue) that are not among them |
 | [Egg hatchlings](#egg-hatchlings) | 32 | 0 | 26 on Ruby, 26 on Sapphire, 20 in both |
 | [Wild encounters](#wild-encounters) | 77 | 0 | 51 on Ruby, 51 on Sapphire, 25 in both |
+| [Game Boy's wild encounters](#red-and-blue) | 60 | 0 | Those of the old tables' 79 without a figure above |
 | [Special encounters](#special-encounters) | 7 | 0 | Latias, Latios, Jirachi and four guests |
 | [Bonus bosses](#bonus-bosses) | 3 | 0 | Kyogre, Groudon and Rayquaza |
 | [Bonus board Pokémon](#bonus-board-pokémon) | 7 | 0 | Those not caught there, with the three bosses above |
-| Pokédex | 205 | 0 | All groups, including the 86 [evolution-only species](#evolution-only) |
-| Cards | 205 | 0 | The boards' framed pictures, posed as the portraits |
+| Pokédex | 308 | 0 | All groups, including the 86 [evolution-only species](#evolution-only) and the Game Boy's 103 |
+| Cards | 308 | 0 | The boards' framed pictures, posed as the portraits |
 
 The capture total is **87 species** (all done) across wild, special and boss encounters. Egg catches are counted under Egg. Count a species once per milestone, after all applicable boxes are complete.
 
@@ -196,6 +197,45 @@ Those that live on a bonus board without being caught there. Every frame of thei
 | 127 | 340 | Whiscash | Ruby, Spheal | [Git](assets/boss/whiscash.glb) | ☑ | Ruby pond and Spheal delivery share all eleven poses · Ruby previews `whiscash` and `whiscashhit` |
 | 27 | 279 | Pelipper | Sapphire, Spheal | [Git](assets/boss/pelipper.glb) | ☑ | Pond, closed bill on both idle frames, open bill with painted mouth and tongue, grab and takeoff on Sapphire, shared flight frames 13–16 · preview `pelipper` |
 
+## The Game Boy's Red table
+
+Those that live on it. Three are not among this game's 205 species.
+
+| Game ID | National | Pokémon | GLB | Status | Notes |
+| ---: | ---: | --- | --- | --- | --- |
+| 83 | 100 | Voltorb | [Git](assets/boss/voltorb.glb) | ◐ | The three bumpers: at rest, leaning to each side, struck. The wild encounter's file; its salmon top is given the sprite's red |
+| 142 | 120 | Staryu | [Git](assets/boss/staryu.glb) | ◐ | The bumper that opens and shuts the roof: at rest, swaying, struck. The wild encounter's file |
+| — | 69 | Bellsprout | [Git](assets/boss/bellsprout.glb) | ◐ | Over the catch's hole: two of rest, its mouth opening, the ball swallowed, puffed up, thrown. The library's file, its textures not yet the lossless ones |
+| — | 50 | Diglett | [Git](assets/boss/diglett.glb) | ◐ | Eight: one lying out of each side's wall, which draws back from the ball, and three beside it that come up a blow each. The library's file, without its rocks; its textures not yet the lossless ones |
+| — | 132 | Ditto | [Git](assets/boss/ditto.glb) | ◐ | Shuts the way to the hole at the top left, in three sizes. The library's file, its textures not yet the lossless ones |
+
+Those of the Blue table.
+
+| Game ID | National | Pokémon | GLB | Status | Notes |
+| ---: | ---: | --- | --- | --- | --- |
+| — | 90 | Shellder | [Git](assets/boss/shellder.glb) | ◐ | The Blue table's three bumpers: still, leaning to each side, and shut when struck, as the old table draws it: tongue, eyes and pearl are hidden in it. The library's file, unchanged |
+| — | 79 | Slowpoke | [Git](assets/boss/slowpoke.glb) | ◐ | At the end of the left channel, where evolution starts: sitting whole on the island, its tail curled up. Its mouth is half open, opens wide for the ball, swallows it and spits it. The library's file, unchanged; its author is not known (MODELS.md) |
+| — | 91 | Cloyster | [Git](assets/boss/cloyster.glb) | ◐ | At the end of the right channel, the catch's: the two halves of its shell ajar, wide open, or shut on the ball. The library's file, unchanged |
+| — | 60 | Poliwag | [Git](assets/boss/poliwag.glb) | ◐ | On the cabinet, beside its button: its tail to a side; at a blow it jumps and lifts it to the count. The library's file, unchanged |
+| 157 | 54 | Psyduck | [Git](assets/boss/psyduck.glb) | ◐ | The right bumper: its head out of the wall, seen from behind; pushed in, then turned round to look. Head and shoulders keep their proportions; what its wall hides is folded in, and the pupils are drawn. The library's file, unchanged; its author is not known (MODELS.md) |
+
+Those of Red's bonus boards. All move: at rest, and at each blow.
+
+| Game ID | National | Pokémon | GLB | Status | Notes |
+| ---: | ---: | --- | --- | --- | --- |
+| — | 51 | Dugtrio | [Git](assets/boss/dugtrio.glb) | ◐ | Comes out at the top once every Diglett is down: three heads, then two, one and the empty mound; the heads that are gone are left out of the mesh. The library's file, unchanged; its author is not known (MODELS.md). Its heads sway, and the ones left flinch as another goes down. |
+| — | 92 | Gastly | [Git](assets/boss/gastly.glb) | ◐ | Its see-through gas is drawn solid, in pale lilac; the head larger in it, as in the Pokédex, and without one loose curl. The library's file, unchanged. It bobs, its gas swelling; struck, it is thrown back. |
+| — | 93 | Haunter | [Git](assets/boss/haunter.glb) | ◐ | Leaning back, so that its face is seen. The Pokédex's colours. The library's file, unchanged. Its hands close and open; struck, they fly apart. |
+| — | 94 | Gengar | [Git](assets/boss/gengar.glb) | ◐ | A little more purple than its file. The library's file, unchanged; its author is not known (MODELS.md). Arms half lowered; it walks from foot to foot, and a blow opens its mouth and lifts its arms. |
+| — | 150 | Mewtwo | [Git](assets/boss/mewtwo.glb) | ◐ | Standing as in the Pokédex. The library's file without its animations, which were 7.5 of its 7.6 MB: mesh, skin and pictures are the same bytes. It floats, its tail in an S; hands up to make the orbs; it recoils from a blow, and falls back beaten. |
+
+Those of Blue's bonus boards, besides Mewtwo.
+
+| Game ID | National | Pokémon | GLB | Status | Notes |
+| ---: | ---: | --- | --- | --- | --- |
+| — | 52 | Meowth | [Git](assets/boss/meowth.glb) | ◐ | Runs in two strides, mirrored to the right; thrown back by a blow; sits and waves. Its shut eyes are its own sheet's. The library's file, unchanged; its author is not known (MODELS.md) |
+| — | 86 | Seel | [Git](assets/boss/seel.glb) | ◐ | Its head out of the water, struck, and swimming under it, where it is drawn as one flat blue shape. The library's file, unchanged, with a redder tongue; its author is not known (MODELS.md) |
+
 ## Evolution only
 
 Track the Pokédex view here. These species do not use the egg or direct capture encounter slots.
@@ -288,3 +328,115 @@ Track the Pokédex view here. These species do not use the egg or direct capture
 | 188 | 373 | Salamence | [Git](assets/dex/salamence.glb) | — | — | ☑ |  |
 | 190 | 375 | Metang | [Git](assets/dex/metang.glb) | — | — | ☑ |  |
 | 191 | 376 | Metagross | [Git](assets/dex/metagross.glb) | — | — | ☑ |  |
+
+## Red and Blue
+
+The 151 of the Game Boy's Pokémon Pinball, on the Red table's cards and in its Pokédex. 48 of them are in this game too and keep the model and the card they have in the tables above. These are the other 103: the library's file with its [lossless textures](RUBY_3D.md#finding-the-source-assets) (Bulbasaur's keeps the library's own: its original has other pictures). Their portraits, which the cards are posed as, come from that game's ROM (`PINBALL_GB_ROM=FILE pose_card.py ...`).
+
+Of the 79 that can be caught on those tables, 19 have the figure they have on Ruby and Sapphire's boards. The other 60 are posed after that game's sprite in `assets/gb_catch` ([how](RUBY_3D.md#the-game-boys-wild-encounters)): the 56 marked below, and Sandshrew (Blue), Zubat, Oddish and Horsea, which this game only hatches. The rest are never met on a board.
+
+| Game ID | National | Pokémon | GLB | Capture | Pokédex | Card | Notes |
+| ---: | ---: | --- | --- | --- | --- | --- | --- |
+| — | 001 | Bulbasaur | [Git](assets/dex/bulbasaur.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 002 | Ivysaur | [Git](assets/dex/ivysaur.glb) | — | ☑ | ☑ |  |
+| — | 003 | Venusaur | [Git](assets/dex/venusaur.glb) | — | ☑ | ☑ | Card: the flower and the leaves are smaller than drawn. |
+| — | 004 | Charmander | [Git](assets/dex/charmander.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 005 | Charmeleon | [Git](assets/dex/charmeleon.glb) | — | ☑ | ☑ |  |
+| — | 006 | Charizard | [Git](assets/dex/charizard.glb) | — | ☑ | ☑ |  |
+| — | 007 | Squirtle | [Git](assets/dex/squirtle.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 008 | Wartortle | [Git](assets/dex/wartortle.glb) | — | ☑ | ☑ |  |
+| — | 009 | Blastoise | [Git](assets/dex/blastoise.glb) | — | ☑ | ☑ |  |
+| — | 010 | Caterpie | [Git](assets/dex/caterpie.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 011 | Metapod | [Git](assets/dex/metapod.glb) | — | ☑ | ☑ |  |
+| — | 012 | Butterfree | [Git](assets/dex/butterfree.glb) | — | ☑ | ☑ |  |
+| — | 013 | Weedle | [Git](assets/dex/weedle.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 014 | Kakuna | [Git](assets/dex/kakuna.glb) | — | ☑ | ☑ |  |
+| — | 015 | Beedrill | [Git](assets/dex/beedrill.glb) | — | ☑ | ☑ |  |
+| — | 016 | Pidgey | [Git](assets/dex/pidgey.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 017 | Pidgeotto | [Git](assets/dex/pidgeotto.glb) | — | ☑ | ☑ | Card: the beak is seen, the portrait hides it. |
+| — | 018 | Pidgeot | [Git](assets/dex/pidgeot.glb) | — | ☑ | ☑ |  |
+| — | 019 | Rattata | [Git](assets/dex/rattata.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 020 | Raticate | [Git](assets/dex/raticate.glb) | — | ☑ | ☑ |  |
+| — | 021 | Spearow | [Git](assets/dex/spearow.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 022 | Fearow | [Git](assets/dex/fearow.glb) | — | ☑ | ☑ | Card: the wing is one smooth sheet, not the portrait's fan of feathers. |
+| — | 023 | Ekans | [Git](assets/dex/ekans.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 024 | Arbok | [Git](assets/dex/arbok.glb) | — | ☑ | ☑ |  |
+| — | 029 | Nidoran♀ | [Git](assets/dex/nidoran_f.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 030 | Nidorina | [Git](assets/dex/nidorina.glb) | — | ☑ | ☑ |  |
+| — | 031 | Nidoqueen | [Git](assets/dex/nidoqueen.glb) | — | ☑ | ☑ |  |
+| — | 032 | Nidoran♂ | [Git](assets/dex/nidoran_m.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 033 | Nidorino | [Git](assets/dex/nidorino.glb) | — | ☑ | ☑ |  |
+| — | 034 | Nidoking | [Git](assets/dex/nidoking.glb) | — | ☑ | ☑ |  |
+| — | 035 | Clefairy | [Git](assets/dex/clefairy.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 036 | Clefable | [Git](assets/dex/clefable.glb) | — | ☑ | ☑ |  |
+| — | 046 | Paras | [Git](assets/dex/paras.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 047 | Parasect | [Git](assets/dex/parasect.glb) | — | ☑ | ☑ |  |
+| — | 048 | Venonat | [Git](assets/dex/venonat.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 049 | Venomoth | [Git](assets/dex/venomoth.glb) | — | ☑ | ☑ |  |
+| — | 050 | Diglett | [Git](assets/boss/diglett.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 051 | Dugtrio | [Git](assets/dex/dugtrio.glb) | — | ☑ | ☑ |  |
+| — | 052 | Meowth | [Git](assets/dex/meowth.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 053 | Persian | [Git](assets/dex/persian.glb) | — | ☑ | ☑ | Card: the tail does not curl in a spiral. |
+| — | 056 | Mankey | [Git](assets/dex/mankey.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 057 | Primeape | [Git](assets/dex/primeape.glb) | — | ☑ | ☑ |  |
+| — | 058 | Growlithe | [Git](assets/dex/growlithe.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 059 | Arcanine | [Git](assets/dex/arcanine.glb) | — | ☑ | ☑ |  |
+| — | 060 | Poliwag | [Git](assets/dex/poliwag.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 061 | Poliwhirl | [Git](assets/dex/poliwhirl.glb) | — | ☑ | ☑ | Card: the model's hand is a mitten, the portrait's has its fingers open. |
+| — | 062 | Poliwrath | [Git](assets/dex/poliwrath.glb) | — | ☑ | ☑ | Card: the crossed arms rest on the belly, one hand loose. |
+| — | 069 | Bellsprout | [Git](assets/boss/bellsprout.glb) | ☑ Blue | ☑ | ☑ | Card: the stem is thicker and arcs less than drawn. |
+| — | 070 | Weepinbell | [Git](assets/dex/weepinbell.glb) | — | ☑ | ☑ |  |
+| — | 071 | Victreebel | [Git](assets/dex/victreebel.glb) | — | ☑ | ☑ |  |
+| — | 077 | Ponyta | [Git](assets/dex/ponyta.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 078 | Rapidash | [Git](assets/dex/rapidash.glb) | — | ☑ | ☑ | Card: the flames have no curls and leave the lower corner empty. |
+| — | 079 | Slowpoke | [Git](assets/dex/slowpoke.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 080 | Slowbro | [Git](assets/dex/slowbro.glb) | — | ☑ | ☑ |  |
+| — | 083 | Farfetch'd | [Git](assets/dex/farfetchd.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 086 | Seel | [Git](assets/dex/seel.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 087 | Dewgong | [Git](assets/dex/dewgong.glb) | — | ☑ | ☑ |  |
+| — | 090 | Shellder | [Git](assets/dex/shellder.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 091 | Cloyster | [Git](assets/dex/cloyster.glb) | — | ☑ | ☑ |  |
+| — | 092 | Gastly | [Git](assets/dex/gastly.glb) | ☑ Red | ☑ | ☑ | The gas is solid curls; purple where the portrait is black. |
+| — | 093 | Haunter | [Git](assets/dex/haunter.glb) | — | ☑ | ☑ | Card: the fingers do not fold as drawn. |
+| — | 094 | Gengar | [Git](assets/dex/gengar.glb) | — | ☑ | ☑ |  |
+| — | 095 | Onix | [Git](assets/dex/onix.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 096 | Drowzee | [Git](assets/dex/drowzee.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 097 | Hypno | [Git](assets/dex/hypno.glb) | — | ☑ | ☑ |  |
+| — | 098 | Krabby | [Git](assets/dex/krabby.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 099 | Kingler | [Git](assets/dex/kingler.glb) | — | ☑ | ☑ |  |
+| — | 102 | Exeggcute | [Git](assets/dex/exeggcute.glb) | ☑ Blue | ☑ | ☑ | Card: the front egg is no larger than the others. |
+| — | 103 | Exeggutor | [Git](assets/dex/exeggutor.glb) | — | ☑ | ☑ |  |
+| — | 104 | Cubone | [Git](assets/dex/cubone.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 105 | Marowak | [Git](assets/dex/marowak.glb) | — | ☑ | ☑ |  |
+| — | 106 | Hitmonlee | [Git](assets/dex/hitmonlee.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 107 | Hitmonchan | [Git](assets/dex/hitmonchan.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 108 | Lickitung | [Git](assets/dex/lickitung.glb) | ☑ Red | ☑ | ☑ | Card: the tongue curls up, without the portrait's spiral. |
+| — | 113 | Chansey | [Git](assets/dex/chansey.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 114 | Tangela | [Git](assets/dex/tangela.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 115 | Kangaskhan | [Git](assets/dex/kangaskhan.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 122 | Mr. Mime | [Git](assets/dex/mr_mime.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 123 | Scyther | [Git](assets/dex/scyther.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 124 | Jynx | [Git](assets/dex/jynx.glb) | ☑ Red · ☑ Blue | ☑ | ☑ | Card: hands at the waist instead of crossed arms, lips a little open. |
+| — | 125 | Electabuzz | [Git](assets/dex/electabuzz.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 126 | Magmar | [Git](assets/dex/magmar.glb) | ☑ Blue | ☑ | ☑ | Card: the flames of the head are smaller than drawn. |
+| — | 128 | Tauros | [Git](assets/dex/tauros.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 131 | Lapras | [Git](assets/dex/lapras.glb) | ☑ Blue | ☑ | ☑ | Card: the mouth stays closed, the model has no jaw. |
+| — | 132 | Ditto | [Git](assets/boss/ditto.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 133 | Eevee | [Git](assets/dex/eevee.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 134 | Vaporeon | [Git](assets/dex/vaporeon.glb) | — | ☑ | ☑ |  |
+| — | 135 | Jolteon | [Git](assets/dex/jolteon.glb) | — | ☑ | ☑ |  |
+| — | 136 | Flareon | [Git](assets/dex/flareon.glb) | — | ☑ | ☑ |  |
+| — | 137 | Porygon | [Git](assets/dex/porygon.glb) | ☑ Blue | ☑ | ☑ |  |
+| — | 138 | Omanyte | [Git](assets/dex/omanyte.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 139 | Omastar | [Git](assets/dex/omastar.glb) | — | ☑ | ☑ |  |
+| — | 140 | Kabuto | [Git](assets/dex/kabuto.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 141 | Kabutops | [Git](assets/dex/kabutops.glb) | — | ☑ | ☑ |  |
+| — | 143 | Snorlax | [Git](assets/dex/snorlax.glb) | ☑ Red | ☑ | ☑ | Card: the tongue lies at the bottom of the mouth. |
+| — | 144 | Articuno | [Git](assets/dex/articuno.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 145 | Zapdos | [Git](assets/dex/zapdos.glb) | ☑ Red | ☑ | ☑ |  |
+| — | 146 | Moltres | [Git](assets/dex/moltres.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 147 | Dratini | [Git](assets/dex/dratini.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |
+| — | 148 | Dragonair | [Git](assets/dex/dragonair.glb) | — | ☑ | ☑ |  |
+| — | 149 | Dragonite | [Git](assets/dex/dragonite.glb) | — | ☑ | ☑ |  |
+| — | 150 | Mewtwo | [Git](assets/dex/mewtwo.glb) | ☑ Red · ☑ Blue | ☑ | ☑ | Card: without the two fists under the chin. |
+| — | 151 | Mew | [Git](assets/dex/mew.glb) | ☑ Red · ☑ Blue | ☑ | ☑ |  |

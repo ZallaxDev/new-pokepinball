@@ -1,20 +1,71 @@
 Pokemon Pinball port: changes to pret/pokepinballrs 33ad42e8f2afca891831f03179820b96a3fdef6a, board hooks.
 Written by switch_port/scripts/upstream_patches.py; applied by switch_port/scripts/upstream_bootstrap.py.
 
+diff --git a/src/all_board_mode_change_and_debug_menu.c b/src/all_board_mode_change_and_debug_menu.c
+index e71474a4abd4ffc2b08f990372c1eda33048e6aa..5af6fc60ca891cf17f18a0f3b24eb3a2295bcd3d 100644
+--- a/src/all_board_mode_change_and_debug_menu.c
++++ b/src/all_board_mode_change_and_debug_menu.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ #include "constants/mem_layout/shared.h"
+@@ -254,7 +255,7 @@ void EndOfBallSequence(void)
+             gCurrentPinballGame->boardCollisionConfigChanged = FALSE;
+             if (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_BOSS_HOLE_ACTIVE)
+             {
+-                switch (gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT)
++                switch (BONUS_CHANCE_STAGE)
+                 {
+                 case BONUS_STAGE_LOOP_START:
+                 case BONUS_STAGE_LOOP_FIRST_BOSS_CLEARED:
 diff --git a/src/all_board_pinball_game_main.c b/src/all_board_pinball_game_main.c
-index f9f3368bdbebd46411b17e59aee6c96def3fa5f3..540d84d6d66ce55cc2883866184928ea97d35757 100644
+index f9f3368bdbebd46411b17e59aee6c96def3fa5f3..709c2f372020ac8e0f664bcb70635113890d563c 100644
 --- a/src/all_board_pinball_game_main.c
 +++ b/src/all_board_pinball_game_main.c
-@@ -1,5 +1,8 @@
+@@ -1,5 +1,9 @@
  #include "global.h"
  #include "main.h"
++#include "gb_table.h"
 +#ifdef PORTABLE
 +#include "variables.h"
 +#endif
  #include "m4a.h"
  #include "constants/ereader.h"
  #include "constants/fields.h"
-@@ -863,13 +866,23 @@ void PinballGame_State3_4B20C(void)
+@@ -91,6 +95,10 @@ void PinballGame_State0_49ED4(void)
+     else
+         loadMode = LOAD_MODE_BONUS_FIELD;
+ 
++#ifdef PORTABLE
++    if (loadMode == LOAD_MODE_CONTINUE_FROM_SAVE || loadMode == LOAD_MODE_1)
++        GbTable_Choose(loadMode == LOAD_MODE_CONTINUE_FROM_SAVE);
++#endif
+     switch (loadMode)
+     {
+     case LOAD_MODE_CONTINUE_FROM_SAVE:
+@@ -178,7 +186,7 @@ void PinballGame_State0_49ED4(void)
+     gBoardConfig.caughtSpeciesCount = 0;
+     for (j = 0; j < NUM_SPECIES; j++)
+     {
+-        if (gMain_saveData.pokedexFlags[j] > SPECIES_DEX_SHARED_AND_SEEN)
++        if (DEX_FLAGS[j] > SPECIES_DEX_SHARED_AND_SEEN)
+             gBoardConfig.caughtSpeciesCount++;
+     }
+ 
+@@ -356,7 +364,7 @@ void SetBallPositionForBonusReturn(void)
+     {
+     case BONUS_RETURN_LOCATION_CENTER_KICKOUT:
+         gCurrentPinballGame->ball->positionQ0.x = 119;
+-        gCurrentPinballGame->ball->positionQ0.y = 279;
++        gCurrentPinballGame->ball->positionQ0.y = CENTER_HOLE_Y;
+         gCurrentPinballGame->ball->velocity.x = 0;
+         gCurrentPinballGame->ball->velocity.y = 0;
+         gCurrentPinballGame->ball->spinSpeed = 0;
+@@ -863,13 +871,23 @@ void PinballGame_State3_4B20C(void)
          }
          else if (gMain.eReaderBonuses[EREADER_DX_MODE_CARD] || gMain.eReaderBonuses[EREADER_RUIN_AREA_CARD])
          {
@@ -39,10 +90,167 @@ index f9f3368bdbebd46411b17e59aee6c96def3fa5f3..540d84d6d66ce55cc2883866184928ea
      }
  
 diff --git a/src/all_board_portrait_display.c b/src/all_board_portrait_display.c
-index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41fbfeda39 100644
+index bc7251e90a90cc5527562f583658b3fe4ecf6436..cc945f84689ffd3e0b33c8ca8de772fc2ac614ab 100644
 --- a/src/all_board_portrait_display.c
 +++ b/src/all_board_portrait_display.c
-@@ -238,7 +238,7 @@ void UpdatePortraitSpritePositions(void)
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/board/center_screen_states.h"
+ #include "constants/board/main_board.h"
+ 
+@@ -18,6 +19,29 @@ extern const s16 gRouletteOutcomeFrameOffsets[];
+ extern const Palette *gMonPortraitGroupPals[];
+ extern const u8 *gMonPortraitGroupGfx[];
+ 
++#ifdef PORTABLE
++// Who waits on the next bonus board.
++static void LoadGbBonusPortrait(s16 picIx)
++{
++    u16 index = GbBonus_NextSpecies() - 1;
++
++    gCurrentPinballGame->portraitGfxIndex[picIx] = index;
++    DmaCopy16(3, GbSpecies_PortraitGfx(index),
++        OBJ_VRAM_ADDR_PORTRAIT0_TILES + picIx * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
++    DmaCopy16(3, GbSpecies_PortraitPal(index), OBJ_PLTT_SLOT(gPortraitPaletteSlots[picIx]), PLTT_SLOT_SIZE);
++}
++
++bool8 IsGbBonusPortrait(s16 displayMode, s16 picIx)
++{
++    if (!gGbTable)
++        return FALSE;
++    if (displayMode == PORTRAIT_STATE_ROULETTE_OUTCOME)
++        return gCurrentPinballGame->prizeId == PRIZE_START_BONUS_MODE_DUSKULL;
++    return (displayMode == PORTRAIT_STATE_ROULETTE_WHEEL || displayMode == PORTRAIT_STATE_CONFIRMATION_PROMPT)
++        && gCurrentPinballGame->modeOutcomeValues[picIx] == PRIZE_START_BONUS_MODE_DUSKULL;
++}
++#endif
++
+ /*
+     File is used for the center screen display on the main board.
+     Can contain travel location picture, catch mon, roulette wheel.
+@@ -41,10 +65,10 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+     case PORTRAIT_STATE_CURRENT_LOCATION:
+         gCurrentPinballGame->creatureOamPriority = 3;
+         gCurrentPinballGame->portraitGfxIndex[picIx] = gCurrentPinballGame->areaRoulettePortraitIndex[picIx];
+-        DmaCopy16(3, gLocationPortraitGfx[gCurrentPinballGame->portraitGfxIndex[picIx]],
++        DmaCopy16(3, AREA_PORTRAIT_GFX(gCurrentPinballGame->portraitGfxIndex[picIx]),
+             OBJ_VRAM_ADDR_PORTRAIT0_TILES + picIx * SIZE_OF_VRAM_PORTRAIT_TILES, SIZE_OF_VRAM_PORTRAIT_TILES);
+         index = gCurrentPinballGame->areaRoulettePortraitIndex[picIx] * 0x10;
+-        DmaCopy16(3, &gLocation_Pals[index], OBJ_PLTT_SLOT(gPortraitPaletteSlots[picIx]), PLTT_SLOT_SIZE);
++        DmaCopy16(3, AREA_PORTRAIT_PAL(index), OBJ_PLTT_SLOT(gPortraitPaletteSlots[picIx]), PLTT_SLOT_SIZE);
+         break;
+     case PORTRAIT_STATE_SLOT_START_CARD:
+         ptr = gShopItemData[START_SLOT_CARD];
+@@ -55,6 +79,13 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+         DmaCopy16(3, &gPortraitAnim_Pals[index], OBJ_PLTT_SLOT(gPortraitPaletteSlots[picIx]), PLTT_SLOT_SIZE);
+         break;
+     case PORTRAIT_STATE_ROULETTE_WHEEL:
++#ifdef PORTABLE
++        if (IsGbBonusPortrait(displayMode, picIx))
++        {
++            LoadGbBonusPortrait(picIx);
++            break;
++        }
++#endif
+         ptr = gShopItemData[gCurrentPinballGame->modeOutcomeValues[picIx]];
+         gCurrentPinballGame->portraitGfxIndex[picIx] = ptr[0];
+         index = ptr[2] * 0x10;
+@@ -66,39 +97,39 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+         gCurrentPinballGame->portraitGfxIndex[picIx] = gCurrentPinballGame->currentSpecies;
+         DmaCopy16(
+             3,
+-            gMonPortraitGroupGfx[gCurrentPinballGame->portraitGfxIndex[picIx] / 15] + (gCurrentPinballGame->portraitGfxIndex[picIx] % 15) * SIZE_OF_VRAM_PORTRAIT_TILES,
++            MON_PORTRAIT_GFX(gCurrentPinballGame->portraitGfxIndex[picIx]),
+             OBJ_VRAM_ADDR_PORTRAIT0_TILES + picIx * 24, // BUG: missing * 0x20; but picIx will always be 0 here.
+             SIZE_OF_VRAM_PORTRAIT_TILES);
+         DmaCopy16(
+             3,
+-            gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[picIx] / 15][gCurrentPinballGame->portraitGfxIndex[picIx] % 15],
++            MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]),
+             OBJ_PLTT_SLOT(PAL_IX_CATCH_MON),
+             PLTT_SLOT_SIZE);
+-        DmaCopy16(3, gMonPortraitGroupPals[0][15], OBJ_PLTT_SLOT(PAL_IX_MON_SHADOW_PORTRAIT), PLTT_SLOT_SIZE);
++        DmaCopy16(3, MON_SHADOW_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]), OBJ_PLTT_SLOT(PAL_IX_MON_SHADOW_PORTRAIT), PLTT_SLOT_SIZE);
+         break;
+     case PORTRAIT_STATE_EVO_PREVIEW:
+         if (gCurrentPinballGame->evoChainPosition > 0)
+         {
+-            if (gMain_saveData.pokedexFlags[gCurrentPinballGame->evoTargetSpecies] == SPECIES_DEX_UNSEEN)
++            if (DEX_FLAGS[gCurrentPinballGame->evoTargetSpecies] == SPECIES_DEX_UNSEEN)
+             {
+                 gCurrentPinballGame->portraitGfxIndex[picIx] = SPECIES_NONE;
+                 DmaCopy16(
+                     3,
+-                    gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[picIx] / 15][gCurrentPinballGame->portraitGfxIndex[picIx] % 15],
++                    MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]),
+                     OBJ_PLTT_SLOT(PAL_IX_CATCH_MON),
+                     PLTT_SLOT_SIZE);
+             }
+-            else if (gMain_saveData.pokedexFlags[gCurrentPinballGame->evoTargetSpecies] < SPECIES_DEX_CAUGHT)
++            else if (DEX_FLAGS[gCurrentPinballGame->evoTargetSpecies] < SPECIES_DEX_CAUGHT)
+             {
+                 gCurrentPinballGame->portraitGfxIndex[picIx] = gCurrentPinballGame->evoTargetSpecies;
+-                DmaCopy16(3, gMonPortraitGroupPals[0][15], OBJ_PLTT_SLOT(PAL_IX_CATCH_MON), PLTT_SLOT_SIZE);
++                DmaCopy16(3, MON_SHADOW_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]), OBJ_PLTT_SLOT(PAL_IX_CATCH_MON), PLTT_SLOT_SIZE);
+             }
+             else
+             {
+                 gCurrentPinballGame->portraitGfxIndex[picIx] = gCurrentPinballGame->evoTargetSpecies;
+                 DmaCopy16(
+                     3,
+-                    gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[picIx] / 15][gCurrentPinballGame->portraitGfxIndex[picIx] % 15],
++                    MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]),
+                     OBJ_PLTT_SLOT(PAL_IX_CATCH_MON),
+                     PLTT_SLOT_SIZE);
+             }
+@@ -108,14 +139,14 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+             gCurrentPinballGame->portraitGfxIndex[picIx] = gCurrentPinballGame->currentSpecies;
+             DmaCopy16(
+                 3,
+-                gMonPortraitGroupPals[gCurrentPinballGame->portraitGfxIndex[picIx] / 15][gCurrentPinballGame->portraitGfxIndex[picIx] % 15],
++                MON_PORTRAIT_PAL(gCurrentPinballGame->portraitGfxIndex[picIx]),
+                 OBJ_PLTT_SLOT(PAL_IX_MON_PORTRAIT),
+                 PLTT_SLOT_SIZE);
+         }
+ 
+         DmaCopy16(
+             3,
+-            gMonPortraitGroupGfx[gCurrentPinballGame->portraitGfxIndex[picIx] / 15] + (gCurrentPinballGame->portraitGfxIndex[picIx] % 15) * SIZE_OF_VRAM_PORTRAIT_TILES,
++            MON_PORTRAIT_GFX(gCurrentPinballGame->portraitGfxIndex[picIx]),
+             OBJ_VRAM_ADDR_PORTRAIT0_TILES + picIx * 24, // BUG: missing * 0x20; but picIx will always be 0 here.
+             SIZE_OF_VRAM_PORTRAIT_TILES);
+         break;
+@@ -173,6 +204,13 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+         }
+         break;
+     case PORTRAIT_STATE_CONFIRMATION_PROMPT:
++#ifdef PORTABLE
++        if (IsGbBonusPortrait(displayMode, picIx))
++        {
++            LoadGbBonusPortrait(picIx);
++            break;
++        }
++#endif
+         // TODO: fake match
+         ptr2 = ptr = gShopItemData[gCurrentPinballGame->modeOutcomeValues[picIx]];
+         gCurrentPinballGame->portraitGfxIndex[picIx] = *(ptr2 += (gCurrentPinballGame->portraitCycleFrame % 48) / 24);
+@@ -182,6 +220,13 @@ void LoadPortraitGraphics(s16 displayMode, s16 picIx)
+         DmaCopy16(3, &gPortraitAnim_Pals[index], OBJ_PLTT_SLOT(gPortraitPaletteSlots[picIx]), PLTT_SLOT_SIZE);
+         break;
+     case PORTRAIT_STATE_ROULETTE_OUTCOME:
++#ifdef PORTABLE
++        if (IsGbBonusPortrait(displayMode, picIx))
++        {
++            LoadGbBonusPortrait(picIx);
++            break;
++        }
++#endif
+         // TODO: fake match
+         ptr2 = ptr = gShopItemData[gCurrentPinballGame->prizeId];
+         gCurrentPinballGame->portraitGfxIndex[picIx] = *(ptr2 += gRouletteOutcomeFrameOffsets[gCurrentPinballGame->outcomeFrameCounter / 12]);
+@@ -238,7 +283,7 @@ void UpdatePortraitSpritePositions(void)
      group->baseY = var1;
      gCurrentPinballGame->rouletteBasePos.x = baseX;
      gCurrentPinballGame->rouletteBasePos.y = group->baseY;
@@ -51,7 +259,7 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
          group->baseY = 200;
  
      for (i = 0; i < 6; i++)
-@@ -255,7 +255,7 @@ void UpdatePortraitSpritePositions(void)
+@@ -255,7 +300,7 @@ void UpdatePortraitSpritePositions(void)
          group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1];
          group->baseX = baseX;
          group->baseY = var1 - 0x20;
@@ -60,7 +268,7 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
              group->baseY = 180;
  
          for (i = 0; i < 6; i++)
-@@ -269,7 +269,7 @@ void UpdatePortraitSpritePositions(void)
+@@ -269,7 +314,7 @@ void UpdatePortraitSpritePositions(void)
          group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM];
          group->baseX = baseX;
          group->baseY = 267 - gCurrentPinballGame->cameraYOffset;
@@ -69,7 +277,7 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
              group->baseY = 200;
  
          for (i = 0; i < 6; i++)
-@@ -282,7 +282,7 @@ void UpdatePortraitSpritePositions(void)
+@@ -282,7 +327,7 @@ void UpdatePortraitSpritePositions(void)
          group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM];
          group->baseX = baseX;
          group->baseY = 333 - gCurrentPinballGame->cameraYOffset;
@@ -78,7 +286,7 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
              group->baseY = 200;
  
          for (i = 0; i < 6; i++)
-@@ -296,7 +296,7 @@ void UpdatePortraitSpritePositions(void)
+@@ -296,7 +341,7 @@ void UpdatePortraitSpritePositions(void)
      group = gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_PORTRAIT_BORDERS];
      group->baseX = baseX - 8;
      group->baseY = var2 - 8;
@@ -87,7 +295,7 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
          group->baseY = 200;
  
      for (i = 0; i < 6; i++)
-@@ -326,7 +326,7 @@ void ClampPortraitSpritesToOffscreen(void)
+@@ -326,7 +371,7 @@ void ClampPortraitSpritesToOffscreen(void)
  
          group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1];
          group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
@@ -97,10 +305,28 @@ index bc7251e90a90cc5527562f583658b3fe4ecf6436..5acecb61ab407cc74c6975ed09069c41
  
          for (i = 0; i < 6; i++)
 diff --git a/src/all_board_process0_sprite_init.c b/src/all_board_process0_sprite_init.c
-index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed19f57c86 100644
+index 60983f79224e2d92df98b82b9cf5325f444b6924..313c2737949352879b955481d1d658486c68f975 100644
 --- a/src/all_board_process0_sprite_init.c
 +++ b/src/all_board_process0_sprite_init.c
-@@ -46,20 +46,20 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ 
+ // Rom_2 data
+ extern const struct SpriteSetTableEntry gFieldSpriteSets[];
+@@ -28,6 +29,10 @@ void InitFrameProcess0_DefaultSpriteState_RubyBoard(void)
+     group->active = TRUE;
+     gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;
+     gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;
++#ifdef PORTABLE
++    if (gGbTable)
++        GbRed_HideSprites();
++#endif
+     LoadSpriteSets(
+         gFieldSpriteSets[gMain.selectedField].spriteSets,
+         gFieldSpriteSets[gMain.selectedField].numSpriteSets,
+@@ -46,20 +51,20 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
          gMain.spriteGroups[i].active = FALSE;
  
      gCurrentPinballGame->randomSpriteVariantSeed = gMain.systemFrameCount % 25;
@@ -124,7 +350,7 @@ index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed
      {
          gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;
          gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;
-@@ -70,22 +70,22 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
+@@ -70,22 +75,22 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
              gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;
      }
  
@@ -151,7 +377,18 @@ index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed
      {
          gMain.spriteGroups[SG_RUBY_SPOINK_LAUNCHER].active = TRUE;
          gMain.spriteGroups[SG_RUBY_PIKACHU_KICKBACK_ENTITY].active = TRUE;
-@@ -139,26 +139,26 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+@@ -94,6 +99,10 @@ void UpdateFrameProcess0_DefaultSpriteState_RubyBoard(void)
+         gMain.spriteGroups[SG_MAIN_BOARD_RIGHT_FLIPPER].active = TRUE;
+     }
+ 
++#ifdef PORTABLE
++    if (gGbTable)
++        GbRed_HideSprites();
++#endif
+     LoadSpriteSets(
+         gFieldSpriteSets[gMain.selectedField].spriteSets,
+         gFieldSpriteSets[gMain.selectedField].numSpriteSets,
+@@ -139,26 +148,26 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
      gMain.spriteGroups[SG_MAIN_BOARD_LEFT_FLIPPER].active = FALSE;
      gMain.spriteGroups[SG_MAIN_BOARD_RIGHT_FLIPPER].active = FALSE;
      gCurrentPinballGame->randomSpriteVariantSeed = gMain.systemFrameCount % 25;
@@ -183,7 +420,7 @@ index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed
      {
          gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;
          gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;
-@@ -166,7 +166,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+@@ -166,7 +175,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
          gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;
          gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;
      }
@@ -192,7 +429,7 @@ index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed
      {
          gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;
          gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;
-@@ -176,7 +176,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
+@@ -176,7 +185,7 @@ void UpdateFrameProcess0_DefaultSpriteState_SapphireBoard(void)
          gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;
          gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;
      }
@@ -201,6 +438,55 @@ index 60983f79224e2d92df98b82b9cf5325f444b6924..fee62732910805dbd135aafc282e36ed
      {
          gMain.spriteGroups[SG_SAPPHIRE_SPOINK_LAUNCHER].active = TRUE;
          gMain.spriteGroups[SG_SAPPHIRE_PIKACHU_KICKBACK_ENTITY].active = TRUE;
+diff --git a/src/all_board_process2.c b/src/all_board_process2.c
+index e2c57c59b5489b154e89dd31d08bdde35d4e9ab8..2107a31ac4296c844e93d8c6d2239bca77b244e2 100644
+--- a/src/all_board_process2.c
++++ b/src/all_board_process2.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ #include "constants/board/main_board.h"
+@@ -497,6 +498,11 @@ void ProcessBonusBoardBallDrain(void)
+     {
+         ballStates->velocity.x = 0;
+         gCurrentPinballGame->ball->velocity.y = 0;
++#ifdef PORTABLE
++        if (ON_GB_BONUS && GbBonus_BallLost())
++            ;
++        else
++#endif
+         if (gMain.modeChangeFlags & MODE_CHANGE_EXPIRED_BONUS)
+         {
+             gCurrentPinballGame->returnToMainBoardFlag = TRUE;
+@@ -527,6 +533,10 @@ void ProcessBonusBoardBallDrain(void)
+ void ResetBoardStateOnDeath(void)
+ {
+     gCurrentPinballGame->stageTimer = 10199;
++#ifdef PORTABLE
++    if (gGbTable)
++        GbRed_BallLost();
++#endif
+ 
+     if (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_BONUS_HOLE_ACTIVE)
+         gCurrentPinballGame->boardSubState = BONUS_HOLE_SUBSTATE_START_CLOSING;
+@@ -539,8 +549,11 @@ void ResetBoardStateOnDeath(void)
+     if (gCurrentPinballGame->boardState == MAIN_BOARD_STATE_EVO_MODE)
+         gCurrentPinballGame->boardSubState = EVOLUTION_SUBSTATE_END_EVO_PHASE;
+ 
+-    gCurrentPinballGame->allHolesLit = FALSE;
+-    gCurrentPinballGame->holeIndicators[0] = FALSE;
++    if (!KEEPS_SLOT)
++    {
++        gCurrentPinballGame->allHolesLit = FALSE;
++        gCurrentPinballGame->holeIndicators[0] = FALSE;
++    }
+     gCurrentPinballGame->holeIndicators[1] = gCurrentPinballGame->holeIndicators[0];
+     gCurrentPinballGame->holeIndicators[2] = gCurrentPinballGame->holeIndicators[0];
+     gCurrentPinballGame->holeIndicators[3] = gCurrentPinballGame->holeIndicators[0];
 diff --git a/src/all_board_process4.c b/src/all_board_process4.c
 index e30170b7942bdbd3bce73ed0d42488183f6a37c7..2078e78d1eb58a837cdc5e1f870b46095ad123f0 100644
 --- a/src/all_board_process4.c
@@ -214,11 +500,96 @@ index e30170b7942bdbd3bce73ed0d42488183f6a37c7..2078e78d1eb58a837cdc5e1f870b4609
                  spriteGroup->baseY = 180;
  
              oamData = &spriteGroup->oam[0];
+diff --git a/src/all_board_process6_collision.c b/src/all_board_process6_collision.c
+index ec52cb424ff3be3b4d26fcc5b5c9b211479ee33c..f577f10c9ba602dd38c5d2bd4a1e22cce543ef3c 100644
+--- a/src/all_board_process6_collision.c
++++ b/src/all_board_process6_collision.c
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "m4a.h"
+ #include "constants/anglemath.h"
+@@ -181,6 +182,10 @@ void UpdateFrameProcess6_Collision_AllBoards()
+             {
+                 ProcessBonusTrapPhysics();
+             }
++#ifdef PORTABLE
++            if (ON_GB_BOARD)
++                GbRed_Pull();
++#endif
+     }
+     if (gCurrentPinballGame->collisionResolutionState != COLLISION_RESOLUTION_STATE_NONE)
+     {
+@@ -656,6 +661,12 @@ u16 PixelWalkCollisionDetection(struct Vector16* ballPosition, struct Vector16 m
+     gCurrentPinballGame->collisionBounceBehaviorType = COLLISION_BOUNCE_BEHAVIOR_TYPE_NORMAL;
+ 
+     boardCollisionFunc = BoardCollisionFuncts[gMain.selectedField];
++#ifdef PORTABLE
++    if (gGbTable && gMain.selectedField == FIELD_RUBY)
++        boardCollisionFunc = CollisionCheck_GbRed;
++    else if (ON_GB_BONUS)
++        boardCollisionFunc = CollisionCheck_GbBonus;
++#endif
+ 
+     do
+     {
+@@ -796,7 +807,7 @@ u16 CheckCatchTargetCollision(struct Vector16 *ballPosition, u16 *collisionAngle
+                     gCurrentPinballGame->captureFlashTimer = 20;
+ 
+                 // Only difference between these two branches is the played sound
+-                if (gCurrentPinballGame->currentSpecies == SPECIES_JIRACHI)
++                if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_JIRACHI)
+                 {
+                     if (gCurrentPinballGame->creatureHitCooldown == 0)
+                     {
+@@ -824,6 +835,15 @@ u16 CheckCatchTargetCollision(struct Vector16 *ballPosition, u16 *collisionAngle
+                 }
+                 else
+                 {
++#ifdef PORTABLE
++                    if (gCurrentPinballGame->creatureHitCooldown == 0 && !GbSpecies_HitCounts())
++                    {
++                        gCurrentPinballGame->captureState = MON_CAPTURE_SPECIAL_STATE_MON_HIT_IN_CATCH_MODE;
++                        gCurrentPinballGame->scoreAddedInFrame = SCORE_CATCH_HIT;
++                        gCurrentPinballGame->creatureHitCooldown = 4;
++                    }
++                    else
++#endif
+                     if (gCurrentPinballGame->creatureHitCooldown == 0)
+                     {
+                         gCurrentPinballGame->creatureHitCount++;
+@@ -864,7 +884,7 @@ void ProcessBonusTrapPhysics(void)
+     u8 temp_adjust;
+ 
+     centerTargetRelativeDistance.x = gCurrentPinballGame->ball->positionQ1.x - 238;
+-    centerTargetRelativeDistance.y = gCurrentPinballGame->ball->positionQ1.y - 558;
++    centerTargetRelativeDistance.y = gCurrentPinballGame->ball->positionQ1.y - CENTER_HOLE_Y * 2;
+     squaredDistance = (centerTargetRelativeDistance.x * centerTargetRelativeDistance.x) + (centerTargetRelativeDistance.y * centerTargetRelativeDistance.y);
+ 
+     if (squaredDistance < 1764 && (gCurrentPinballGame->gravityStrengthIndex & 1) == 0)
+@@ -898,7 +918,7 @@ void ProcessBonusTrapPhysics(void)
+             gCurrentPinballGame->collisionMapScrollY++;
+             gCurrentPinballGame->ball->scale = ((30 - gCurrentPinballGame->collisionMapScrollY) * 0x80) / 10 + 0x80;
+             gCurrentPinballGame->ball->positionQ0.x = 119;
+-            gCurrentPinballGame->ball->positionQ0.y = 279;
++            gCurrentPinballGame->ball->positionQ0.y = CENTER_HOLE_Y;
+             gCurrentPinballGame->ball->spinSpeed = 0;
+             gCurrentPinballGame->ball->positionQ8.x = gCurrentPinballGame->ball->positionQ0.x << 8;
+             gCurrentPinballGame->ball->positionQ8.y = gCurrentPinballGame->ball->positionQ0.y << 8;
 diff --git a/src/all_board_process7.c b/src/all_board_process7.c
-index 4673a5382e4adaf9e71fa549858a74763dd4139d..01ca367fc3617e01f5797b8791b8d21d92d4c033 100644
+index 4673a5382e4adaf9e71fa549858a74763dd4139d..d117aba9258a818acce363ced4d2399fdef1ad26 100644
 --- a/src/all_board_process7.c
 +++ b/src/all_board_process7.c
-@@ -87,10 +87,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/fields.h"
+ #include "m4a.h"
+@@ -87,10 +88,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
          r8 = r8; // this fools the compiler into thinking r8 holds something that could need sign extending/truncation
          DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);
  
@@ -231,7 +602,7 @@ index 4673a5382e4adaf9e71fa549858a74763dd4139d..01ca367fc3617e01f5797b8791b8d21d
              spriteGroup->baseY = -20;
  
          oamData->x = oam->xOffset + spriteGroup->baseX;
-@@ -128,10 +128,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
+@@ -128,10 +129,10 @@ void UpdateFrameProcess7_DrawBall_MainBoards(void)
  
          DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);
  
@@ -244,7 +615,7 @@ index 4673a5382e4adaf9e71fa549858a74763dd4139d..01ca367fc3617e01f5797b8791b8d21d
              spriteGroup->baseY = -20;
  
          oamData->x = oam->xOffset + spriteGroup->baseX;
-@@ -291,10 +291,10 @@ void UpdateFrameProcess7_DrawBall_BonusBoards()
+@@ -291,10 +292,10 @@ void UpdateFrameProcess7_DrawBall_BonusBoards()
          - gCurrentPinballGame->screenShakeY
          - (gCurrentPinballGame->ballWhirlwindLiftY / 10);
  
@@ -257,11 +628,83 @@ index 4673a5382e4adaf9e71fa549858a74763dd4139d..01ca367fc3617e01f5797b8791b8d21d
          spriteGroup->baseY = 180;
  
      primaryBall->screenPosition.x = spriteGroup->baseX;
+@@ -360,6 +361,11 @@ void UpdateFrameProcess7_DrawBall_BonusBoards()
+ 
+             if (gCurrentPinballGame->ballRespawnTimer > 215)
+             {
++#ifdef PORTABLE
++                if (ON_GB_BONUS && !GbBonus_Timed())
++                    ; // (it has no clock)
++                else
++#endif
+                 if (gCurrentPinballGame->ballRespawnState == BALL_SPAWN_STATE_INITIAL_SPAWN)
+                     gCurrentPinballGame->eventTimerType = EVENT_TIMER_MODE_RUNNING;
+ 
+diff --git a/src/all_board_process8.c b/src/all_board_process8.c
+index 71144786c20e9e7fe30d2cbfb8979c64975c0007..85bfa0cb26cda1304503c01dbe434653e1f22614 100644
+--- a/src/all_board_process8.c
++++ b/src/all_board_process8.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/score.h"
+ 
+@@ -26,7 +27,10 @@ void UpdateFrameProcess8_HudUpdate_AllBoards(void)
+     u32 value;
+ 
+     ProcessEventTimer();
+-    gCurrentPinballGame->scoreAdditionAccumulator += (gCurrentPinballGame->ballUpgradeType + 1) * gCurrentPinballGame->scoreAddedInFrame;
++#ifdef PORTABLE
++    gCurrentPinballGame->scoreAdditionAccumulator += GbRed_TakeFlat();
++#endif
++    gCurrentPinballGame->scoreAdditionAccumulator += BALL_TIMES(gCurrentPinballGame->ballUpgradeType) * gCurrentPinballGame->scoreAddedInFrame;
+     if (gCurrentPinballGame->scoreCounterAnimationEnabled)
+     {
+         if (gCurrentPinballGame->newButtonActions[PINBALL_INPUT_RIGHT_FLIPPER] 
+@@ -134,12 +138,26 @@ void UpdateFrameProcess8_HudUpdate_AllBoards(void)
+     gBG0TilemapBuffer[0x7D8] = (sp0[0] + 5) * 2 - 0x3EA0 +0;
+     gBG0TilemapBuffer[0x7F8] = (sp0[0] + 5) * 2 - 0x3EA0 +1;
+ 
+-    if (gCurrentPinballGame->numLives > 9)
+-        gCurrentPinballGame->numLives = 9;
++    if (gCurrentPinballGame->numLives > MOST_BALLS)
++        gCurrentPinballGame->numLives = MOST_BALLS;
+     gBG0TilemapBuffer[0x7DA] = 0xC180;
+     gBG0TilemapBuffer[0x7FA] = 0xC181;
+     gBG0TilemapBuffer[0x7DB] = (gCurrentPinballGame->numLives + 5) * 2 - 0x3EA0 +0;
+     gBG0TilemapBuffer[0x7FB] = (gCurrentPinballGame->numLives + 5) * 2 - 0x3EA0 +1;
++#ifdef PORTABLE
++    if (gGbTable) // ten: the 0 goes in the column that is blank before the charge's
++    {
++        bool8 ten = gCurrentPinballGame->numLives == 10;
++
++        if (ten)
++        {
++            gBG0TilemapBuffer[0x7DB] = (1 + 5) * 2 - 0x3EA0 + 0;
++            gBG0TilemapBuffer[0x7FB] = (1 + 5) * 2 - 0x3EA0 + 1;
++        }
++        gBG0TilemapBuffer[0x7DC] = ten ? 5 * 2 - 0x3EA0 + 0 : 0x1FF;
++        gBG0TilemapBuffer[0x7FC] = ten ? 5 * 2 - 0x3EA0 + 1 : 0x1FF;
++    }
++#endif
+ 
+     if (gCurrentPinballGame->chargeFillValue == 13)
+     {
 diff --git a/src/all_board_setup.c b/src/all_board_setup.c
-index aca58326c967db733bc7211ddc7ebf33e081876c..6f675d86f95589abedd31da01cf9fe07c25aa04c 100644
+index aca58326c967db733bc7211ddc7ebf33e081876c..657eac45dbd6fdad77272eb9ce8e5c33427286c2 100644
 --- a/src/all_board_setup.c
 +++ b/src/all_board_setup.c
-@@ -72,7 +72,7 @@ extern const u8 gSphealIntroSprites_Gfx[];
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/mem_layout/dusclops.h"
+ #include "constants/mem_layout/groudon.h"
+ #include "constants/mem_layout/kecleon.h"
+@@ -72,7 +73,7 @@ extern const u8 gSphealIntroSprites_Gfx[];
  // Rom_2 data
  extern const struct BoardCollisionDataSet gBoardCollisionDataSets[][2];
  extern const struct FieldBoardLayout gFieldBoardConfigs[];
@@ -270,7 +713,31 @@ index aca58326c967db733bc7211ddc7ebf33e081876c..6f675d86f95589abedd31da01cf9fe07
  
  void loadFieldBoardGraphics(void)
  {
-@@ -212,7 +212,17 @@ void UpdateScrollingBackgroundTiles(void)
+@@ -198,10 +199,23 @@ void loadFieldBoardGraphics(void)
+     }
+ 
+     gBoardConfig.flipperCollisionData = gFlipperCollisionData;
++#ifdef PORTABLE
++    if (gGbTable && gMain.selectedField == FIELD_RUBY)
++        GbRed_LoadBoard();
++    else if (ON_GB_BONUS)
++        GbBonus_LoadBoard();
++#endif
+ }
+ 
+ void SetBoardCollisionConfig(s16 arg0)
+ {
++#ifdef PORTABLE
++    if (gGbTable && gMain.selectedField == FIELD_RUBY)
++    {
++        GbRed_SetCollisionConfig(arg0);
++        return;
++    }
++#endif
+     gBoardConfig.fieldLayout.collision.tileData[0] = gBoardCollisionDataSets[gMain.selectedField][arg0].tileData[0];
+     gBoardConfig.fieldLayout.collision.angleData[0] = gBoardCollisionDataSets[gMain.selectedField][arg0].angleData[0];
+     gBoardConfig.fieldLayout.collision.typeData[0] = gBoardCollisionDataSets[gMain.selectedField][arg0].typeData[0];
+@@ -212,7 +226,17 @@ void UpdateScrollingBackgroundTiles(void)
      s16 scrollYTileIx;
      const s16 *scrollTargetDataTable;
  
@@ -288,6 +755,46 @@ index aca58326c967db733bc7211ddc7ebf33e081876c..6f675d86f95589abedd31da01cf9fe07
      scrollTargetDataTable = gScrollTileUpdateTable[scrollYTileIx];
      if (scrollYTileIx == gCurrentPinballGame->prevScrollYTileIx)
          return;
+diff --git a/src/dusclops_process3.c b/src/dusclops_process3.c
+index 22637044ddfba4d00ab0de310853ad4ca3b112fd..55bdaf6df84dd60647f43d441ef9d934f95892ca 100644
+--- a/src/dusclops_process3.c
++++ b/src/dusclops_process3.c
+@@ -2,6 +2,7 @@
+ #include "functions.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/dusclops_states.h"
+ #include "constants/mem_layout/dusclops.h"
+@@ -35,6 +36,13 @@ extern const u16 gDuskullSpritesheetOam[][2][3];
+ void InitFrameProcess3_BoardLogic_DusclopsBoard(void)
+ {
+     s16 i;
++#ifdef PORTABLE
++    if (gGbTable)
++    {
++        GbBonus_InitBoardLogic();
++        return;
++    }
++#endif
+     gCurrentPinballGame->stageTimer = 0;
+     gCurrentPinballGame->boardSubState = BONUS_BOARD_SUBSTATE_ACTIVE;
+     gCurrentPinballGame->boardState = DUSCLOPS_BOARD_STATE_0_INTRO;
+@@ -96,6 +104,13 @@ void InitFrameProcess3_BoardLogic_DusclopsBoard(void)
+ void UpdateFrameProcess3_BoardLogic_DusclopsBoard(void)
+ {
+     s16 temp;
++#ifdef PORTABLE
++    if (gGbTable)
++    {
++        GbBonus_UpdateBoardLogic();
++        return;
++    }
++#endif
+     switch (gCurrentPinballGame->boardState)
+     {
+         case DUSCLOPS_BOARD_STATE_0_INTRO:
 diff --git a/src/groudon_process3.c b/src/groudon_process3.c
 index 5e9a145c01ba87ab54979b3f815b3a12ea0b0290..282a6c32bd8d8ffee9f607b93cabee455c8e76e1 100644
 --- a/src/groudon_process3.c
@@ -362,11 +869,334 @@ index e90e848525ce46e1e1668b210e8fbc0c0f5092c8..23793249aa9595146bc246d8d83a445e
              group->baseY = 200;
  
          frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];
+diff --git a/src/main_board_catch_hatch_picker.c b/src/main_board_catch_hatch_picker.c
+index 0f0a6a027cbdb21b1f3208d9157f738612f2fe9b..dbc4d7bd8e09dcded37122a236324bf4b3c5c827 100644
+--- a/src/main_board_catch_hatch_picker.c
++++ b/src/main_board_catch_hatch_picker.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "functions.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/ereader.h"
+ #include "constants/fields.h"
+ #include "constants/species.h"
+@@ -27,9 +28,9 @@ void RegisterCaptureOrEvolution(s16 evolved)
+         if (gMain.mainState != STATE_GAME_IDLE)
+             SaveFile_SetPokedexFlags(gCurrentPinballGame->currentSpecies, SPECIES_DEX_CAUGHT);
+ 
+-        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionMethod != 0)
++        if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionMethod != 0)
+         {
+-            if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget < SPECIES_NONE)
++            if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget < SPECIES_NONE)
+             {
+                 if (gCurrentPinballGame->evolvablePartySize < MAX_EVOLVABLE_PARTY_SIZE)
+                 {
+@@ -55,48 +56,48 @@ void RegisterCaptureOrEvolution(s16 evolved)
+         for (i = gCurrentPinballGame->evolvingPartyIndex; i < gCurrentPinballGame->evolvablePartySize; i++)
+             gCurrentPinballGame->evolvablePartySpecies[i] = gCurrentPinballGame->evolvablePartySpecies[i + 1];
+ 
+-        if (gCurrentPinballGame->currentSpecies == SPECIES_WURMPLE)
++        if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_WURMPLE)
+         {
+             if ((gMain.systemFrameCount & 1) == 0)
+             {
+-                if (gMain_saveData.pokedexFlags[SPECIES_SILCOON] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_SILCOON] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_SILCOON;
+                 else
+                     gCurrentPinballGame->currentSpecies = SPECIES_CASCOON;
+             }
+             else
+             {
+-                if (gMain_saveData.pokedexFlags[SPECIES_CASCOON] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_CASCOON] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_CASCOON;
+                 else
+                     gCurrentPinballGame->currentSpecies = SPECIES_SILCOON;
+             }
+         }
+-        else if (gCurrentPinballGame->currentSpecies == SPECIES_GLOOM)
++        else if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_GLOOM)
+         {
+             if (gMain.selectedField == FIELD_RUBY)
+                 gCurrentPinballGame->currentSpecies = SPECIES_VILEPLUME;
+             else
+                 gCurrentPinballGame->currentSpecies = SPECIES_BELLOSSOM;
+         }
+-        else if (gCurrentPinballGame->currentSpecies == SPECIES_CLAMPERL)
++        else if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_CLAMPERL)
+         {
+             if ((gMain.systemFrameCount & 1) == 0)
+             {
+-                if (gMain_saveData.pokedexFlags[SPECIES_HUNTAIL] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_HUNTAIL] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_HUNTAIL;
+                 else
+                     gCurrentPinballGame->currentSpecies = SPECIES_GOREBYSS;
+             }
+             else
+             {
+-                if (gMain_saveData.pokedexFlags[SPECIES_GOREBYSS] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_GOREBYSS] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_GOREBYSS;
+                 else
+                     gCurrentPinballGame->currentSpecies = SPECIES_HUNTAIL;
+             }
+         }
+-        else if (gCurrentPinballGame->currentSpecies == SPECIES_NINCADA)
++        else if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_NINCADA)
+         {
+             gCurrentPinballGame->currentSpecies = SPECIES_SHEDINJA;
+             if (gMain.mainState != STATE_GAME_IDLE)
+@@ -107,15 +108,15 @@ void RegisterCaptureOrEvolution(s16 evolved)
+         else
+         {
+             gCurrentPinballGame->currentSpecies =
+-              gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++              SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+         }
+ 
+         if (gMain.mainState != STATE_GAME_IDLE)
+             SaveFile_SetPokedexFlags(gCurrentPinballGame->currentSpecies, SPECIES_DEX_CAUGHT);
+ 
+-        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionMethod != 0)
++        if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionMethod != 0)
+         {
+-            if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget < SPECIES_NONE)
++            if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget < SPECIES_NONE)
+             {
+                 if (gCurrentPinballGame->evolvablePartySize < MAX_EVOLVABLE_PARTY_SIZE)
+                 {
+@@ -133,6 +134,10 @@ void RegisterCaptureOrEvolution(s16 evolved)
+             }
+         }
+     }
++#ifdef PORTABLE
++    if (ON_GB_BOARD)
++        gGbState.lastCaught = gCurrentPinballGame->currentSpecies + 1;
++#endif
+ }
+ 
+ static inline u32 GetTimeAdjustedRandom()
+@@ -173,10 +178,10 @@ void BuildSpeciesWeightsForCatchEmMode(void)
+     else
+         threeArrows = 0;
+ 
+-    for (i = 0; i < WILD_MON_LOCATION_COUNT; i++)
++    for (i = 0; i < WILD_MON_SLOTS; i++)
+     {
+-        currentSpecies = gWildMonLocations[gCurrentPinballGame->area][threeArrows][i];
+-        switch (currentSpecies)
++        currentSpecies = WILD_MON(gCurrentPinballGame->area, threeArrows, i);
++        switch (RUBY_SPECIES(currentSpecies))
+         {
+             // Rare pokemon
+             case SPECIES_NOSEPASS:
+@@ -190,14 +195,14 @@ void BuildSpeciesWeightsForCatchEmMode(void)
+             case SPECIES_WOBBUFFET:
+                 if (gMain.eReaderBonuses[EREADER_ENCOUNTER_RATE_UP_CARD])
+                 {
+-                    if (gMain_saveData.pokedexFlags[currentSpecies] < SPECIES_DEX_SHARED)
++                    if (DEX_FLAGS[currentSpecies] < SPECIES_DEX_SHARED)
+                         weight = 2;
+                     else
+                         weight = 4;
+                 }
+                 else
+                 {
+-                    if (gMain_saveData.pokedexFlags[currentSpecies] < SPECIES_DEX_SHARED)
++                    if (DEX_FLAGS[currentSpecies] < SPECIES_DEX_SHARED)
+                         weight = 1;
+                     else
+                         weight = 2;
+@@ -208,11 +213,11 @@ void BuildSpeciesWeightsForCatchEmMode(void)
+                 break;
+ 
+             case SPECIES_CLAMPERL:
+-                weight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[SPECIES_CLAMPERL]];
+-                evolutionWeight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[SPECIES_HUNTAIL]];
++                weight = gCommonAndEggWeights[DEX_FLAGS[SPECIES_CLAMPERL]];
++                evolutionWeight = gCommonAndEggWeights[DEX_FLAGS[SPECIES_HUNTAIL]];
+                 if (weight < evolutionWeight)
+                     weight = evolutionWeight;
+-                evolutionWeight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[SPECIES_GOREBYSS]];
++                evolutionWeight = gCommonAndEggWeights[DEX_FLAGS[SPECIES_GOREBYSS]];
+                 if (weight < evolutionWeight)
+                     weight = evolutionWeight;
+                 break;
+@@ -220,13 +225,13 @@ void BuildSpeciesWeightsForCatchEmMode(void)
+                 weight = 0;
+                 break;
+             default:
+-                weight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[currentSpecies]];
++                weight = gCommonAndEggWeights[DEX_FLAGS[currentSpecies]];
+                 for (j = 0; j < 2; j++)
+                 {
+-                    currentSpecies = gSpeciesInfo[currentSpecies].evolutionTarget;
++                    currentSpecies = SPECIES_INFO(currentSpecies).evolutionTarget;
+                     if (currentSpecies < SPECIES_NONE)
+                     {
+-                        evolutionWeight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[currentSpecies]];
++                        evolutionWeight = gCommonAndEggWeights[DEX_FLAGS[currentSpecies]];
+                         if (weight < evolutionWeight)
+                         {
+                             weight = evolutionWeight;
+@@ -237,8 +242,8 @@ void BuildSpeciesWeightsForCatchEmMode(void)
+                         break;
+                     }
+                 }
+-                currentSpecies = gWildMonLocations[gCurrentPinballGame->area][threeArrows][i];
+-                if (gCurrentPinballGame->caughtMonCount == 0 && gSpeciesInfo[currentSpecies].evolutionTarget >= SPECIES_NONE)
++                currentSpecies = WILD_MON(gCurrentPinballGame->area, threeArrows, i);
++                if (gCurrentPinballGame->caughtMonCount == 0 && SPECIES_INFO(currentSpecies).evolutionTarget >= SPECIES_NONE)
+                 {
+                     weight = 0;
+                 }
+@@ -260,14 +265,21 @@ void PickSpeciesForCatchEmMode(void)
+     u32 rand;
+     u16 specialMons[6];
+ 
+-    if (gMain.eReaderBonuses[EREADER_SPECIAL_GUESTS_CARD])
++#ifdef PORTABLE
++    if (ON_GB_BOARD)
++    {
++        GbSpecies_PickWild();
++        return;
++    }
++#endif
++    if (ONLY_RS(gMain.eReaderBonuses[EREADER_SPECIAL_GUESTS_CARD]))
+     {
+         gMain.eReaderBonuses[EREADER_SPECIAL_GUESTS_CARD] = FALSE;
+         rand = GetTimeAdjustedRandom();
+         rand %= NUM_BONUS_SPECIES;
+         for (i = 0; i < NUM_BONUS_SPECIES; i++)
+         {
+-            if (gMain_saveData.pokedexFlags[BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES)] < SPECIES_DEX_CAUGHT)
++            if (DEX_FLAGS[BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES)] < SPECIES_DEX_CAUGHT)
+                 break;
+         }
+ 
+@@ -284,48 +296,48 @@ void PickSpeciesForCatchEmMode(void)
+         if (gBoardConfig.caughtSpeciesCount < 100)
+             rand = 1;
+ 
+-        if ((rand == 0 && gCurrentPinballGame->caughtMonCount >= 5) || gCurrentPinballGame->forceSpecialMons)
++        if (ONLY_RS((rand == 0 && gCurrentPinballGame->caughtMonCount >= 5) || gCurrentPinballGame->forceSpecialMons))
+         {
+             s16 numSpecialMons = 0;
+             gCurrentPinballGame->currentSpecies = 0;
+-            if (gMain_saveData.pokedexFlags[SPECIES_AERODACTYL])
++            if (DEX_FLAGS[SPECIES_AERODACTYL])
+             {
+                 specialMons[numSpecialMons++] = SPECIES_AERODACTYL;
+-                if (gMain_saveData.pokedexFlags[SPECIES_AERODACTYL] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_AERODACTYL] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_AERODACTYL;
+             }
+ 
+-            if (gMain_saveData.pokedexFlags[SPECIES_CHIKORITA])
++            if (DEX_FLAGS[SPECIES_CHIKORITA])
+             {
+                 specialMons[numSpecialMons++] = SPECIES_CHIKORITA;
+-                if (gMain_saveData.pokedexFlags[SPECIES_CHIKORITA] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_CHIKORITA] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_CHIKORITA;
+             }
+ 
+-            if (gMain_saveData.pokedexFlags[SPECIES_TOTODILE])
++            if (DEX_FLAGS[SPECIES_TOTODILE])
+             {
+                 specialMons[numSpecialMons++] = SPECIES_TOTODILE;
+-                if (gMain_saveData.pokedexFlags[SPECIES_TOTODILE] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_TOTODILE] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_TOTODILE;
+             }
+ 
+-            if (gMain_saveData.pokedexFlags[SPECIES_CYNDAQUIL])
++            if (DEX_FLAGS[SPECIES_CYNDAQUIL])
+             {
+                 specialMons[numSpecialMons++] = SPECIES_CYNDAQUIL;
+-                if (gMain_saveData.pokedexFlags[SPECIES_CYNDAQUIL] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_CYNDAQUIL] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_CYNDAQUIL;
+             }
+ 
+             if (gMain.selectedField == FIELD_RUBY)
+             {
+                 specialMons[numSpecialMons++] = SPECIES_LATIOS;
+-                if (gMain_saveData.pokedexFlags[SPECIES_LATIOS] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_LATIOS] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_LATIOS;
+             }
+             else
+             {
+                 specialMons[numSpecialMons++] = SPECIES_LATIAS;
+-                if (gMain_saveData.pokedexFlags[SPECIES_LATIAS] < SPECIES_DEX_CAUGHT)
++                if (DEX_FLAGS[SPECIES_LATIAS] < SPECIES_DEX_CAUGHT)
+                     gCurrentPinballGame->currentSpecies = SPECIES_LATIAS;
+             }
+ 
+@@ -346,9 +358,9 @@ void PickSpeciesForCatchEmMode(void)
+ 
+             rand = GetTimeAdjustedRandom();
+             rand %= gCurrentPinballGame->totalWeight;
+-            for (i = 0; i < WILD_MON_LOCATION_COUNT && gCurrentPinballGame->speciesWeights[i] <= rand; i++);
++            for (i = 0; i < WILD_MON_SLOTS && gCurrentPinballGame->speciesWeights[i] <= rand; i++);
+ 
+-            gCurrentPinballGame->currentSpecies = gWildMonLocations[gCurrentPinballGame->area][threeArrows][i];
++            gCurrentPinballGame->currentSpecies = WILD_MON(gCurrentPinballGame->area, threeArrows, i);
+         }
+     }
+ 
+@@ -372,20 +384,20 @@ void BuildSpeciesWeightsForEggMode(void)
+         if (currentSpecies == SPECIES_ODDISH)
+         {
+             if (gMain.selectedField == FIELD_RUBY)
+-                weight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[SPECIES_VILEPLUME]];
++                weight = gCommonAndEggWeights[DEX_FLAGS[SPECIES_VILEPLUME]];
+             else
+-                weight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[SPECIES_BELLOSSOM]];
++                weight = gCommonAndEggWeights[DEX_FLAGS[SPECIES_BELLOSSOM]];
+         }
+         else
+         {
+-            weight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[currentSpecies]];
++            weight = gCommonAndEggWeights[DEX_FLAGS[currentSpecies]];
+ 
+             for (j = 0; j < 2; j++)
+             {
+-                currentSpecies = gSpeciesInfo[currentSpecies].evolutionTarget;
++                currentSpecies = SPECIES_INFO(currentSpecies).evolutionTarget;
+                 if (currentSpecies < SPECIES_NONE)
+                 {
+-                    evolutionWeight = gCommonAndEggWeights[gMain_saveData.pokedexFlags[currentSpecies]];
++                    evolutionWeight = gCommonAndEggWeights[DEX_FLAGS[currentSpecies]];
+                     if (weight < evolutionWeight)
+                         weight = evolutionWeight;
+                 }
+@@ -398,7 +410,7 @@ void BuildSpeciesWeightsForEggMode(void)
+             currentSpecies = gEggLocations[gMain.selectedField][i];
+             if (gCurrentPinballGame->caughtMonCount == 0)
+             {
+-                if (gSpeciesInfo[currentSpecies].evolutionTarget >= SPECIES_NONE)
++                if (SPECIES_INFO(currentSpecies).evolutionTarget >= SPECIES_NONE)
+                 {
+                     weight = 0;
+                 }
 diff --git a/src/main_board_catch_holes.c b/src/main_board_catch_holes.c
-index 613312dc9ec6effd848e2044b0d2d6ab474a4c77..9aa9b42bbdf4ea93344630f078324e3d3879ff12 100644
+index 613312dc9ec6effd848e2044b0d2d6ab474a4c77..31e7337aa5677489b863e8b349a108cae54f398c 100644
 --- a/src/main_board_catch_holes.c
 +++ b/src/main_board_catch_holes.c
-@@ -17,7 +17,12 @@ extern const u8 gMartEvoForegroundMenuUx_Gfx[SIZE_OF_VRAM_MART_EVO_FOREGROUND_UX
+@@ -1,5 +1,6 @@
+ #include "global.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "m4a.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+@@ -17,7 +18,12 @@ extern const u8 gMartEvoForegroundMenuUx_Gfx[SIZE_OF_VRAM_MART_EVO_FOREGROUND_UX
  // Rom_2 data
  extern const u16 gShopItemData[][4];
  extern const u16 gShopCursorToItemMap[];
@@ -379,11 +1209,154 @@ index 613312dc9ec6effd848e2044b0d2d6ab474a4c77..9aa9b42bbdf4ea93344630f078324e3d
  
  /// @brief 
  /// @param arg0 0 = shop, 1= evolution selection
+@@ -382,12 +388,12 @@ void UpdateShopEntryAnimation(s16 arg0)
+                 gCurrentPinballGame->shopSlideDirection = 0;
+                 gCurrentPinballGame->currentSpecies = gCurrentPinballGame->evolvablePartySpecies[gCurrentPinballGame->evolvingPartyIndex];
+                 gCurrentPinballGame->evoChainMaxStage = 0;
+-                stage1Evo = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++                stage1Evo = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+ 
+                 if (stage1Evo < SPECIES_NONE)
+                 {
+                     gCurrentPinballGame->evoChainMaxStage++;
+-                    stage2Evo = gSpeciesInfo[stage1Evo].evolutionTarget;
++                    stage2Evo = SPECIES_INFO(stage1Evo).evolutionTarget;
+                     if (stage2Evo < SPECIES_NONE)
+                         gCurrentPinballGame->evoChainMaxStage++;
+ 
+@@ -466,12 +472,12 @@ void UpdateShopEntryAnimation(s16 arg0)
+                             gCurrentPinballGame->evoChainPosition = 0;
+                             gCurrentPinballGame->evoNameSlideOnly = FALSE;
+                             gCurrentPinballGame->evoChainMaxStage = 0;
+-                            stage1Evo = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++                            stage1Evo = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+ 
+                             if (stage1Evo < SPECIES_NONE)
+                             {
+                                 gCurrentPinballGame->evoChainMaxStage++;
+-                                stage2Evo = gSpeciesInfo[stage1Evo].evolutionTarget;
++                                stage2Evo = SPECIES_INFO(stage1Evo).evolutionTarget;
+ 
+                                 if (stage2Evo < SPECIES_NONE)
+                                     gCurrentPinballGame->evoChainMaxStage++;
+@@ -495,12 +501,12 @@ void UpdateShopEntryAnimation(s16 arg0)
+                             gCurrentPinballGame->evoChainPosition = 0;
+                             gCurrentPinballGame->evoNameSlideOnly = FALSE;
+                             gCurrentPinballGame->evoChainMaxStage = 0;
+-                            stage1Evo = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++                            stage1Evo = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+ 
+                             if (stage1Evo < SPECIES_NONE)
+                             {
+                                 gCurrentPinballGame->evoChainMaxStage++;
+-                                stage2Evo = gSpeciesInfo[stage1Evo].evolutionTarget;
++                                stage2Evo = SPECIES_INFO(stage1Evo).evolutionTarget;
+ 
+                                 if (stage2Evo < SPECIES_NONE)
+                                     gCurrentPinballGame->evoChainMaxStage++;
+@@ -512,7 +518,7 @@ void UpdateShopEntryAnimation(s16 arg0)
+                     {
+                         if (gCurrentPinballGame->evoChainPosition == 0)
+                         {
+-                            evoTarget = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++                            evoTarget = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+ 
+                             if (evoTarget < SPECIES_NONE)
+                             {
+@@ -525,7 +531,7 @@ void UpdateShopEntryAnimation(s16 arg0)
+                         }
+                         else if (gCurrentPinballGame->evoChainPosition == 1)
+                         {
+-                            evoTarget = gSpeciesInfo[gCurrentPinballGame->evoTargetSpecies].evolutionTarget;
++                            evoTarget = SPECIES_INFO(gCurrentPinballGame->evoTargetSpecies).evolutionTarget;
+ 
+                             if (evoTarget < SPECIES_NONE)
+                             {
+@@ -556,7 +562,7 @@ void UpdateShopEntryAnimation(s16 arg0)
+                         }
+                         else if (gCurrentPinballGame->evoChainPosition == 2)
+                         {
+-                            evoTarget = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionTarget;
++                            evoTarget = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionTarget;
+ 
+                             if (evoTarget < SPECIES_NONE)
+                             {
+@@ -573,7 +579,7 @@ void UpdateShopEntryAnimation(s16 arg0)
+ 
+                     if (gCurrentPinballGame->evoChainPosition > 0)
+                     {
+-                        switch (gCurrentPinballGame->evoTargetSpecies)
++                        switch (RUBY_SPECIES(gCurrentPinballGame->evoTargetSpecies))
+                         {
+                         case SPECIES_SILCOON:
+                             if (gCurrentPinballGame->evoFormAlternateTimer == 50)
+@@ -756,7 +762,7 @@ void AnimateCenterTrapSequence(void)
+             gCurrentPinballGame->ball->velocity.x = 0;
+             gCurrentPinballGame->ball->velocity.y = 0;
+             gCurrentPinballGame->ball->positionQ0.x = 119;
+-            gCurrentPinballGame->ball->positionQ0.y = 279;
++            gCurrentPinballGame->ball->positionQ0.y = CENTER_HOLE_Y;
+             gCurrentPinballGame->ball->spinSpeed = 0;
+             gCurrentPinballGame->ball->positionQ8.x = gCurrentPinballGame->ball->positionQ0.x << 8;
+             gCurrentPinballGame->ball->positionQ8.y = gCurrentPinballGame->ball->positionQ0.y << 8;
 diff --git a/src/main_board_catch_normal_and_jirachi_modes.c b/src/main_board_catch_normal_and_jirachi_modes.c
-index 933b698487a14c3f24d71ea8be9e15d24768810b..7b54b9ee025896137fdcdca4c850943cc1cc1e19 100644
+index 933b698487a14c3f24d71ea8be9e15d24768810b..040a9158de714f8c79797b5bdfe29cb6b8f003cb 100644
 --- a/src/main_board_catch_normal_and_jirachi_modes.c
 +++ b/src/main_board_catch_normal_and_jirachi_modes.c
-@@ -647,7 +647,7 @@ void DrawCatchMonBoardSprite(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ 
+@@ -118,6 +119,9 @@ void UpdateCatchEmMode(void)
+         && gCurrentPinballGame->eventTimer < 2
+         && gCurrentPinballGame->boardSubState < CATCH_EM_SUBSTATE_END_CATCH_HIT_PHASE)
+     {
++#ifdef PORTABLE
++        GbSpecies_TimeOut();
++#endif
+         m4aMPlayAllStop();
+         m4aSongNumStart(MUS_END_OF_BALL2);
+         gCurrentPinballGame->stageTimer = 200;
+@@ -266,7 +270,7 @@ void UpdateCatchEmMode(void)
+         gCurrentPinballGame->catchMonCollisionEnabled = TRUE;
+         gCurrentPinballGame->boardSubState++;
+         gCurrentPinballGame->bgmFadeTimer = 140;
+-        PlayCry_Normal(gSpeciesInfo[gCurrentPinballGame->currentSpecies].speciesIdRS, 0);
++        PlayCry_Normal(SPECIES_INFO(gCurrentPinballGame->currentSpecies).speciesIdRS, 0);
+         gCurrentPinballGame->stageTimer = 0;
+         return;
+     case CATCH_EM_SUBSTATE_CATCH_HIT_PHASE:
+@@ -577,7 +581,15 @@ void LoadCatchSpriteGraphics(void)
+     const u8 *gfx[3];
+     const u16 *pal[3];
+ 
+-    catchIndex = gSpeciesInfo[gCurrentPinballGame->currentSpecies].catchIndex;
++#ifdef PORTABLE
++    if (ON_GB_BOARD)
++    {
++        GbSpecies_LoadCatchSprite(gCurrentPinballGame->currentSpecies, gCatchSpriteGfxBuffer, gCatchSpritePalettes);
++        DmaCopy16(3, gCatchMonPaletteGroups[0][15], gCatchSpritePalettes[3], PLTT_SLOT_SIZE);
++        return;
++    }
++#endif
++    catchIndex = SPECIES_INFO(gCurrentPinballGame->currentSpecies).catchIndex;
+     for (i = 0; i < 3; i++)
+     {
+         gfx[i] = gCatchSpriteGfxPtrs[catchIndex / 5][(i + (catchIndex % 5) * 3)];
+@@ -599,7 +611,7 @@ void LoadMonFieldSpriteGraphics(void)
+     const u8 *src0;
+     const Palette *src1;
+ 
+-    eggIndex= gSpeciesInfo[gCurrentPinballGame->currentSpecies].eggIndex;
++    eggIndex= SPECIES_INFO(gCurrentPinballGame->currentSpecies).eggIndex;
+     src0 = gMonHatchSpriteGroupGfx[eggIndex / 6][eggIndex % 6];
+     src1 = &gMonHatchSpriteGroupPals[eggIndex / 6][eggIndex % 6];
+     DmaCopy16(3, src0, gHatchedWalkerAnimTileBuffer, 0x10E0);
+@@ -647,7 +659,7 @@ void DrawCatchMonBoardSprite(void)
      else
          priority = 1;
  
@@ -392,7 +1365,7 @@ index 933b698487a14c3f24d71ea8be9e15d24768810b..7b54b9ee025896137fdcdca4c850943c
          group->baseY = 200;
  
      for (i = 0; i < 4; i++)
-@@ -741,9 +741,9 @@ void DrawJirachiSprites(void)
+@@ -741,9 +753,9 @@ void DrawJirachiSprites(void)
                  priority = 1;
          }
  
@@ -404,7 +1377,7 @@ index 933b698487a14c3f24d71ea8be9e15d24768810b..7b54b9ee025896137fdcdca4c850943c
              group->baseY = -60;
  
          for (i = 0; i < 4; i++)
-@@ -764,9 +764,9 @@ void DrawJirachiSprites(void)
+@@ -764,9 +776,9 @@ void DrawJirachiSprites(void)
              group->baseX = gCurrentPinballGame->jirachiStarTagPos[j].x - gCurrentPinballGame->cameraXOffset;
              group->baseY = gCurrentPinballGame->jirachiStarTagPos[j].y - gCurrentPinballGame->cameraYOffset;
              var1 = gJirachiStarFrameIndices[j][9 - gCurrentPinballGame->jirachiTagTimer[j] / 4];
@@ -416,7 +1389,7 @@ index 933b698487a14c3f24d71ea8be9e15d24768810b..7b54b9ee025896137fdcdca4c850943c
                  group->baseY = -60;
  
              for (i = 0; i < 3; i++)
-@@ -891,7 +891,7 @@ void PlayCatchMonAppearsAnimation(void)
+@@ -891,7 +903,7 @@ void PlayCatchMonAppearsAnimation(void)
      {
          group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
          group->baseY = 296 - gCurrentPinballGame->cameraYOffset;
@@ -465,11 +1438,193 @@ index 0cb57fb04b02fa5d3176bc450f221e53550e9d03..c4df1020384a57fed164cfc3f8b215e3
              group->baseY = 200;
  
          for (i = 0; i < 4; i++)
+diff --git a/src/main_board_center_capture_hole.c b/src/main_board_center_capture_hole.c
+index 6e8a276a39bafab7a8d1f0988ffb9dfd7bb0bc47..54a63b65f7b607680cd0f4c75769009ac4d55dea 100644
+--- a/src/main_board_center_capture_hole.c
++++ b/src/main_board_center_capture_hole.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ #include "constants/board/bonus_board.h"
+@@ -15,6 +16,7 @@ extern const u8 gCaptureBallTilesGfx[]; //TODO: apply size (math grouping chunks
+ extern const u8 gCaptureScreenTilesGfx[SIZE_OF_VRAM_FX_MON_CATCH_CUTSCENE_TILES];
+ extern const u16 gPokeballCaptureOamFrames[][16 * 0x3];
+ extern const u8 gPichuSaverTilesGfx[SIZE_OF_VRAM_PIKA_MON_TILES];
++extern const u8 gPikachuSaverTilesGfx[][SIZE_OF_VRAM_PIKA_MON_TILES];
+ 
+ extern const struct SongHeader se_roulette_tick;
+ extern const struct SongHeader se_ball_upgrade;
+@@ -46,6 +48,11 @@ void InitRouletteWheel(void)
+         gCurrentPinballGame->rouletteSlotValues[i] = gRouletteWheelContents[gCurrentPinballGame->rouletteLevel][i];
+         if (gCurrentPinballGame->rouletteSlotValues[i] == PRIZE_START_BONUS_MODE_ANY)
+         {
++#ifdef PORTABLE
++            if (gGbTable)
++                gCurrentPinballGame->rouletteSlotValues[i] = PRIZE_START_BONUS_MODE_DUSKULL;
++            else
++#endif
+             if (gMain.selectedField == FIELD_RUBY)
+             {
+                 switch (gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT)
+@@ -117,7 +124,7 @@ void InitRouletteWheel(void)
+         gCurrentPinballGame->rouletteLevel++;
+ 
+     gCurrentPinballGame->rouletteSlotMaxIndex = 5;
+-    if ((gCurrentPinballGame->jirachiActivationFlags & 0xF0) == 0 && gCurrentPinballGame->area > AREA_WILDERNESS)
++    if ((gCurrentPinballGame->jirachiActivationFlags & 0xF0) == 0 && ONLY_RS(gCurrentPinballGame->area > AREA_WILDERNESS))
+         gCurrentPinballGame->rouletteSlotMaxIndex++;
+ 
+     gCurrentPinballGame->rouletteSlotCursor = 1;
+@@ -276,7 +283,7 @@ void GivePrize(void)
+                 gCurrentPinballGame->fullChargeSlideAnimTimer = 0;
+                 gCurrentPinballGame->chargeIndicatorYOffset = 120;
+                 gCurrentPinballGame->fullChargeIndicatorBlinkTimer = 60;
+-                DmaCopy16(3, gPichuSaverTilesGfx, OBJ_VRAM_ADDR_PIKA_MON_AT_RIGHT_SIDE_TILES, SIZE_OF_VRAM_PIKA_MON_TILES);
++                DmaCopy16(3, PICHU_OR_PIKACHU(gPichuSaverTilesGfx, gPikachuSaverTilesGfx[0]), OBJ_VRAM_ADDR_PIKA_MON_AT_RIGHT_SIDE_TILES, SIZE_OF_VRAM_PIKA_MON_TILES);
+                 gCurrentPinballGame->outLanePikaPosition = PIKA_BOTH_SIDES;
+                 gMain.fieldSpriteGroups[FIELD_SG_HATCH_MON_ENTITY]->active = FALSE;
+                 gCurrentPinballGame->pichuEntranceTimer = 1;
+@@ -352,6 +359,9 @@ void GivePrize(void)
+     case PRIZE_START_CATCH_MODE:
+         if (gCurrentPinballGame->outcomeFrameCounter == 150)
+         {
++#ifdef PORTABLE
++            GbSpecies_SlotCatch();
++#endif
+             RequestBoardStateTransition(MAIN_BOARD_STATE_CATCH_EM_MODE);
+             gCurrentPinballGame->modeAnimTimer = 100;
+         }
+@@ -391,6 +401,10 @@ void GivePrize(void)
+         {
+             if (gCurrentPinballGame->ballUpgradeType < BALL_UPGRADE_TYPE_MASTER_BALL)
+                 gCurrentPinballGame->ballUpgradeType++;
++#ifdef PORTABLE
++            else
++                GbRed_GiveFlat(GB_FLAT_UPGRADE);
++#endif
+ 
+             gCurrentPinballGame->ballUpgradeTimer = TICKS_FOR_TIME(1,0);
+             MPlayStart(&gMPlayInfo_SE1, &se_ball_upgrade);
+@@ -400,6 +414,10 @@ void GivePrize(void)
+     case PRIZE_BALL_UPGRADE_TO_MASTER:
+         if (gCurrentPinballGame->outcomeFrameCounter == 130)
+         {
++#ifdef PORTABLE
++            if (gCurrentPinballGame->ballUpgradeType == BALL_UPGRADE_TYPE_MASTER_BALL)
++                GbRed_GiveFlat(GB_FLAT_UPGRADE);
++#endif
+             gCurrentPinballGame->ballUpgradeType = BALL_UPGRADE_TYPE_MASTER_BALL;
+             gCurrentPinballGame->ballUpgradeTimer = TICKS_FOR_TIME(1,0);
+             MPlayStart(&gMPlayInfo_SE1, &se_ball_upgrade);
+@@ -1198,7 +1216,7 @@ void RunMonCaptureSequence(void)
+             {
+                 gCurrentPinballGame->scoreCounterAnimationEnabled = TRUE;
+ 
+-                switch (gCurrentPinballGame->currentSpecies)
++                switch (RUBY_SPECIES(gCurrentPinballGame->currentSpecies))
+                 {
+                     //Rare catches
+                 case SPECIES_NOSEPASS:
+@@ -1220,6 +1238,13 @@ void RunMonCaptureSequence(void)
+                     break;
+                 default:
+                     gCurrentPinballGame->scoreAddedInFrame = SCORE_NORMAL_CATCH;
++#ifdef PORTABLE
++                    if (GbSpecies_IsRare(gCurrentPinballGame->currentSpecies))
++                    {
++                        gCurrentPinballGame->scoreAddStepSize = SCORE_STEP_RARE_CATCH;
++                        gCurrentPinballGame->scoreAddedInFrame = SCORE_RARE_CATCH;
++                    }
++#endif
+                     break;
+                 }
+             }
+@@ -1228,7 +1253,7 @@ void RunMonCaptureSequence(void)
+             {
+                 gCurrentPinballGame->scoreCounterAnimationEnabled = TRUE;
+             
+-                if (gCurrentPinballGame->currentSpecies == SPECIES_PICHU)
++                if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_PICHU)
+                 {
+                     gCurrentPinballGame->scoreAddStepSize = SCORE_STEP_PICHU_HATCH;
+                     gCurrentPinballGame->scoreAddedInFrame = SCORE_PICHU_HATCH;
 diff --git a/src/main_board_evolution_mode.c b/src/main_board_evolution_mode.c
-index ac7b77352538f707319c033a3025c7fac6b8cea1..c8e9570bf9d9abfe1fcfe14be6423f8d7838a2d9 100644
+index ac7b77352538f707319c033a3025c7fac6b8cea1..f5cfec1be14bc0d91e8833bf8fb0759e72b65b25 100644
 --- a/src/main_board_evolution_mode.c
 +++ b/src/main_board_evolution_mode.c
-@@ -422,9 +422,9 @@ void UpdateEvolutionItemAnimation(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ 
+@@ -50,24 +51,24 @@ void InitEvolutionMode(void)
+     gCurrentPinballGame->eventTimer = gCurrentPinballGame->timerBonus + EVO_MODE_TIME;
+     gCurrentPinballGame->timerBonus = 0;
+     gCurrentPinballGame->saverTimeRemaining = EVO_SAVER_TIME;
+-    if (gCurrentPinballGame->currentSpecies == SPECIES_WURMPLE)
++    if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_WURMPLE)
+     {
+         gCurrentPinballGame->evoItemGfxIndex = 0;
+     }
+-    else if (gCurrentPinballGame->currentSpecies == SPECIES_GLOOM)
++    else if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_GLOOM)
+     {
+         if (gMain.selectedField == FIELD_RUBY)
+             gCurrentPinballGame->evoItemGfxIndex = 1;
+         else
+             gCurrentPinballGame->evoItemGfxIndex = 7;
+     }
+-    else if (gCurrentPinballGame->currentSpecies == SPECIES_CLAMPERL)
++    else if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_CLAMPERL)
+     {
+         gCurrentPinballGame->evoItemGfxIndex = 3;
+     }
+     else
+     {
+-        gCurrentPinballGame->evoItemGfxIndex = gSpeciesInfo[gCurrentPinballGame->currentSpecies].evolutionMethod - 1;
++        gCurrentPinballGame->evoItemGfxIndex = SPECIES_INFO(gCurrentPinballGame->currentSpecies).evolutionMethod - 1;
+         if (gCurrentPinballGame->evoItemGfxIndex < 0)
+             gCurrentPinballGame->evoItemGfxIndex = 0;
+     }
+@@ -162,6 +163,10 @@ void UpdateEvolutionMode(void)
+         gCurrentPinballGame->evoItemSlotIndex = gCurrentPinballGame->evoShuffledSlots[gCurrentPinballGame->evoItemsCaught];
+         gCurrentPinballGame->evoItemPosX = gEvoItemPositions[gMain.selectedField][gCurrentPinballGame->evoItemSlotIndex].x;
+         gCurrentPinballGame->evoItemPosY = gEvoItemPositions[gMain.selectedField][gCurrentPinballGame->evoItemSlotIndex].y;
++#ifdef PORTABLE
++        if (gGbTable)
++            GbRed_EvoItemPlace(gCurrentPinballGame->evoItemSlotIndex, &gCurrentPinballGame->evoItemPosX, &gCurrentPinballGame->evoItemPosY);
++#endif
+         gCurrentPinballGame->evoItemAppearTimer = 80;
+         gMain.fieldSpriteGroups[FIELD_SG_EVO_ITEM_SPAWN_FX]->active = TRUE;
+         gCurrentPinballGame->boardSubState++;
+@@ -189,6 +194,10 @@ void UpdateEvolutionMode(void)
+             gCurrentPinballGame->boardSubState++;
+         break;
+     case EVOLUTION_SUBSTATE_REGISTER_CAPTURE:
++#ifdef PORTABLE
++        if (ON_GB_BOARD && GbRed_NobodyEvolves())
++            break;
++#endif
+         gCurrentPinballGame->eventTimerType = EVENT_TIMER_MODE_COMPLETED;
+         gCurrentPinballGame->preEvoSpecies = gCurrentPinballGame->currentSpecies;
+         RegisterCaptureOrEvolution(1);
+@@ -310,7 +319,7 @@ void UpdateEvolutionMode(void)
+                 }
+             }
+ 
+-            if (gCurrentPinballGame->currentSpecies == SPECIES_NINJASK)
++            if (RUBY_SPECIES(gCurrentPinballGame->currentSpecies) == SPECIES_NINJASK)
+             {
+                 gCurrentPinballGame->caughtMonCount++;
+                 if (gCurrentPinballGame->bonusMonEvoCount < 99)
+@@ -422,9 +431,9 @@ void UpdateEvolutionItemAnimation(void)
  
          group->baseX = gCurrentPinballGame->evoItemPosX - gCurrentPinballGame->cameraXOffset + 8;
          group->baseY = gCurrentPinballGame->evoItemPosY - gCurrentPinballGame->cameraYOffset + 8;
@@ -481,7 +1636,24 @@ index ac7b77352538f707319c033a3025c7fac6b8cea1..c8e9570bf9d9abfe1fcfe14be6423f8d
              group->baseY = 200;
  
          for (i = 0; i < 5; i++)
-@@ -467,9 +467,9 @@ void UpdateEvolutionItemAnimation(void)
+@@ -448,8 +457,15 @@ void UpdateEvolutionItemAnimation(void)
+         xx = tempVector.x * tempVector.x;
+         yy = tempVector.y * tempVector.y;
+         squaredDistance = xx + yy;
++#ifdef PORTABLE
++        // (Its own zone, and no second level.)
++        if ((gGbTable ? GbRed_TakesEvoItem(gCurrentPinballGame->evoItemSlotIndex) : squaredDistance < 82) &&
++            (gGbTable ||
++#else
+         if (squaredDistance < 82 &&
+-            ((gCurrentPinballGame->boardLayerDepth == 0 && gCurrentPinballGame->evoItemSlotIndex <= 5) || (gCurrentPinballGame->boardLayerDepth == 2 && gCurrentPinballGame->evoItemSlotIndex > 5)) &&
++            (
++#endif
++             (gCurrentPinballGame->boardLayerDepth == 0 && gCurrentPinballGame->evoItemSlotIndex <= 5) || (gCurrentPinballGame->boardLayerDepth == 2 && gCurrentPinballGame->evoItemSlotIndex > 5)) &&
+             gCurrentPinballGame->evoItemsCaught < 3)
+         {
+             gCurrentPinballGame->scoreAddedInFrame = SCORE_EVO_ITEM_COLLECTED;
+@@ -467,9 +483,9 @@ void UpdateEvolutionItemAnimation(void)
  
          group->baseX = gCurrentPinballGame->evoItemPosX - gCurrentPinballGame->cameraXOffset - 8;
          group->baseY = gCurrentPinballGame->evoItemPosY - gCurrentPinballGame->cameraYOffset - 8;
@@ -494,10 +1666,72 @@ index ac7b77352538f707319c033a3025c7fac6b8cea1..c8e9570bf9d9abfe1fcfe14be6423f8d
  
          if (index > 14)
 diff --git a/src/main_board_intro_mode.c b/src/main_board_intro_mode.c
-index 92b30dc01e2d7f52b681c1863b08cba9e94045d4..542a29b789c955eb788fe2f6ec0c633a73cc283d 100644
+index 92b30dc01e2d7f52b681c1863b08cba9e94045d4..c72049b6a13cd746ccb0e05f4fcecdc70056783a 100644
 --- a/src/main_board_intro_mode.c
 +++ b/src/main_board_intro_mode.c
-@@ -244,7 +244,7 @@ void UpdateBoardIntroMode(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ #include "constants/board/main_board.h"
+@@ -25,12 +26,12 @@ void InitBoardIntroMode(void)
+     gCurrentPinballGame->boardSubState = BOARD_INTRO_SUBSTATE_SETUP_GRAPHICS;
+     gCurrentPinballGame->stageTimer = 0;
+     gCurrentPinballGame->creatureOamPriority = 3;
+-    gCurrentPinballGame->areaVisitCount = 0;
+-    gCurrentPinballGame->areaRouletteSlotIndex = (Random() + gMain.systemFrameCount) % AREA_ROULETTE_SLOT_COUNT;
+-    gCurrentPinballGame->area = gAreaRouletteTable[gMain.selectedField][gCurrentPinballGame->areaRouletteSlotIndex];
+-    gCurrentPinballGame->areaRoulettePortraitIndex[1] = gAreaPortraitIndexes[gCurrentPinballGame->area];
+-    gCurrentPinballGame->area = gAreaRouletteTable[gMain.selectedField][(gCurrentPinballGame->areaRouletteSlotIndex + 1) % AREA_ROULETTE_SLOT_COUNT];
+-    gCurrentPinballGame->areaRoulettePortraitIndex[0] = gAreaPortraitIndexes[gCurrentPinballGame->area];
++    gCurrentPinballGame->areaVisitCount = FIRST_AREA_VISITS;
++    gCurrentPinballGame->areaRouletteSlotIndex = (Random() + gMain.systemFrameCount) % ROULETTE_SLOTS;
++    gCurrentPinballGame->area = ROULETTE_AREA(gCurrentPinballGame->areaRouletteSlotIndex);
++    gCurrentPinballGame->areaRoulettePortraitIndex[1] = AREA_PORTRAIT_INDEX(gCurrentPinballGame->area);
++    gCurrentPinballGame->area = ROULETTE_AREA((gCurrentPinballGame->areaRouletteSlotIndex + 1) % ROULETTE_SLOTS);
++    gCurrentPinballGame->areaRoulettePortraitIndex[0] = AREA_PORTRAIT_INDEX(gCurrentPinballGame->area);
+     LoadPortraitGraphics(PORTRAIT_STATE_CURRENT_LOCATION, PORTRAIT_MAIN_SLOT);
+     LoadPortraitGraphics(PORTRAIT_STATE_CURRENT_LOCATION, PORTRAIT_ALT_SLOT);
+     for (i = 0; i < 6; i++)
+@@ -156,7 +157,7 @@ void UpdateBoardIntroMode(void)
+                     if (gCurrentPinballGame->rouletteSpinSpeed < 24)
+                     {
+                         gCurrentPinballGame->rouletteSpinSpeed = 24;
+-                        if (gCurrentPinballGame->areaRouletteSlotIndex == AREA_BONUS_RUIN_SLOT_IX)
++                        if (gCurrentPinballGame->areaRouletteSlotIndex == ROULETTE_LAST_SLOT)
+                             gCurrentPinballGame->rouletteSpinSpeed = 0;
+                     }
+                 }
+@@ -204,19 +205,19 @@ void UpdateBoardIntroMode(void)
+         {
+             if (gMain.eReaderBonuses[EREADER_RUIN_AREA_CARD])
+             {
+-                gCurrentPinballGame->areaRouletteSlotIndex = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % AREA_TABLE_SLOT_COUNT;
++                gCurrentPinballGame->areaRouletteSlotIndex = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % ROULETTE_ALL_SLOTS;
+                 gCurrentPinballGame->areaRouletteNextSlot = 0;
+                 gCurrentPinballGame->areaRouletteFarSlot = 1;
+             }
+             else
+             {
+-                gCurrentPinballGame->areaRouletteSlotIndex = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % AREA_ROULETTE_SLOT_COUNT;
+-                gCurrentPinballGame->areaRouletteNextSlot = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % AREA_ROULETTE_SLOT_COUNT;
+-                gCurrentPinballGame->areaRouletteFarSlot = (gCurrentPinballGame->areaRouletteSlotIndex + 2) % AREA_ROULETTE_SLOT_COUNT;
++                gCurrentPinballGame->areaRouletteSlotIndex = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % ROULETTE_SLOTS;
++                gCurrentPinballGame->areaRouletteNextSlot = (gCurrentPinballGame->areaRouletteSlotIndex + 1) % ROULETTE_SLOTS;
++                gCurrentPinballGame->areaRouletteFarSlot = (gCurrentPinballGame->areaRouletteSlotIndex + 2) % ROULETTE_SLOTS;
+             }
+ 
+-            gCurrentPinballGame->area = gAreaRouletteTable[gMain.selectedField][gCurrentPinballGame->areaRouletteSlotIndex];
+-            gCurrentPinballGame->areaRoulettePortraitIndex[1] = gAreaPortraitIndexes[gCurrentPinballGame->area];
++            gCurrentPinballGame->area = ROULETTE_AREA(gCurrentPinballGame->areaRouletteSlotIndex);
++            gCurrentPinballGame->areaRoulettePortraitIndex[1] = AREA_PORTRAIT_INDEX(gCurrentPinballGame->area);
+             LoadPortraitGraphics(PORTRAIT_STATE_CURRENT_LOCATION, PORTRAIT_ALT_SLOT);
+             m4aSongNumStart(SE_ROULETTE_TICK);
+         }
+@@ -244,7 +245,7 @@ void UpdateBoardIntroMode(void)
              {
                  group->baseX = 96u - gCurrentPinballGame->cameraXOffset;
                  group->baseY = gCurrentPinballGame->rouletteSubOffset + 300u - gCurrentPinballGame->cameraYOffset;
@@ -507,10 +1741,63 @@ index 92b30dc01e2d7f52b681c1863b08cba9e94045d4..542a29b789c955eb788fe2f6ec0c633a
  
                  for (i = 0; i < 9; i++)
 diff --git a/src/main_board_launcher_and_cutscenes.c b/src/main_board_launcher_and_cutscenes.c
-index 761eaad00692fc52930271acd39e25f699a586df..819a6b72ac1e74972feab073251bcb0cde091597 100644
+index 761eaad00692fc52930271acd39e25f699a586df..a1217b112053a516157be0d3551079ae94bbd125 100644
 --- a/src/main_board_launcher_and_cutscenes.c
 +++ b/src/main_board_launcher_and_cutscenes.c
-@@ -687,7 +687,7 @@ void RunEvolutionCutscene(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ 
+@@ -87,6 +88,10 @@ void AnimateOneUpSprite(void)
+         oamSimple = &group->oam[0];
+         gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + group->baseX;
+         gOamBuffer[oamSimple->oamId].y = oamSimple->yOffset + group->baseY;
++#ifdef PORTABLE
++        if (gGbTable) // (the 1UP comes without Treecko)
++            gOamBuffer[oamSimple->oamId].y = 180;
++#endif
+ 
+         if (gCurrentPinballGame->oneUpAnimTimer > 56)
+         {
+@@ -119,6 +124,10 @@ void AnimateOneUpSprite(void)
+         if (gCurrentPinballGame->oneUpAnimTimer < 58)
+         {
+             index = gCurrentPinballGame->numLives - 1 + (((gCurrentPinballGame->oneUpAnimTimer % 16) / 8) * 9);
++#ifdef PORTABLE
++            if (gCurrentPinballGame->numLives == 10) // the 1 of 10: the 0 is the row's own
++                index -= 9;
++#endif
+             DmaCopy16(3, gLifeCountDigit_Gfx[index], OBJ_VRAM_ADDR_FX_ONE_UP_LIFE_DIGIT_TILES, SIZE_OF_VRAM_FX_ONE_UP_LIFE_DITIT_TILES);
+             oamSimple = &group->oam[2];
+             gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + 216;
+@@ -146,8 +155,12 @@ void AnimateOneUpSprite(void)
+         if (gCurrentPinballGame->oneUpAnimTimer == 58)
+         {
+             MPlayStart(&gMPlayInfo_SE1, &se_pika_full_charge_1_up);
+-            if (gCurrentPinballGame->numLives < 9)
++            if (gCurrentPinballGame->numLives < MOST_BALLS)
+                 gCurrentPinballGame->numLives++;
++#ifdef PORTABLE
++            else
++                GbRed_GiveFlat(GB_FLAT_EXTRA_BALL);
++#endif
+         }
+ 
+         gCurrentPinballGame->oneUpAnimTimer--;
+@@ -651,7 +664,7 @@ void RunEvolutionCutscene(void)
+             if (var0 == 32)
+             {
+                 gCurrentPinballGame->bgmFadeTimer = 140;
+-                PlayCry_Normal(gSpeciesInfo[gCurrentPinballGame->currentSpecies].speciesIdRS, 0);
++                PlayCry_Normal(SPECIES_INFO(gCurrentPinballGame->currentSpecies).speciesIdRS, 0);
+             }
+ 
+             if (var0 == 64)
+@@ -687,7 +700,7 @@ void RunEvolutionCutscene(void)
              group = gMain.fieldSpriteGroups[FIELD_SG_CATCH_BURST_PANEL_ELECTRIFY_FX];
              group->baseX = 96 - gCurrentPinballGame->cameraXOffset;
              group->baseY = 300 - gCurrentPinballGame->cameraYOffset;
@@ -519,11 +1806,149 @@ index 761eaad00692fc52930271acd39e25f699a586df..819a6b72ac1e74972feab073251bcb0c
                  group->baseY = 200;
  
              for (i = 0; i < 4; i++)
+@@ -777,8 +790,8 @@ void RunTravelPaintEventCutscene(void)
+                 gCurrentPinballGame->travelAnimKeyframeIndex++;
+                 if (gCurrentPinballGame->travelAnimKeyframeIndex == 7)
+                 {
+-                    gCurrentPinballGame->area =  gAreaRouletteTable[gMain.selectedField][gCurrentPinballGame->areaRouletteSlotIndex];
+-                    gCurrentPinballGame->areaRoulettePortraitIndex[0] = gAreaPortraitIndexes[gCurrentPinballGame->area];
++                    gCurrentPinballGame->area =  ROULETTE_AREA(gCurrentPinballGame->areaRouletteSlotIndex);
++                    gCurrentPinballGame->areaRoulettePortraitIndex[0] = AREA_PORTRAIT_INDEX(gCurrentPinballGame->area);
+                     LoadPortraitGraphics(PORTRAIT_STATE_CURRENT_LOCATION, PORTRAIT_MAIN_SLOT);
+                 }
+ 
+@@ -835,6 +848,10 @@ void RunTravelPaintEventCutscene(void)
+         if (gMain.selectedField == FIELD_RUBY)
+         {
+             DmaCopy16(3, gRubyTravelVolbeat_Gfx[index], OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_FX_TRAVEL_PAINTER);
++#ifdef PORTABLE
++            if (gGbTable) // (the brush paints on its own)
++                DmaFill16(3, 0, OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_FX_TRAVEL_PAINTER);
++#endif
+         }
+         else
+         {
 diff --git a/src/main_board_pichu_entity.c b/src/main_board_pichu_entity.c
-index b7d9985119dfde5f97308c72e64ba9a446ebf6c4..528639cadd01a774640b85cab33dda7f6093caf5 100644
+index b7d9985119dfde5f97308c72e64ba9a446ebf6c4..7ac4ebb9508ab7fe73ee6b898326ddb447613a55 100644
 --- a/src/main_board_pichu_entity.c
 +++ b/src/main_board_pichu_entity.c
-@@ -387,9 +387,9 @@ void PichuArrivalSequence(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ 
+@@ -43,7 +44,7 @@ void UpdateKickbackLogic(void)
+     {
+         gCurrentPinballGame->pikaSaverTileIndex[0] = gPikaSaverAnimFrameTable[(gMain.fieldFrameCount % 160) / 5];
+         if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-            gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0] + 6;
++            gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0] + PICHU_OR_PIKACHU(6, 0);
+         else
+             gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0];
+     }
+@@ -51,7 +52,7 @@ void UpdateKickbackLogic(void)
+     {
+         gCurrentPinballGame->pikaSaverTileIndex[0] = (gMain.fieldFrameCount % 50) / 25;
+         if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-            gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0] + 9;
++            gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0] + PICHU_OR_PIKACHU(9, 0);
+         else
+             gCurrentPinballGame->pikaSaverTileIndex[1] = gCurrentPinballGame->pikaSaverTileIndex[0];
+     }
+@@ -112,7 +113,7 @@ void UpdateKickbackLogic(void)
+             outlaneChuteIx = gCurrentPinballGame->outLaneSide - 1;
+ 
+             if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-                gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = (outlaneChuteIx) * 7 + 2;
++                gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = (outlaneChuteIx) * PICHU_OR_PIKACHU(7, 0) + 2;
+             else
+                 gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = 2;
+ 
+@@ -120,7 +121,7 @@ void UpdateKickbackLogic(void)
+         }
+ 
+         if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-            gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = (gCurrentPinballGame->outLaneSide - 1) * 7 + 2;
++            gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = (gCurrentPinballGame->outLaneSide - 1) * PICHU_OR_PIKACHU(7, 0) + 2;
+         else
+             gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = 2;
+ 
+@@ -153,7 +154,7 @@ void UpdateKickbackLogic(void)
+                         if (gCurrentPinballGame->outLaneSide == 1)
+                             MPlayStart(&gMPlayInfo_SE1, &se_pikachu_kickback);
+                         else
+-                            MPlayStart(&gMPlayInfo_SE1, &se_pichu_kickback);
++                            MPlayStart(&gMPlayInfo_SE1, PICHU_OR_PIKACHU(&se_pichu_kickback, &se_pikachu_kickback));
+                         m4aMPlayVolumeControl(&gMPlayInfo_BGM, 0xFFFF, 0x40);
+                     }
+                     else
+@@ -169,7 +170,7 @@ void UpdateKickbackLogic(void)
+             // used for the horizontal 'floaty' movement when electric builds pre-launch.
+             gCurrentPinballGame->ball->positionQ1.x =
+                 gCurrentPinballGame->kickbackBallHoverPos.x + MulSin(6, r5) +
+-                ((gOutlaneCenterXPositions[gCurrentPinballGame->outLaneSide - 1] * 2 - gCurrentPinballGame->kickbackBallHoverPos.x) * (gCurrentPinballGame->kickbackAnimDuration - gCurrentPinballGame->kickbackAnimProgress)) / gCurrentPinballGame->kickbackAnimDuration;
++                ((OUTLANE_CENTER_X(gCurrentPinballGame->outLaneSide - 1) * 2 - gCurrentPinballGame->kickbackBallHoverPos.x) * (gCurrentPinballGame->kickbackAnimDuration - gCurrentPinballGame->kickbackAnimProgress)) / gCurrentPinballGame->kickbackAnimDuration;
+ 
+             tempY = ((gCurrentPinballGame->kickbackAnimDuration - gCurrentPinballGame->kickbackAnimProgress) * 40) / gCurrentPinballGame->kickbackAnimDuration;
+             gCurrentPinballGame->ball->positionQ1.y = gCurrentPinballGame->kickbackBallHoverPos.y - tempY;
+@@ -179,7 +180,7 @@ void UpdateKickbackLogic(void)
+         }
+         else if (gCurrentPinballGame->kickbackLaunchTimer == 1)
+         {
+-            gCurrentPinballGame->ball->positionQ1.x = gOutlaneCenterXPositions[gCurrentPinballGame->outLaneSide - 1] * 2;
++            gCurrentPinballGame->ball->positionQ1.x = OUTLANE_CENTER_X(gCurrentPinballGame->outLaneSide - 1) * 2;
+             gCurrentPinballGame->ball->positionQ1.y = 702;
+             gCurrentPinballGame->ball->positionQ8.x = gCurrentPinballGame->ball->positionQ1.x * 128;
+             gCurrentPinballGame->ball->positionQ8.y = gCurrentPinballGame->ball->positionQ1.y * 128;
+@@ -209,7 +210,7 @@ void UpdateKickbackLogic(void)
+         if (gCurrentPinballGame->kickbackLaunchTimer >= 100)
+         {
+             if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-                gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = (gCurrentPinballGame->outLaneSide - 1) * 7 + 2;
++                gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = (gCurrentPinballGame->outLaneSide - 1) * PICHU_OR_PIKACHU(7, 0) + 2;
+             else
+                 gCurrentPinballGame->pikaSaverTileIndex[gCurrentPinballGame->outLaneSide - 1] = 2;
+ 
+@@ -220,7 +221,7 @@ void UpdateKickbackLogic(void)
+                 if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES
+                     && gCurrentPinballGame->outLaneSide == OUTLANE_RIGHT)
+                 {
+-                    DmaCopy16(3, gPichuKickbackFx_Gfx, OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_PIKA_SAVER_KICKBACK_TILES);
++                    DmaCopy16(3, PICHU_OR_PIKACHU(gPichuKickbackFx_Gfx, gPikachuKickbackFx_Gfx), OBJ_VRAM_ADDR_FX_BASE, SIZE_OF_VRAM_PIKA_SAVER_KICKBACK_TILES);
+                 }
+                 else
+                 {
+@@ -252,7 +253,7 @@ void UpdateKickbackLogic(void)
+ 
+                     outlaneChuteIx = gCurrentPinballGame->outLaneSide - 1;
+                     if (gCurrentPinballGame->outLanePikaPosition == PIKA_BOTH_SIDES)
+-                        gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = outlaneChuteIx * 9;
++                        gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = outlaneChuteIx * PICHU_OR_PIKACHU(9, 0);
+                     else
+                         gCurrentPinballGame->pikaSaverTileIndex[outlaneChuteIx] = 0;
+ 
+@@ -345,6 +346,17 @@ void PichuArrivalSequence(void)
+     if (gCurrentPinballGame->pichuEntranceTimer == 0)
+         return;
+ 
++#ifdef PORTABLE
++    if (gGbTable) // the other Pikachu is there at once, and so it leaves
++    {
++        DmaCopy16(3, gPikachuSaverTilesGfx, OBJ_VRAM_ADDR_PIKA_MON_AT_RIGHT_SIDE_TILES, SIZE_OF_VRAM_PIKA_MON_TILES);
++        if (gCurrentPinballGame->pichuWalkMode == 1)
++            gCurrentPinballGame->outLanePikaPosition = PIKA_BOTH_SIDES;
++        gCurrentPinballGame->pichuEntranceTimer = 0;
++        return;
++    }
++#endif
++
+     if (gCurrentPinballGame->pichuEntranceTimer == 800)
+     {
+         group->active = TRUE;
+@@ -387,9 +399,9 @@ void PichuArrivalSequence(void)
          {
              group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
              group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
@@ -536,10 +1961,18 @@ index b7d9985119dfde5f97308c72e64ba9a446ebf6c4..528639cadd01a774640b85cab33dda7f
  
              //Load Pichu's hatch wandering mon sprite, for the direction he's moving
 diff --git a/src/main_board_to_be_split.c b/src/main_board_to_be_split.c
-index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda404e5a4a 100644
+index f964da116e8176dc00c4301befca6de31adad7e9..f56c0c21cb392ae180d084848e849c7b080c0376 100644
 --- a/src/main_board_to_be_split.c
 +++ b/src/main_board_to_be_split.c
-@@ -9,7 +9,13 @@
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/main_board.h"
+ #include "constants/board/ruby_states.h"
+@@ -9,7 +10,13 @@
  
  #define HATCH_MODE_SAVER_TIME TICKS_FOR_TIME(0,30)
  
@@ -553,16 +1986,51 @@ index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda
  EWRAM_DATA Palette gCatchSpritePaletteBuffer;
  
  // Rom_1 data
-@@ -404,7 +410,7 @@ void AnimateBonusTrapSprite(void)
+@@ -171,7 +178,7 @@ void UpdateCatchTrigger(void)
+         gCurrentPinballGame->boardSubState++;
+         break;
+     case BONUS_HOLE_SUBSTATE_BOARD_STATE_CLEANUP:
+-        ResetCatchState(1);
++        ResetCatchState(!KEEPS_SLOT);
+         gCurrentPinballGame->boardSubState++;
+         break;
+     case BONUS_HOLE_SUBSTATE_RETURN_TO_DEFAULT_TIMER:
+@@ -198,6 +205,14 @@ void FullCatchStateCleanup(void)
+ 
+ void InitBonusStageSelect(void)
+ {
++#ifdef PORTABLE
++    if (gGbTable) // (gGbState.nextBonus tells which)
++    {
++        gCurrentPinballGame->modeOutcomeValues[0] = 41;
++        gCurrentPinballGame->nextBonusField = FIELD_DUSCLOPS;
++    }
++    else
++#endif
+     if (gMain.selectedField == FIELD_RUBY)
+     {
+         switch (gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT)
+@@ -280,7 +295,7 @@ void UpdateBonusStageSelect(void)
+             }
+             else if (gCurrentPinballGame->stageTimer == 8)
+             {
+-                switch (gCurrentPinballGame->numCompletedBonusStages % BONUS_STAGE_LOOP_COUNT)
++                switch (BONUS_CHANCE_STAGE)
+                 {
+                 case BONUS_STAGE_LOOP_START:
+                 case BONUS_STAGE_LOOP_FIRST_BOSS_CLEARED:
+@@ -403,8 +418,8 @@ void AnimateBonusTrapSprite(void)
+     if (group->active)
      {
          group->baseX = 120 - gCurrentPinballGame->cameraXOffset;
-         group->baseY = 280 - gCurrentPinballGame->cameraYOffset;
+-        group->baseY = 280 - gCurrentPinballGame->cameraYOffset;
 -        if (group->baseY >= 200)
++        group->baseY = CENTER_HOLE_Y + 1 - gCurrentPinballGame->cameraYOffset;
 +        if (CAMERA_CLAMP(group->baseY >= 200))
              group->baseY = 200;
  
          if (gCurrentPinballGame->ballCatchState == TRAP_EVO_SHOP_HOLE)
-@@ -552,7 +558,7 @@ void UpdateRubyEvolutionShopSignSprite(void)
+@@ -552,7 +567,7 @@ void UpdateRubyEvolutionShopSignSprite(void)
  
          group->baseX = 181 - gCurrentPinballGame->cameraXOffset;
          group->baseY = 48 - gCurrentPinballGame->cameraYOffset;
@@ -571,7 +2039,50 @@ index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda
              group->baseY = -50;
  
          for (i = 0; i < 3; i++)
-@@ -1816,9 +1822,9 @@ void UpdateEggMode(void)
+@@ -1025,14 +1040,14 @@ void LoadPokemonNameGraphics(void)
+     gMain.fieldSpriteGroups[FIELD_SG_POKEMON_NAME_TEXT]->active = TRUE;
+     for (i = 0; i < 10; i++)
+     {
+-        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')
++        if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] == ' ')
+         {
+             DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             gCurrentPinballGame->nameSpacingOffset += 4;
+         }
+         else
+         {
+-            index = gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A';
++            index = SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] - 'A';
+             DmaCopy16(3, gAlphabetTilesGfx[index], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+         }
+     }
+@@ -1076,14 +1091,14 @@ void InitWasCaughtBanner(void)
+     gMain.fieldSpriteGroups[FIELD_SG_POKEMON_NAME_TEXT]->active = TRUE;
+     for (i = 0; i < 10; i++)
+     {
+-        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')
++        if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] == ' ')
+         {
+             DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+             gCurrentPinballGame->nameSpacingOffset += 4;
+         }
+         else
+         {
+-            index = gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A';
++            index = SPECIES_INFO(gCurrentPinballGame->currentSpecies).name[i] - 'A';
+             DmaCopy16(3, gAlphabetTilesGfx[index], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);
+         }
+     }
+@@ -1684,7 +1699,7 @@ void UpdateEggMode(void)
+                 if (gCurrentPinballGame->creatureWaypointIndex == 10)
+                 {
+                     gCurrentPinballGame->bgmFadeTimer = 140;
+-                    PlayCry_Normal(gSpeciesInfo[gCurrentPinballGame->currentSpecies].speciesIdRS, 0);
++                    PlayCry_Normal(SPECIES_INFO(gCurrentPinballGame->currentSpecies).speciesIdRS, 0);
+                 }
+ 
+                 if (gCurrentPinballGame->creatureWaypointIndex == 12)
+@@ -1816,9 +1831,9 @@ void UpdateEggMode(void)
          gCurrentPinballGame->waypointSubTimer++;
          group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
          group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
@@ -583,7 +2094,16 @@ index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda
              group->baseY = -30;
  
          for (i = 0; i < 4; i++)
-@@ -1892,9 +1898,9 @@ void UpdateEggMode(void)
+@@ -1845,7 +1860,7 @@ void UpdateEggMode(void)
+         }
+         else
+         {
+-            if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].specialEggFlag)
++            if (SPECIES_INFO(gCurrentPinballGame->currentSpecies).specialEggFlag)
+             {
+                 var0 = gAngleToDirectionTable[angle / ANGLE_45] + (gMain.systemFrameCount % 24) / 8;
+             }
+@@ -1892,9 +1907,9 @@ void UpdateEggMode(void)
  
          group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
          group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;;
@@ -595,7 +2115,7 @@ index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda
              group->baseY = -30;
  
          DmaCopy16(3, gHatchedWalkerAnimTileBuffer[var0], OBJ_VRAM_ADDR_HATCH_MON_ENTITY_TILES, SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES);
-@@ -1960,7 +1966,7 @@ void UpdateEggMode(void)
+@@ -1960,7 +1975,7 @@ void UpdateEggMode(void)
          gCurrentPinballGame->boardSubState++;
          group->baseX = gCurrentPinballGame->walkMonXPos / 10 - gCurrentPinballGame->cameraXOffset;
          group->baseY = gCurrentPinballGame->walkMonYPos / 10 - gCurrentPinballGame->cameraYOffset;
@@ -604,6 +2124,39 @@ index f964da116e8176dc00c4301befca6de31adad7e9..a1c0c09eaa1cba9b0341b89b0d034cda
              group->baseY = 180;
  
          DmaCopy16(3, gHatchedWalkerAnimTileBuffer[14], OBJ_VRAM_ADDR_HATCH_MON_ENTITY_TILES, SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES);
+diff --git a/src/main_board_travel_mode.c b/src/main_board_travel_mode.c
+index 6bccb5b3abc8e1c2ae4939899a5bab94d7536d6b..2110e52ae219dfacf4b541ad9c8d974476cea2d6 100644
+--- a/src/main_board_travel_mode.c
++++ b/src/main_board_travel_mode.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ 
+@@ -158,13 +159,17 @@ void UpdateTravelMode(void)
+                     else
+                         gCurrentPinballGame->areaRouletteSlotIndex = gCurrentPinballGame->areaRouletteFarSlot;
+ 
+-                    gCurrentPinballGame->areaRouletteNextSlot = (var0 + 1) % AREA_ROULETTE_SLOT_COUNT;
+-                    gCurrentPinballGame->areaRouletteFarSlot = (var0 + 2) % AREA_ROULETTE_SLOT_COUNT;
++                    gCurrentPinballGame->areaRouletteNextSlot = (var0 + 1) % ROULETTE_SLOTS;
++                    gCurrentPinballGame->areaRouletteFarSlot = (var0 + 2) % ROULETTE_SLOTS;
+                     gCurrentPinballGame->areaVisitCount++;
++#ifdef PORTABLE
++                    if (ON_GB_BOARD)
++                        GbSpecies_NextAreas(var0);
++#endif
+                 }
+                 else
+                 {
+-                    gCurrentPinballGame->areaRouletteSlotIndex = AREA_BONUS_RUIN_SLOT_IX;
++                    gCurrentPinballGame->areaRouletteSlotIndex = ROULETTE_LAST_SLOT;
+                     gCurrentPinballGame->areaVisitCount = 0;
+                 }
+             }
 diff --git a/src/rayquaza_process3.c b/src/rayquaza_process3.c
 index 1f8d12b65cd1d27d11399b0cfa572b78fd60ac7e..2f6171d52b68ffc1a4701d90445ba4e7e936c894 100644
 --- a/src/rayquaza_process3.c
@@ -737,11 +2290,94 @@ index 1f8d12b65cd1d27d11399b0cfa572b78fd60ac7e..2f6171d52b68ffc1a4701d90445ba4e7
                  group->baseY = 180;
  
              oamSimple = &group->oam[0];
+diff --git a/src/ruby_board_indicators.c b/src/ruby_board_indicators.c
+index 201c0f2fcc640a39633056afe685308dc6e46dc7..1559e402b6e9fc20d9ff15902e5da8ca0100b3af 100644
+--- a/src/ruby_board_indicators.c
++++ b/src/ruby_board_indicators.c
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ 
+@@ -376,6 +377,10 @@ void AnimateRubyBallPowerUpSequence(void)
+         {
+             if (gCurrentPinballGame->ballUpgradeType < BALL_UPGRADE_TYPE_MASTER_BALL)
+                 gCurrentPinballGame->ballUpgradeType++;
++#ifdef PORTABLE
++            else
++                GbRed_GiveFlat(GB_FLAT_UPGRADE);
++#endif
+ 
+             gCurrentPinballGame->ballUpgradeTimer = TICKS_FOR_TIME(1,0);
+             DmaCopy16(3, gBall_Pals[gCurrentPinballGame->ballUpgradeType], OBJ_PLTT_SLOT(PAL_IX_BALL), PLTT_SLOT_SIZE);
+@@ -384,6 +389,12 @@ void AnimateRubyBallPowerUpSequence(void)
+         if (gCurrentPinballGame->gBallUpgradeFxTimer == 40)
+         MPlayStart(&gMPlayInfo_SE1, &se_ball_upgrade);
+ 
++#ifdef PORTABLE
++        // (The old game renews the ball's minute as the third lane lights: it is not lost before the change.)
++        if (gGbTable && gCurrentPinballGame->gBallUpgradeFxTimer == 60)
++            gCurrentPinballGame->ballUpgradeTimer = TICKS_FOR_TIME(1,0);
++#endif
++
+         if (gCurrentPinballGame->gBallUpgradeFxTimer == 60)
+             gMain.fieldSpriteGroups[FIELD_SG_BALL_UPGRADE_FX]->active = TRUE;
+ 
+diff --git a/src/ruby_process3.c b/src/ruby_process3.c
+index a96863f02c9482eac8a5bbff21686a88e1844dbf..f2260d2861f959ca029e1101c9df90f6740e08ee 100644
+--- a/src/ruby_process3.c
++++ b/src/ruby_process3.c
+@@ -2,12 +2,20 @@
+ #include "functions.h"
+ #include "functions_ruby.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "m4a.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ 
+ void InitFrameProcess3_BoardLogic_RubyBoard(void)
+ {
++#ifdef PORTABLE
++    if (gGbTable)
++    {
++        GbRed_InitBoardLogic();
++        return;
++    }
++#endif
+     gCurrentPinballGame->catchModeArrows = 2;
+     UpdateNuzleafEntity();
+     LoadShopItemGraphics(0);
 diff --git a/src/ruby_process3_entities.c b/src/ruby_process3_entities.c
-index 7da34e77fa1b093d0dac39fd89853ea5d078ddf7..a7585ac059a4896b32479c735fea06d8babfc917 100644
+index 7da34e77fa1b093d0dac39fd89853ea5d078ddf7..935e05af9967e505320563561c975f9dca0c7280 100644
 --- a/src/ruby_process3_entities.c
 +++ b/src/ruby_process3_entities.c
-@@ -21,18 +21,18 @@ void UpdateRubyBoardEntityRendering(void)
+@@ -2,12 +2,21 @@
+ #include "functions.h"
+ #include "functions_ruby.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/board/main_board.h"
+ 
+ void UpdateRubyBoardEntityRendering(void)
+ {
+     int randNum;
+ 
++#ifdef PORTABLE
++    if (gGbTable)
++    {
++        GbRed_UpdateEntityRendering();
++        return;
++    }
++#endif
++
+     ProcessBannerCameraTransition();
+     SelectRubyShopDoorState();
+     if (gCurrentPinballGame->rampPrizeRespawnTimer != 0)
+@@ -21,18 +30,18 @@ void UpdateRubyBoardEntityRendering(void)
          }
      }
  
@@ -763,7 +2399,7 @@ index 7da34e77fa1b093d0dac39fd89853ea5d078ddf7..a7585ac059a4896b32479c735fea06d8
      {
          UpdateHatchCave();
          if (gCurrentPinballGame->shouldProcessWhiscash)
-@@ -47,21 +47,21 @@ void UpdateRubyBoardEntityRendering(void)
+@@ -47,21 +56,21 @@ void UpdateRubyBoardEntityRendering(void)
          DrawPikachuSpinner();
      }
      UpdateChikoritaAttackAnimation();
@@ -789,11 +2425,45 @@ index 7da34e77fa1b093d0dac39fd89853ea5d078ddf7..a7585ac059a4896b32479c735fea06d8
      {
          DrawSpoinkSprite();
      }
+@@ -91,6 +100,13 @@ void UpdateRubyBoardEntityRendering(void)
+ 
+ void UpdateRubyBoardEntityLogic(void)
+ {
++#ifdef PORTABLE
++    if (gGbTable)
++    {
++        GbRed_UpdateEntityLogic();
++        return;
++    }
++#endif
+     RubyPond_EntityLogic();
+     UpdateRubyCatchModeAnimation();
+     UpdatePikachuChargeCounter();
 diff --git a/src/ruby_process3_entities_2.c b/src/ruby_process3_entities_2.c
-index b5be91b9fa48c97aaadb5fd408ccb8307ef2113f..691a2c22a4786e6e37e9b42023988742e83d1ec1 100644
+index b5be91b9fa48c97aaadb5fd408ccb8307ef2113f..e089efeaa500540703408810c551c0a9cd9f9d53 100644
 --- a/src/ruby_process3_entities_2.c
 +++ b/src/ruby_process3_entities_2.c
-@@ -862,7 +862,7 @@ void RubyPondTriBumperHandleHitAndDraw(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ #include "constants/mem_layout/ruby.h"
+@@ -736,6 +737,11 @@ void RubyPondTriBumperHandleHitAndDraw(void)
+                 && gCurrentPinballGame->boardSubState == CATCH_EM_SUBSTATE_AWAITING_BUMPER_HITS
+                 && gCurrentPinballGame->catchTilesBumperAcknowledgedCount < 6)
+             {
++#ifdef PORTABLE
++                if (gGbTable) // (the old tables': six blows, a sixth of the Pokémon each)
++                    gCurrentPinballGame->catchTilesBumperAcknowledgedCount++;
++                else
++#endif
+                 if (gCurrentPinballGame->catchTilesBumperAcknowledgedCount == 0)
+                     gCurrentPinballGame->catchTilesBumperAcknowledgedCount = 1;
+                 else if (gCurrentPinballGame->catchTilesBumperAcknowledgedCount == 1)
+@@ -862,9 +868,13 @@ void RubyPondTriBumperHandleHitAndDraw(void)
          group->baseY = gCurrentPinballGame->rubyBumperLogicPosition[i].y / 10 - gCurrentPinballGame->cameraYOffset - 4;
          gCurrentPinballGame->rubyBumperCollisionPosition[i].x = (-(gCurrentPinballGame->rubyBumperLogicPosition[i].x / 10) + 8) * 2;
          gCurrentPinballGame->rubyBumperCollisionPosition[i].y = (-(gCurrentPinballGame->rubyBumperLogicPosition[i].y / 10) + 7) * 2;
@@ -801,12 +2471,26 @@ index b5be91b9fa48c97aaadb5fd408ccb8307ef2113f..691a2c22a4786e6e37e9b42023988742
 +        if (CAMERA_CLAMP(group->baseY < -40))
              group->baseY = -40;
  
++#ifdef PORTABLE
++        if (gGbTable) // (they are not on that table, only their places: no sprites of their own to set)
++            continue;
++#endif
          //sprites have a left/right half.
+         for (j = 0; j < 2; j++)
+         {
 diff --git a/src/ruby_trigger_targets.c b/src/ruby_trigger_targets.c
-index 08cf884b61023f69c92aab18c7abc376e35cf500..c69efe1ae19d8f66a2896b8246dd9a2d6a42201a 100644
+index 08cf884b61023f69c92aab18c7abc376e35cf500..763dc6e694ce9735b301edb49ba46936f2f7a294 100644
 --- a/src/ruby_trigger_targets.c
 +++ b/src/ruby_trigger_targets.c
-@@ -62,7 +62,7 @@ void UpdateChikoritaAttackAnimation(void)
+@@ -1,6 +1,7 @@
+ #include "global.h"
+ #include "m4a.h"
+ #include "main.h"
++#include "gb_table.h"
+ #include "constants/bg_music.h"
+ #include "constants/board/ruby_states.h"
+ #include "constants/mem_layout/ruby.h"
+@@ -62,7 +63,7 @@ void UpdateChikoritaAttackAnimation(void)
      if (group->active)
      {
          group->baseY = 296 - gCurrentPinballGame->cameraYOffset;
@@ -815,7 +2499,7 @@ index 08cf884b61023f69c92aab18c7abc376e35cf500..c69efe1ae19d8f66a2896b8246dd9a2d
              group->baseY = 180;
  
          for (i = 0; i < 2; i++)
-@@ -135,7 +135,7 @@ void UpdateChikoritaAttackAnimation(void)
+@@ -135,7 +136,7 @@ void UpdateChikoritaAttackAnimation(void)
  
          group->baseX = (gCurrentPinballGame->chikoritaProjectileX / 20) + 71u - gCurrentPinballGame->cameraXOffset;
          group->baseY = gCurrentPinballGame->chikoritaProjectileY + 248u - gCurrentPinballGame->cameraYOffset;
@@ -824,6 +2508,53 @@ index 08cf884b61023f69c92aab18c7abc376e35cf500..c69efe1ae19d8f66a2896b8246dd9a2d
              group->baseY = 190;
  
          oamSimple = &group->oam[0];
+@@ -232,7 +233,7 @@ void UpdateGulpinBossState(void)
+                     gCurrentPinballGame->gulpinDisplayedLevel = 0;
+                 }
+ 
+-                if (gCurrentPinballGame->gulpinAnimFrameIndex == 60 || gCurrentPinballGame->gulpinAnimFrameIndex == 69 || gCurrentPinballGame->gulpinAnimFrameIndex == 78)
++                if (ONLY_RS(gCurrentPinballGame->gulpinAnimFrameIndex == 60 || gCurrentPinballGame->gulpinAnimFrameIndex == 69 || gCurrentPinballGame->gulpinAnimFrameIndex == 78))
+                     m4aSongNumStart(SE_GULPIN_LANDS_OR_LEAVES);
+             }
+         }
+@@ -251,7 +252,7 @@ void UpdateGulpinBossState(void)
+                     gCurrentPinballGame->gulpinAnimFrameIndex = 84;
+                 }
+ 
+-                if (gCurrentPinballGame->gulpinAnimFrameIndex == 6)
++                if (ONLY_RS(gCurrentPinballGame->gulpinAnimFrameIndex == 6))
+                     m4aSongNumStart(SE_GULPIN_LANDS_OR_LEAVES);
+             }
+             else if (gCurrentPinballGame->travelTrackerCount == 2)
+@@ -262,7 +263,7 @@ void UpdateGulpinBossState(void)
+                     gCurrentPinballGame->gulpinAnimFrameIndex = 95;
+                 }
+ 
+-                if (gCurrentPinballGame->gulpinAnimFrameIndex == 20)
++                if (ONLY_RS(gCurrentPinballGame->gulpinAnimFrameIndex == 20))
+                     m4aSongNumStart(SE_GULPIN_LANDS_OR_LEAVES);
+             }
+             else if (gCurrentPinballGame->travelTrackerCount == 3)
+@@ -274,7 +275,7 @@ void UpdateGulpinBossState(void)
+                     RequestBoardStateTransition(MAIN_BOARD_STATE_TRAVEL_MODE);
+                 }
+ 
+-                if (gCurrentPinballGame->gulpinAnimFrameIndex == 32)
++                if (ONLY_RS(gCurrentPinballGame->gulpinAnimFrameIndex == 32))
+                     m4aSongNumStart(SE_GULPIN_LANDS_OR_LEAVES);
+             }
+         }
+@@ -311,6 +312,10 @@ void UpdateGulpinBossState(void)
+         }
+     }
+ 
++#ifdef PORTABLE
++    if (gGbTable) // (it is not on that table, only its count)
++        return;
++#endif
+     index = gulpinFramesetData[0];
+     DmaCopy16(3, gRubyStageGulpin_Gfx[gulpinFramesetData[2]], OBJ_VRAM_ADDR_GULPIN_3_TILES, SIZE_OF_VRAM_GULPIN_TILES);
+     DmaCopy16(3, gRubyStageGulpin_Gfx[gulpinFramesetData[3]], OBJ_VRAM_ADDR_GULPIN_2_TILES, SIZE_OF_VRAM_GULPIN_TILES);
 diff --git a/src/sapphire_process3.c b/src/sapphire_process3.c
 index 6efd3749f69ce3989aa4825c5e91fb27c44077ec..ede2d94ef2648d1eddcf5355f39625ca6b6d0532 100644
 --- a/src/sapphire_process3.c

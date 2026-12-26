@@ -5,7 +5,7 @@
  *            else kdialog; with none, the game's own list
  *   Windows  the system's open dialog (GetOpenFileNameW: the modern one on
  *            Vista and later, as no hook is asked for)
- *   Switch   the SD card searched for .gba files, the likely folders first and
+ *   Switch   the SD card searched for the files, the likely folders first and
  *            for a few seconds at most; what is found is offered in the
  *            game's list (PickFound), else the list of folders
  *   Android  the system's list (android_port, FilePick.java)
@@ -52,7 +52,22 @@
 extern char **environ;
 #endif
 
+/* The file asked for is the Game Boy tables' ROM, not the game's. */
+static bool sGameBoy;
+
+void NxPlatform_PickKind(bool gameBoy)
+{
+    sGameBoy = gameBoy;
+}
+
 #if !defined(__ANDROID__)
+
+#ifndef __SWITCH__
+static const char *FilterName(void)
+{
+    return FeText(sGameBoy ? TX_GAMEBOY_FILTER : TX_PICK_FILTER_GBA);
+}
+#endif
 
 enum
 {
@@ -300,7 +315,7 @@ static int Portal(void)
     DBusMessage *call, *reply;
     DBusIter args, options, entry, value, filters, bytes;
     char token[32], handle[256] = "";
-    const char *gba[] = {"*.gba", "*.GBA"}, *any[] = {"*"};
+    const char *gba[] = {"*.gba", "*.GBA"}, *gbc[] = {"*.gbc", "*.GBC", "*.gb", "*.GB"}, *any[] = {"*"};
     uint32_t yes = 1;
     int result = NO_SYSTEM;
 
@@ -338,7 +353,7 @@ static int Portal(void)
     CloseEntry(&options, &entry, &value);
     OpenEntry(&options, &entry, &value, "filters", "a(sa(us))");
     D.open_container(&value, T_ARRAY, "(sa(us))", &filters);
-    AppendFilter(&filters, FeText(TX_PICK_FILTER_GBA), gba, 2);
+    AppendFilter(&filters, FilterName(), sGameBoy ? gbc : gba, sGameBoy ? 4 : 2);
     AppendFilter(&filters, FeText(TX_PICK_FILTER_ALL), any, 1);
     D.close_container(&value, &filters);
     CloseEntry(&options, &entry, &value);
@@ -520,7 +535,8 @@ static int Zenity(void)
     char *argv[] = {"zenity", "--file-selection", title, gba, any, folder, NULL};
 
     snprintf(title, sizeof(title), "--title=%s", FeText(TX_ROM_LIST));
-    snprintf(gba, sizeof(gba), "--file-filter=%s | *.gba *.GBA", FeText(TX_PICK_FILTER_GBA));
+    snprintf(gba, sizeof(gba), "--file-filter=%s | %s", FilterName(),
+             sGameBoy ? "*.gbc *.GBC *.gb *.GB" : "*.gba *.GBA");
     snprintf(any, sizeof(any), "--file-filter=%s | *", FeText(TX_PICK_FILTER_ALL));
     snprintf(folder, sizeof(folder), "--filename=%s/", sFolder);
     if (sFolder[0] != '/')
@@ -533,7 +549,7 @@ static int Kdialog(void)
     char filter[200], folder[1100];
     char *argv[] = {"kdialog", "--title", (char *)FeText(TX_ROM_LIST), "--getopenfilename", folder, filter, NULL};
 
-    snprintf(filter, sizeof(filter), "*.gba *.GBA|%s", FeText(TX_PICK_FILTER_GBA));
+    snprintf(filter, sizeof(filter), "%s|%s", sGameBoy ? "*.gbc *.GBC *.gb *.GB" : "*.gba *.GBA", FilterName());
     snprintf(folder, sizeof(folder), "%s", sFolder[0] == '/' ? sFolder : ".");
     return Run("kdialog", argv);
 }
@@ -595,7 +611,7 @@ static int Pick(void *unused)
     size_t n = 0;
     OPENFILENAMEW dialog;
     int result = NO_SYSTEM;
-    const char *const parts[] = {FeText(TX_PICK_FILTER_GBA), "*.gba", FeText(TX_PICK_FILTER_ALL), "*.*"};
+    const char *const parts[] = {FilterName(), sGameBoy ? "*.gbc;*.gb" : "*.gba", FeText(TX_PICK_FILTER_ALL), "*.*"};
 
     (void)unused;
     for (int i = 0; i < 4; i++)
@@ -697,7 +713,7 @@ static void FreeFound(void)
 
 static int Rank(const char *path, uint64_t size)
 {
-    unsigned char header[0xB0];
+    unsigned char header[0x143];
     FILE *file;
     size_t got;
 
@@ -705,10 +721,21 @@ static int Rank(const char *path, uint64_t size)
         return 2;
     got = fread(header, 1, sizeof(header), file);
     fclose(file);
-    /* (Its code: BPP and the region, E the American one.) */
+    /* (Its code: BPP and the region, E the American one; VPH the Game Boy's.) */
+    if (got == sizeof(header) && sGameBoy)
+        return memcmp(header + 0x13F, "VPH", 3) != 0 ? 2 : header[0x142] == 'E' ? 0 : 1;
     if (got != sizeof(header) || memcmp(header + 0xAC, "BPP", 3) != 0)
         return 2;
     return header[0xAF] == 'E' ? 0 : 1;
+}
+
+static bool Wanted(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+
+    if (dot == NULL || dot == name)
+        return false;
+    return sGameBoy ? strcasecmp(dot, ".gbc") == 0 || strcasecmp(dot, ".gb") == 0 : strcasecmp(dot, ".gba") == 0;
 }
 
 static bool OutOfTime(void)
@@ -728,7 +755,6 @@ static void Search(const char *folder, int depth, const char *const *skip)
     while (!OutOfTime() && (entry = readdir(dir)) != NULL)
     {
         char path[1024];
-        size_t n = strlen(entry->d_name);
         struct stat st;
         bool skipped = false;
 
@@ -742,7 +768,7 @@ static void Search(const char *folder, int depth, const char *const *skip)
         /* (d_type spares a stat for each folder, where the card's driver gives it.) */
         if (entry->d_type == DT_DIR)
             Search(path, depth + 1, NULL);
-        else if (n > 4 && strcasecmp(entry->d_name + n - 4, ".gba") == 0 && stat(path, &st) == 0 && S_ISREG(st.st_mode))
+        else if (Wanted(entry->d_name) && stat(path, &st) == 0 && S_ISREG(st.st_mode))
         {
             char *copy = strdup(path);
 
@@ -774,9 +800,9 @@ static int Pick(void *unused)
 {
     /* Where ROMs are kept, first; then the rest of the card, but the
      * system's folders (Nintendo's is large, and of no use here). */
-    static const char *const likely[] = {"roms", "gba", "retroarch", "emulators", "mgba", "switch", NULL};
-    static const char *const skip[] = {"roms",     "gba",        "retroarch",  "emulators",    "mgba",
-                                       "switch",   "Nintendo",   "atmosphere", "bootloader",   "emuMMC",
+    static const char *const likely[] = {"roms", "gba", "gbc", "gb", "retroarch", "emulators", "mgba", "switch", NULL};
+    static const char *const skip[] = {"roms",     "gba",        "gbc",        "gb",           "retroarch",
+                                       "emulators", "mgba",      "switch",     "Nintendo",   "atmosphere", "bootloader",   "emuMMC",
                                        "emummc",   "config",     "sxos",       "System Volume Information", NULL};
     uint32_t start = SDL_GetTicks();
     char folder[64];
@@ -800,7 +826,7 @@ static int Pick(void *unused)
             memmove(&sFound[i], &sFound[i + 1], (size_t)(sFoundCount - i - 1) * sizeof(Found));
             sFoundCount--, i--;
         }
-    NxLog_Write(NX_LOG_INFO, "pick: %d .gba files found on the card in %u ms%s", sFoundCount,
+    NxLog_Write(NX_LOG_INFO, "pick: %d ROMs found on the card in %u ms%s", sFoundCount,
                 (unsigned)(SDL_GetTicks() - start), SDL_TICKS_PASSED(SDL_GetTicks(), sSearchEnd) ? " (time was up)" : "");
     SDL_AtomicSet(&sState, SDL_AtomicGet(&sCancel) != 0 ? NOTHING : NO_SYSTEM);
     return 0;

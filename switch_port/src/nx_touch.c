@@ -12,9 +12,11 @@
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
+#include "fe_dex_gb.h"
 #include "fe_unlock.h"
 #include "fe_first_run.h"
 #include "fe_update.h"
+#include "fe_quit.h"
 #include "fe_guide.h"
 #include "fe_options.h"
 #include "fe_board.h"
@@ -454,7 +456,7 @@ static int RoleAt(Finger *f)
     /* (Also over a board: the one an import takes its pictures from, unseen.) */
     if (FeNews_IsOpen())
         FeNews_Wheel(0); /* a list going by itself stops */
-    if (FeFirstRun_Active() || FeUpdate_IsOpen())
+    if (FeFirstRun_Active() || FeUpdate_IsOpen() || FeQuit_IsOpen())
         return ROLE_TAP;
     if (!FeUnlock_Active() && FeAddon_Touch(NX_TOUCH_DOWN, x, y))
         return ROLE_ADDON;
@@ -487,7 +489,7 @@ static void MenuTap(float x, float y)
     FeMenuState st;
     FeMenuHit hit;
 
-    if (FeFirstRun_Active() || FeUpdate_IsOpen())
+    if (FeFirstRun_Active() || FeUpdate_IsOpen() || FeQuit_IsOpen())
     {
         hit = FeUi_HitTest(x, y);
         if (hit.kind == FE_HIT_BUTTON && (hit.index == FE_BTN_A || hit.index == FE_BTN_B))
@@ -537,6 +539,11 @@ static void MenuTap(float x, float y)
             Pulse(KEY_A);
         else
             NxFrontend_DexSelect(hit.index);
+        return;
+    }
+    if (hit.kind == FE_HIT_TAB && st.screen == FE_MENU_POKEDEX)
+    {
+        NxFrontend_DexCollection(hit.index);
         return;
     }
     if (hit.kind != FE_HIT_NONE)
@@ -658,7 +665,7 @@ static void StepGoal(void)
         key = KEY_A;
         break;
     case FE_HIT_CARD:
-        if (st.screen != FE_MENU_FIELD_SELECT)
+        if (st.screen != FE_MENU_FIELD_SELECT || sGoal.index / 2 != st.page) /* (one on its way out) */
             break;
         if (st.fieldState != FE_FIELD_CHOOSE && st.fieldState != FE_FIELD_BALL_SPEED)
             return;
@@ -686,6 +693,10 @@ static void StepGoal(void)
     case FE_HIT_MODE:
         if (st.screen == FE_MENU_FIELD_SELECT && st.fieldState != FE_FIELD_CONFIRMED && gNxSettings.classic != sGoal.index)
             key = KEY_DOWN;
+        break;
+    case FE_HIT_PAGE:
+        if (st.screen == FE_MENU_FIELD_SELECT)
+            NxFrontend_SelectPage(sGoal.index);
         break;
     case FE_HIT_SPEED:
         if (st.screen != FE_MENU_FIELD_SELECT || st.fieldState != FE_FIELD_BALL_SPEED)

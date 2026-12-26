@@ -3,6 +3,7 @@
 
     models_textures.py LIBRARY ORIGINALS          rewrite the models in assets/
     models_textures.py LIBRARY ORIGINALS --check  fail if one is not what it would write
+    ... --only NUMBER...                          these species alone (National numbers)
 
 The models come from the models' repository (ORIGINAL in models_release.py), as
 its models/opt/regular/NUMBER.glb: Draco meshes and lossy WebP textures, the
@@ -184,10 +185,13 @@ def main():
     parser.add_argument("originals", help="%s's models/glb/regular at %s" % (SOURCE, SOURCE_COMMIT[:12]))
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--quiet", action="store_true")
+    parser.add_argument("--only", type=int, nargs="+", help="these species alone")
     args = parser.parse_args()
     species, errors = tracker()
     if errors:
         sys.exit("\n".join(errors))
+    if args.only:
+        species = {n: species[n] for n in args.only}
     files = sorted((PORT / "assets").glob("**/*.glb"))
     stale, kept, before, after = [], 0, 0, 0
     for national, (name, path) in sorted(species.items()):

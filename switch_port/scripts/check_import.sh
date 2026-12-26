@@ -37,7 +37,7 @@ export PINBALL_HEADLESS=1 PINBALL_DATA_DIR="$DATA" PINBALL_EXIT_FRAME=30 PINBALL
 export HOME="$WORK/home"; unset XDG_CONFIG_HOME
 mkdir -p "$HOME/Downloads/Games"
 
-play() { (cd "$WORK" && "$GAME" save=0 language=0 "$@" >/dev/null 2>"$WORK/err"); }
+play() { (cd "$WORK" && "$GAME" save=0 language=0 gameboy_asked=1 "$@" >/dev/null 2>"$WORK/err"); }
 say() { printf '%-9s %s\n' "$1" "$2"; [ "$1" = ok ] || FAILED=1; }
 # CODE NAME EXPECTED-MESSAGE [ARGUMENT...]: that message, the screen for it (the
 # last frame is the ROM's screen still, and CODE is nx_rom.h's) and no pack.
@@ -128,6 +128,32 @@ new; printf '2 B\n4 -\n6 A\n8 -\n' >"$DATA/input_script.txt"; asks "stopped half
 [ -e "$DATA/game.pack" ] && say WRONG "stopped, and there is a game.pack"
 new; keys "asked whether to stop: no" "2 B\n4 -\n6 B\n8 -\n" "rom=$ROM"
 new; printf '2 B\n4 -\n' >"$DATA/input_script.txt"; works "never answered: it goes on" "rom=$ROM"
+
+# The Game Boy tables' ROM, asked for once the game's is chosen (GB_ROM: that
+# ROM, not in git). The same keys go through both lists: each has one file.
+mkdir "$WORK/both"; cp "$ROM" "$WORK/both/ruby.gba"
+offer() { rm -f "$DATA"/*.bmp; printf '4 A\n6 -\n8 A\n10 -\n12 A\n14 -\n16 A\n18 -\n%b' "$1" >"$DATA/input_script.txt"
+    HOME="$WORK/twohome" PINBALL_EXIT_FRAME=${2:-400} play dump=2,150,${2:-400} gameboy_asked=0; rm -f "$DATA/input_script.txt"; }
+mkdir -p "$WORK/twohome/Downloads"; mv "$WORK/both/ruby.gba" "$WORK/twohome/Downloads/"
+in_game() { [ -f "$DATA/screen_00002.bmp" ]; }
+new; head -c 700000 /dev/urandom >"$WORK/twohome/Downloads/other.gbc"
+offer ''; [ -s "$DATA/gbrom_00150.bmp" ] && grep -q "gameboy: the ROM's problem" "$WORK/err" && [ ! -e "$DATA/gameboy.gbc" ] && ! in_game && [ -f "$DATA/game.pack" ] \
+    && say ok "the Game Boy's, a wrong file: said, with the game's kept" || say WRONG "the Game Boy's, a wrong file: $(ls "$DATA" | tr '\n' ' ')$(tail -2 "$WORK/err")"
+new; offer '200 B\n204 -\n230 B\n234 -\n'; [ ! -e "$DATA/gameboy.gbc" ] && in_game \
+    && say ok "   and then passed over: the game goes on" || say WRONG "   and then passed over: $(ls "$DATA" | tr '\n' ' ')"
+if [ -n "${GB_ROM:-}" ]; then
+    new; cp "$GB_ROM" "$WORK/twohome/Downloads/other.gbc"; offer ''
+    cmp -s "$GB_ROM" "$DATA/gameboy.gbc" && in_game && say ok "both ROMs in the first run" || say WRONG "both ROMs: $(ls "$DATA" | tr '\n' ' ')$(tail -2 "$WORK/err")"
+else
+    echo "NOT TRIED: the right Game Boy ROM (GB_ROM=FILE)"
+fi
+new; works "a ROM given by an argument: nothing more is asked" "rom=$ROM" gameboy_asked=0
+[ -e "$DATA/gbrom_00029.bmp" ] && say WRONG "the Game Boy's was asked for"
+# Once answered it is written down, and not asked again.
+new; echo "language 0" >"$DATA/settings.txt"; printf '4 A\n6 -\n8 A\n10 -\n12 A\n14 -\n16 A\n18 -\n200 B\n204 -\n230 B\n234 -\n' >"$DATA/input_script.txt"
+head -c 700000 /dev/urandom >"$WORK/twohome/Downloads/other.gbc"
+(cd "$WORK" && HOME="$WORK/twohome" PINBALL_EXIT_FRAME=400 "$GAME" >/dev/null 2>"$WORK/err")
+grep -q "^gameboy_asked 1" "$DATA/settings.txt" && say ok "the answer is kept in the settings" || say WRONG "the answer is not kept: $(cat "$DATA/settings.txt" | tr '\n' ' ' | head -c 300)"
 
 # Killed at any moment: no game.pack, or a whole one.
 killed=0

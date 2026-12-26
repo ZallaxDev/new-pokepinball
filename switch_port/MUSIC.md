@@ -19,6 +19,13 @@ how the game plays it.
   Turning it on mid-song brings the original in where it is.
 - A song with no recording, or one that cannot be read, plays the original,
   with nothing said. The game's volume applies to both.
+- On the **Game Boy tables** (the remastered Red and Blue) the engine plays Ruby
+  and Sapphire's songs, and the recording heard is the table's own
+  (`bridge/nx_gb_music.c`; the list below). Where it has none, what is heard is
+  the song's: Ruby and Sapphire's recording, or their original. There, Classic
+  soundtrack gives Ruby and Sapphire's original music, as the engine plays it.
+  The classic Red and Blue are the old game's ROM, with its own music: nothing
+  here touches them.
 - The music test (Options > Sound) plays the recordings too: the quickest way
   to hear one in the game.
 - A recording loops between its loop points, sample-exact (see Loops); one
@@ -185,3 +192,43 @@ in every mode.
 - `MUS_EMPTY_*` are silences: the game starts one to stop the music.
 
 So 33 recordings cover every place: 27 that loop and 6 played once.
+
+### The Game Boy tables (Red and Blue)
+
+Songs of their own, by their number in `switch_port/include/nx_gb_songs.h`, over
+the engine's. *Over* is what the engine plays there, and what is heard while the
+recording is not in. The original's name is pret/pokepinball's; its loop is read
+from the state of the old game's sound engine, and is always a whole number of beats.
+
+| Place | File | The original | Over | Before the loop | Loop | Tempo | Remastered |
+|---|---|---|---|---|---|---|---|
+| Red's table | `mus_gb_field_red` | RedField | `MUS_FIELD_RUBY`, `MUS_FIELD_RUBY2` | 9.0 s | 57.9 s | 132.7 | ✓ |
+| Blue's table | `mus_gb_field_blue` | BlueField | the same | 6.2 s | 47.0 s | 132.7 | ✓ |
+| Catch 'Em mode and Evolution, Red | `mus_gb_catch_red` | CatchEmRed | `MUS_CATCH_EM_MODE`, `MUS_EVO_MODE` | 2.0 s | 72.3 s | 119.5 | ✓ |
+| Catch 'Em mode and Evolution, Blue | `mus_gb_catch_blue` | CatchEmBlue | the same | 2.0 s | 74.3 s | 119.5 | ✓ |
+| The map move, both tables | `mus_gb_map_move` | HurryUpRed, HurryUpBlue | `MUS_TRAVEL_MODE` | 1.8 s | 23.5 s | 163.4 | ✓ |
+| Mewtwo, both tables | `mus_gb_mewtwo` | MewtwoStage | `MUS_BONUS_FIELD_RAYQUAZA` | 5.6 s | 35.2 s | 170.7 | ✓ |
+| The ghosts: Gastly | `mus_gb_gastly` | GastlyInTheGraveyard | `MUS_BONUS_FIELD_DUSKULL` | 0 s | 27.3 s | 70.3 | ✓ |
+| The ghosts: Haunter | `mus_gb_haunter` | HaunterInTheGraveyard | the same | 0 s | 27.3 s | 70.3 | ✓ |
+| The ghosts: Gengar | `mus_gb_gengar` | GengarInTheGraveyard | `MUS_BONUS_FIELD_DUSCLOPS` | 3.1 s | 18.7 s | 154.1 | ✓ |
+| Diglett | `mus_gb_diglett` | WhackTheDiglett | `MUS_BONUS_FIELD_KECLEON` | 2.0 s | 41.8 s | 91.9 | ✓ |
+| Dugtrio | `mus_gb_dugtrio` | WhackTheDugtrio | `MUS_BONUS_FIELD_GROUDON` | 5.0 s | 36.2 s | 132.7 | ✓ |
+| Meowth | `mus_gb_meowth` | MeowthStage | any bonus board's | 2.7 s | 41.0 s | 199.1 | ✓ |
+| Seel | `mus_gb_seel` | SeelStage | any bonus board's | 2.2 s | 69.2 s | 124.9 | ✓ |
+| The choice of table, with Red and Blue up | `mus_gb_table_select` | FieldSelect | `MUS_TABLE_SELECT` | 3.8 s | 7.6 s | 125.8 | ✓ |
+
+- "HurryUp" is a name only: the old game starts it with the map move and ends it
+  with it. Its modes' last seconds have no song; here `MUS_HURRY_UP` goes on
+  sounding there, as in Ruby and Sapphire.
+- HurryUpRed and HurryUpBlue are the same to the sample: one recording. The
+  Haunter's is the Gastly's, note by note, two semitones up: without its
+  own file it would be the Gastly's recording, started again.
+- Not needed: the old game's short tunes (a catch, a ball lost, game over), which
+  stay Ruby and Sapphire's, and its songs for screens that are the port's own
+  here (Title, Options, Pokedex, HiScore, NameEntry, EndCredits,
+  the last for the best score's name).
+- Where the table is chosen, that song and Ruby and Sapphire's cross over in 1.2 s
+  as the page changes, and each goes on from where it was left
+  (`NxMusicBgm.blends`). Everywhere else a song starts at once, from its beginning.
+- `scripts/check_gb_music.py ROM` gives every song a tone and says which is heard
+  in each of these places, on Red and on Ruby.

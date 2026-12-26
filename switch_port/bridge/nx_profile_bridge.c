@@ -11,6 +11,7 @@
 #include "constants/board/dusclops_states.h"
 #include "constants/board/kecleon_states.h"
 #include "constants/board/spheal_states.h"
+#include "gb_table.h"
 #include "nx_classic.h"
 #include "nx_platform.h"
 #include "nx_profile.h"
@@ -79,7 +80,7 @@ static void Import(void)
  * follows the clearing's scores (a time out never gets there). */
 static int ClearedBonus(u8 board, u8 before)
 {
-    if (board == before)
+    if (board == before || gGbTable)
         return -1;
     switch (gMain.selectedField)
     {
@@ -134,8 +135,8 @@ void NxProfileBridge_Frame(void)
         }
 
     /* A game of the tables: started on Ruby or Sapphire (not practice on a
-     * bonus board from its own menu), being played. */
-    playing = gMain.mainState == STATE_GAME_MAIN && gCurrentPinballGame != NULL && gMain.subState == 1
+     * bonus board from its own menu, nor the Game Boy's tables), being played. */
+    playing = gMain.mainState == STATE_GAME_MAIN && gCurrentPinballGame != NULL && gMain.subState == 1 && !gGbTable
            && (gMain.selectedField < MAIN_FIELD_COUNT || gMain.tempField < MAIN_FIELD_COUNT);
     if (playing)
     {

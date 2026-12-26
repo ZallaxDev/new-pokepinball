@@ -54,6 +54,8 @@ void NxButtons_StartOwn(void);
  * and the ones of them that a finger's zones give (always the flippers' and
  * the nudge's). */
 uint16_t NxButtons_Board(uint16_t keys, uint16_t touch, bool classic);
+/* Which of the inputs they press: bit NX_BOARD_*. */
+unsigned NxButtons_Inputs(uint16_t keys, uint16_t touch, bool classic);
 /* The game's setup follows the player's own (each frame, before its keys). */
 void NxButtons_Follow(void);
 

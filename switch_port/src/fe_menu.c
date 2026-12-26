@@ -26,6 +26,7 @@
 #include "fe_dex.h"
 #include "fe_scores.h"
 #include "fe_ui.h"
+#include "nx_gameboy.h"
 #include "nx_sfx.h"
 #include "nx_platform.h"
 #include "nx_product.h"
@@ -44,13 +45,15 @@ enum
     P_BOARD_SAPPHIRE,
     P_CLASSIC_RUBY, /* the same as a classic game has them */
     P_CLASSIC_SAPPHIRE,
+    P_BOARD_RED, /* (their classic ones: GameBoyPicture) */
+    P_BOARD_BLUE,
     P_COUNT
 };
 
 static const char *const kPicNames[P_COUNT] = {
     "logo_0", "logo_1", "logo_2", "logo_3", "logo_4", "logo_5", "logo_6",
     "logo_outline", "logo_base", "logo_shadow", "pokeball", "logo_ball", "logo_trail",
-    "board_ruby", "board_sapphire", "classic_ruby", "classic_sapphire",
+    "board_ruby", "board_sapphire", "classic_ruby", "classic_sapphire", "board_red", "board_blue",
 };
 
 typedef struct
@@ -60,6 +63,7 @@ typedef struct
 } Pic;
 
 static Pic sPics[P_COUNT];
+static Pic sGbPics[NX_GB_TABLES]; /* the Game Boy tables' (GameBoyPicture) */
 
 /* The packs are read a piece at a time (FeMenu_Preload, in the frames before
  * the menus: the intro's), so that the first menu frame does not stall on
@@ -185,6 +189,8 @@ bool FeMenu_Preload(unsigned micros)
 
 void FeMenu_Shutdown(void)
 {
+    for (int i = 0; i < NX_GB_TABLES; i++)
+        NxGfx_DestroyTexture(&sGbPics[i].tex);
     FeDex_Shutdown();
     for (int i = 0; i < P_COUNT; i++)
         NxGfx_DestroyTexture(&sPics[i].tex);
@@ -251,8 +257,9 @@ typedef struct
 #define HEX(v, a) ((Col){((v) >> 16 & 255) / 255.0f, ((v) >> 8 & 255) / 255.0f, ((v) & 255) / 255.0f, (a)})
 static const Col kNavy = HEX(0x14234f, 1), kYellow = HEX(0xffcf1f, 1), kWhite = HEX(0xffffff, 1);
 static const Col kRed = HEX(0xe3203a, 1);
-static const Col kBoardC1[2] = {HEX(0xe3203a, 1), HEX(0x2c63d9, 1)};
-static const Col kBoardC2[2] = {HEX(0x8e0f22, 1), HEX(0x13307a, 1)};
+/* Ruby, Sapphire, Red, Blue. */
+static const Col kBoardC1[4] = {HEX(0xe3203a, 1), HEX(0x2c63d9, 1), HEX(0xe2542b, 1), HEX(0x2f8fdc, 1)};
+static const Col kBoardC2[4] = {HEX(0x8e0f22, 1), HEX(0x13307a, 1), HEX(0x861f12, 1), HEX(0x124f8c, 1)};
 
 static void ColTo(float out[4], Col c) { out[0] = c.r, out[1] = c.g, out[2] = c.b, out[3] = c.a; }
 
@@ -588,7 +595,12 @@ static struct
     /* Field select */
     int field, fieldPrev;
     float fieldT;
+    int pick[2];  /* the field chosen on each page */
+    float pageK;  /* 0 the first page .. 1 the second, eased as it moves */
     float drawerK;
+    float modesK; /* the switch of the modes: 1 there .. 0 the console's name in its place */
+    bool savedDrawer; /* what the drawer asks for */
+    bool gbNew;
     int speed, speedPrev;
     float speedT;
     int classic; /* the next game's mode, as last drawn */
@@ -801,6 +813,7 @@ static void LogoBuild(Mat m, float t)
 /* The finished logo: one picture, NEW on its own, a periodic shine. */
 static void LogoDone(Mat m, float t, float shine)
 {
+    const Pic *b = &sPics[P_LOGO_BASE]; /* (larger than the logo: its border) */
     FeTint tint = FE_TINT_NONE;
     float p = fmodf(fmodf(t - 2.4f, 3) + 3, 3), k = p < .5f ? sinf(p / .5f * PI) : 0;
 
@@ -810,7 +823,7 @@ static void LogoDone(Mat m, float t, float shine)
         float xc = Lerp(-500, LOGO_W + 500, InOut(shine));
         tint.sheen[0] = 1 / 160.0f, tint.sheen[1] = .35f / 160, tint.sheen[2] = -xc / 160, tint.sheen[3] = .75f;
     }
-    Sprite(P_LOGO_BASE, m, 0, 0, LOGO_W, LOGO_H, tint);
+    Sprite(P_LOGO_BASE, m, b->x, b->y, b->w, b->h, tint);
     {
         const Pic *n = &sPics[P_LOGO_4];
         Mat l = MatMul(m, MatMul(MatTRS(176, 268, sinf(p * 30) * .05f * k, 1 + .12f * k, 1 + .12f * k), MatT(-176, -268)));
@@ -831,7 +844,7 @@ static void DrawLogo(float t, Place place)
     }
     {
         float k = Tw(t, T_SNAP, .45f), sc = Lerp(1.06f, 1, OutBack(k, 3));
-        const Pic *sh = &sPics[P_LOGO_SHADOW];
+        const Pic *sh = &sPics[P_LOGO_SHADOW], *ou = &sPics[P_LOGO_OUTLINE];
         float sh0 = t - T_SNAP - .25f, cyc = sh0 < 1 ? sh0 / .8f : fmodf(sh0 - 1, 6) / .8f;
 
         Sprite(P_LOGO_SHADOW, m, sh->x, sh->y + 22, sh->w * 2.0f, sh->h * 2.0f, Tint(kWhite, Clamp01(k * 3)));
@@ -841,7 +854,7 @@ static void DrawLogo(float t, Place place)
         {
             float hs = 1 + OutCubic(k) * .12f;
             Mat h = MatMul(m, MatMul(MatTRS(LOGO_W / 2, LOGO_H / 2, 0, hs, hs), MatT(-LOGO_W / 2, -LOGO_H / 2)));
-            Sprite(P_LOGO_OUTLINE, h, 0, 0, LOGO_W, LOGO_H, Tint(kWhite, (1 - k) * .85f));
+            Sprite(P_LOGO_OUTLINE, h, ou->x, ou->y, ou->w, ou->h, Tint(kWhite, (1 - k) * .85f));
         }
         LogoDone(m, t, cyc);
     }
@@ -1119,6 +1132,51 @@ static void FieldBackground(float t)
     Flush(kIdentity, 1);
 }
 
+static const char *FieldName(int b)
+{
+    static const int kNames[] = {TX_TABLE_RUBY, TX_TABLE_SAPPHIRE, TX_GAMEBOY_RED, TX_GAMEBOY_BLUE};
+
+    return FeText(kNames[b]);
+}
+
+/* The Game Boy tables' pictures, which are made from the player's ROM: each
+ * pixel a square of GB_ZOOM, to stay sharp at any size. */
+#define GB_ZOOM 4
+
+static const Pic *GameBoyPicture(int table)
+{
+    enum { W = NX_GB_PICTURE_W * GB_ZOOM, H = NX_GB_PICTURE_H * GB_ZOOM };
+    const uint32_t *from = NxGameBoy_Picture(table);
+    Pic *pic = &sGbPics[table];
+    uint32_t *big;
+
+    if (pic->tex != NULL || from == NULL || (big = malloc(W * H * sizeof(*big))) == NULL)
+        return pic;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            big[y * W + x] = from[y / GB_ZOOM * NX_GB_PICTURE_W + x / GB_ZOOM];
+    *pic = (Pic){NxGfx_CreateTexture(W, H, NXG_RGBA8, 0, 0, NXG_SAMPLE_MIPMAPS, 0), W, H, 0, 0};
+    if (pic->tex != NULL)
+    {
+        NxGfx_Upload(pic->tex, 0, 0, 0, W, H, big, 0);
+        NxGfx_GenerateMipmaps(pic->tex);
+    }
+    free(big);
+    return pic;
+}
+
+/* A field's picture in a mode. Red's and Blue's new ones are shown only with
+ * their ROM and where they can be played so, and are the classic ones if the
+ * import did not make them (it takes their 3D models: bridge/nx_rom_record.c). */
+static const Pic *CardPicture(int b, bool classic)
+{
+    if (b < 2)
+        return &sPics[(classic ? P_CLASSIC_RUBY : P_BOARD_RUBY) + b];
+    if (!classic && S.gbNew && sPics[P_BOARD_RED + b - 2].tex != NULL && GameBoyPicture(b - 2)->tex != NULL)
+        return &sPics[P_BOARD_RED + b - 2];
+    return GameBoyPicture(b - 2);
+}
+
 static void DrawCard(int b, float x, float y, float w, float h, float t, float selK, float enterK, float press)
 {
     float flip = fabsf(cosf((1 - OutCubic(enterK)) * PI / 2));
@@ -1141,7 +1199,7 @@ static void DrawCard(int b, float x, float y, float w, float h, float t, float s
      * classic one comes and goes over the new one. */
     for (int classic = 0; classic < 2; classic++)
     {
-        const Pic *pic = &sPics[(classic ? P_CLASSIC_RUBY : P_BOARD_RUBY) + b];
+        const Pic *pic = CardPicture(b, classic);
         FeBox box = {0};
         float alpha = classic ? ClassicK(t) : 1;
         float iw = w - 2 * m0, ih = h - top - m0, z, pan = sinf(t * .35f) * .5f + .5f;
@@ -1166,11 +1224,13 @@ static void DrawCard(int b, float x, float y, float w, float h, float t, float s
         ColTo(box.border, (Col){120 / 255.0f, 60 / 255.0f, 0, .6f});
         box.borderWidth = 5;
         FeDraw_Box(MatMul(m, MatT(0, (top - m0) / 2)).m, iw, ih, &box, alpha);
+        if (b >= 2 && pic->tex == NULL) /* (no ROM yet) */
+            Sprite(P_POKEBALL, MatMul(m, MatT(0, (top - m0) / 2)), -iw * .27f, -iw * .27f, iw * .54f, iw * .54f, Tint(kWhite, .3f));
     }
     /* Name tab */
     Box(MatMul(m, MatT(0, -h / 2 + m0 + (top - m0 * 1.6f) / 2)), w - 2 * m0, top - m0 * 1.6f, R * .55f, kBoardC1[b],
         kBoardC2[b], kWhite, 0, 1);
-    TextM(L_NAME, FeText(b ? TX_TABLE_SAPPHIRE : TX_TABLE_RUBY), MatMul(m, MatT(0, -h / 2 + m0 + (top - m0 * 1.6f) / 2)), 0,
+    TextM(L_NAME, FieldName(b), MatMul(m, MatT(0, -h / 2 + m0 + (top - m0 * 1.6f) / 2)), 0,
           0, 44, kWhite, Lerp(.75f, 1, selK), w - 2 * m0 - 30);
 }
 
@@ -1203,7 +1263,7 @@ static void DrawSpeed(int b, float x, float y, float cw, float dh, float k, floa
     Shadow(MatMul(m, MatT(0, dh * .25f + 10)), dw, dh * 1.1f, 30, 12, (Col){0, 0, 0, .4f * a});
     Box(MatMul(m, MatT(0, dh * .25f)), dw, dh * 1.1f, 30, (Col){14 / 255.0f, 24 / 255.0f, 56 / 255.0f, .95f},
         (Col){14 / 255.0f, 24 / 255.0f, 56 / 255.0f, .95f}, kBoardC1[b], 5, a);
-    Text(L_SPEED, FeText(TX_TITLE_BALL_SPEED), x, m.m[5] + dh * .05f, dh * .16f, kYellow, a, dw - 50);
+    Text(L_SPEED, FeText(S.savedDrawer ? TX_GAMEBOY_SAVED : TX_TITLE_BALL_SPEED), x, m.m[5] + dh * .05f, dh * .16f, kYellow, a, dw - 50);
     for (int i = 0; i < 2; i++)
     {
         bool on = i == S.speed;
@@ -1217,8 +1277,21 @@ static void DrawSpeed(int b, float x, float y, float cw, float dh, float k, floa
         Box(c, chw, chh, chh * .3f, (Col){1, 1, 1, .1f}, (Col){1, 1, 1, .1f}, kWhite, 0, a);
         if (kk > 0)
             Box(c, chw, chh, chh * .3f, kWhite, kWhite, kBoardC1[b], 5, a * Clamp01(kk));
-        SpeedIcon(MatMul(c, MatT(0, -chh * .14f)), chh * .2f, t, i == 0, kk > .5f);
-        TextM(L_CHOICE, FeText(i ? TX_TITLE_SPEED_SLOW : TX_TITLE_SPEED_NORMAL), MatMul(c, MatT(0, chh * .29f)), 0, 0,
+        if (S.savedDrawer && i == 0) /* the saved game: on from where it was */
+        {
+            Mat at = MatMul(c, MatT(0, -chh * .14f));
+            float r = chh * .19f;
+            Col ink = kk > .5f ? kNavy : (Col){1, 1, 1, .6f};
+
+            V(-r * .7f, -r, ink), V(r, 0, ink), V(-r * .7f, r, ink);
+            Flush(at, a);
+        }
+        else if (S.savedDrawer)
+            Sprite(P_POKEBALL, MatMul(c, MatTRS(0, -chh * .14f, kk > .5f ? t * 2 : 0, 1, 1)), -chh * .2f, -chh * .2f, chh * .4f,
+                   chh * .4f, Tint(kWhite, a * (kk > .5f ? 1 : .6f)));
+        else
+            SpeedIcon(MatMul(c, MatT(0, -chh * .14f)), chh * .2f, t, i == 0, kk > .5f);
+        TextM(L_CHOICE, FeText(S.savedDrawer ? (i ? TX_GAMEBOY_NEW : TX_GAMEBOY_GO_ON) : i ? TX_TITLE_SPEED_SLOW : TX_TITLE_SPEED_NORMAL), MatMul(c, MatT(0, chh * .29f)), 0, 0,
               chh * .24f, kk > .5f ? kNavy : (Col){1, 1, 1, 1}, a * (kk > .5f ? 1 : .6f), chw - 24);
     }
 }
@@ -1256,6 +1329,65 @@ static void DrawMode(float x, float y, float w, float h, float t, float alpha)
     Flush(kIdentity, alpha);
 }
 
+/* For a Game Boy table with no new mode, in the switch's place: whose it is. */
+static void DrawConsole(float x, float y, float w, float h, float alpha)
+{
+    if (alpha <= 0)
+        return;
+    Shadow(MatT(x, y + 7), w, h, h / 2, 16, (Col){0, 0, 0, .35f * alpha});
+    Box(MatT(x, y), w, h, h / 2, kNavy, kNavy, kWhite, 5, alpha);
+    Text(L_HINT, FeText(TX_GAMEBOY_CONSOLE), x, y, h * .4f, kWhite, alpha, w - h);
+}
+
+/* The way to the other pair of tables: a round arrow at that side, with its
+ * name under it; in portrait, a button under the cards. */
+static void DrawPageLink(int to, float y, float alpha)
+{
+    const char *word = FeText(to ? TX_GAMEBOY_PAGE : TX_GAMEBOY_PAGE_BACK);
+    int side = to ? 1 : -1;
+    float x, r = sLand ? 50 : 34, w = sLand ? 200 : 620, h = sLand ? 190 : 100, at;
+
+    if (alpha <= 0)
+        return;
+    if (sLand)
+    {
+        x = at = sW / 2 + side * (sW / 2 - 118);
+        Shadow(MatT(x, y + 7), 2 * r, 2 * r, r, 16, (Col){0, 0, 0, .35f * alpha});
+        Box(MatT(x, y), 2 * r, 2 * r, r, kNavy, kNavy, kWhite, 5, alpha);
+        /* In two lines: a 4:3 screen has the card beside it. */
+        if (strchr(word, ' ') != NULL)
+            FeUi_Lines(word, x, y + r + 34, 170, 27, FE_WHITE, 2, alpha);
+        else
+            Text(L_HINT, word, x, y + r + 34, 27, kWhite, alpha, 180);
+    }
+    else
+    {
+        x = sW / 2, at = x + side * (w / 2 - 56);
+        Shadow(MatT(x, y + 7), w, h, h / 2, 16, (Col){0, 0, 0, .35f * alpha});
+        Box(MatT(x, y), w, h, h / 2, kNavy, kNavy, kWhite, 5, alpha);
+        Text(L_HINT, word, x - side * 26, y, 38, kWhite, alpha, w - 190);
+    }
+    V(at - side * r * .3f, y - r * .48f, kYellow), V(at + side * r * .5f, y, kYellow), V(at - side * r * .3f, y + r * .48f, kYellow);
+    Flush(kIdentity, alpha);
+    if (alpha > .5f)
+        AddHit(FE_HIT_PAGE, to, x, sLand ? y + 20 : y, w, h);
+}
+
+/* Without the Game Boy tables' ROM: what they need, and the way to add it. */
+static void DrawAdd(float y, float alpha)
+{
+    float w = sLand ? 560 : 760, h = sLand ? 92 : 120, press = 1 + .015f * sinf(S.lastT * 3);
+
+    if (alpha <= 0)
+        return;
+    Shadow(MatT(sW / 2, y + 8), w, h, h / 2, 20, (Col){0, 0, 0, .4f * alpha});
+    Box(MatTRS(sW / 2, y, 0, press, press), w, h, h / 2, HEX(0x4d8cff, 1), HEX(0x2353c4, 1), kWhite, 5, alpha);
+    Text(L_HEAD, FeText(TX_GAMEBOY_ADD), sW / 2, y, sLand ? 42 : 50, kWhite, alpha, w - 80);
+    FeUi_Lines(FeText(TX_GAMEBOY_ADD_TEXT), sW / 2, y + h / 2 + 40, sLand ? 900 : sW - 140, sLand ? 28 : 36, FE_WHITE, 3, alpha);
+    if (alpha > .5f)
+        AddHit(FE_HIT_A, 0, sW / 2, y, w, h);
+}
+
 /* A score with the language's thousands separator. */
 static void Digits(uint64_t v, float x, float y, float px, Col c, float alpha, float width)
 {
@@ -1269,6 +1401,7 @@ static void DrawField(const FeMenuState *st, float t)
 {
     float t0 = S.enterT, cw, ch, cy, dx, dk = S.drawerK, dh, zoom, chK;
     float modeY = sLand ? 168 : 290, modeH = sLand ? 76 : 112;
+    float page = InOut(S.pageK), add = st->noRom ? Clamp01(page * 2 - 1) : 0, linkY;
     int order[2];
 
     FieldBackground(t);
@@ -1284,7 +1417,8 @@ static void DrawField(const FeMenuState *st, float t)
         Pokeball(sW / 2 - hw / 2 + hh / 2, hy, hh * .34f, t * 1.5f, 1);
         Pokeball(sW / 2 + hw / 2 - hh / 2, hy, hh * .34f, -t * 1.5f, 1);
     }
-    DrawMode(sW / 2, modeY, sLand ? 500 : 660, modeH, t, Tw(t, t0 + .35f, .3f));
+    DrawMode(sW / 2, modeY, sLand ? 500 : 660, modeH, t, Tw(t, t0 + .35f, .3f) * Clamp01(S.modesK * 2 - 1));
+    DrawConsole(sW / 2, modeY, sLand ? 500 : 660, modeH, Tw(t, t0 + .35f, .3f) * Clamp01(1 - S.modesK * 2));
     if (sLand)
         ch = sH * .61f, cw = ch * .72f, cy = sH * .56f, dx = fminf(sW * .19f, cw * .78f);
     else
@@ -1301,20 +1435,26 @@ static void DrawField(const FeMenuState *st, float t)
     /* In landscape the cards shrink a little to make room for the drawer. */
     if (sLand)
     {
-        float q = InOut(Clamp01(dk));
+        float q = InOut(fmaxf(Clamp01(dk), st->noRom ? S.pageK : 0));
         ch = Lerp(ch, sH * .5f, q), cw = ch * .72f, cy = Lerp(cy, sH * .505f, q), dx = fminf(sW * .19f, cw * .8f);
     }
     dh = cw * .4f;
     chK = Clampf(Spring(t - S.fieldT, .42f), 0, 1.15f);
     zoom = S.goT < -99 ? 0 : InCubic(Tw(t, S.goT + .2f, .7f));
-    order[0] = S.field == 0 ? 1 : 0, order[1] = S.field;
-    for (int j = 0; j < 2; j++)
+    linkY = sLand ? cy - 10 : fminf(cy + ch / 2 + (st->noRom ? 400 : 330), sH - 215);
+    /* The pages side by side, the one on show and the one coming or going. */
+    for (int j = 0; j < 4; j++)
     {
-        int i = order[j];
+        int p = j / 2;
+
+        order[0] = S.pick[p] == p * 2 ? p * 2 + 1 : p * 2, order[1] = S.pick[p];
+        if ((p == 0 && page >= 1) || (p == 1 && page <= 0))
+            continue;
+        int i = order[j % 2];
         float selK = i == S.field ? chK : (i == S.fieldPrev ? 1 - chK : 0);
         float enterK = Tw(t, t0 + .25f + i * .12f, .55f);
         float press = i == S.field && t - S.chosenT < .3f ? sinf((t - S.chosenT) / .3f * PI) : 0;
-        float x = sW / 2 + (i ? dx : -dx), y = cy;
+        float x = sW / 2 + (i & 1 ? dx : -dx) + (p - page) * sW * 1.1f, y = cy;
 
         if (S.fieldT < -99)
             selK = i == S.field ? 1 : 0;
@@ -1336,8 +1476,16 @@ static void DrawField(const FeMenuState *st, float t)
             DrawSpeed(i, x, y + ch * .53f, cw, dh, dk, t);
         DrawCard(i, x, y, cw, ch, t, selK, enterK, press);
     }
+    if (add > 0)
+        DrawAdd(sLand ? cy + ch / 2 + 84 : cy + ch / 2 + 130, add * Tw(t, t0 + .5f, .3f));
+    /* (Under the drawer there may be no room for it.) */
+    if (st->unsaved)
+        FeUi_Lines(FeText(TX_GAMEBOY_UNSAVED), sW / 2, sLand ? sH - 84 : sH - 250, sLand ? 620 : sW - 140, sLand ? 28 : 36, FE_WHITE, 2,
+                   Clamp01(page * 2 - 1) * (1 - zoom));
+    DrawPageLink(st->page == 0, linkY, Tw(t, t0 + .7f, .3f) * (1 - Clamp01(dk * 3)) * (1 - zoom)
+                 * (fabsf(S.pageK - st->page) < .5f ? 1 - 2 * fabsf(S.pageK - st->page) : 0));
     /* Portrait has room for the chosen field's best score. */
-    if (!sLand)
+    if (!sLand && !st->noRom)
     {
         float bk = OutBack(Tw(t, t0 + .7f, .45f), 1.7f) * (1 - zoom);
         float bw = sW * .78f, bh = 170, by = cy + ch / 2 + 160 + Clamp01(dk) * dh * .95f + (1 - bk) * 60;
@@ -1345,7 +1493,7 @@ static void DrawField(const FeMenuState *st, float t)
         Mat m = MatT(sW / 2, by);
 
         /* Where there is no room for it under the cards, or under the drawer. */
-        if (cy + ch / 2 + 160 + bh / 2 > sH - 130)
+        if (cy + ch / 2 + 160 + bh / 2 > linkY - 60)
             bk = 0;
         else if (cy + ch / 2 + 160 + dh * .95f + bh / 2 > sH - 130)
             bk *= 1 - Clamp01(dk * 3);
@@ -1357,7 +1505,7 @@ static void DrawField(const FeMenuState *st, float t)
             Box(MatT(sW / 2 + 11, by), bw - 22, bh, 36, (Col){1, 1, 1, .97f}, (Col){1, 1, 1, .97f}, kWhite, 0, Clamp01(bk));
             char label[96];
 
-            FeTextf(TX_TITLE_BEST_SCORE, label, sizeof(label), FeText(b ? TX_TABLE_SAPPHIRE : TX_TABLE_RUBY));
+            FeTextf(TX_TITLE_BEST_SCORE, label, sizeof(label), FieldName(b));
             Text(L_BEST, label, sW / 2 + 11, by - bh / 2 + 46, 32, kBoardC2[b], Clamp01(bk), bw - 90);
             Digits(st->best[b], sW / 2 + 11, by + 26, 70, kNavy, Clamp01(bk), bw - 90);
         }
@@ -1482,8 +1630,11 @@ static void Follow(const FeMenuState *st, float t)
         else if (st->screen == FE_MENU_FIELD_SELECT)
         {
             S.field = S.fieldPrev = st->field;
+            S.pick[0] = st->page == 0 ? st->field : 1, S.pick[1] = st->page == 1 ? st->field : 2;
+            S.pageK = (float)st->page;
             S.speed = S.speedPrev = st->ballSpeed;
             S.drawerK = 0;
+            S.modesK = !st->onlyClassic;
         }
         else if (st->screen == FE_MENU_SCORES)
             FeScores_Reset();
@@ -1540,8 +1691,15 @@ static void Follow(const FeMenuState *st, float t)
     {
         bool drawer = st->speedVisible;
 
+        if (drawer)
+            S.savedDrawer = st->savedDrawer;
+        S.gbNew = st->gbNew;
+        S.modesK = gNxSettings.reduceMotion ? !st->onlyClassic : Clamp01(S.modesK + (st->onlyClassic ? -dt : dt) / .3f);
+
         if (st->field != S.field)
             S.fieldPrev = S.field, S.field = st->field, S.fieldT = t;
+        S.pick[st->page] = st->field;
+        S.pageK = gNxSettings.reduceMotion ? (float)st->page : Clamp01(S.pageK + (st->page ? dt : -dt) / .4f);
         if (st->ballSpeed != S.speed)
             S.speedPrev = S.speed, S.speed = st->ballSpeed, S.speedT = t;
         if (drawer && S.drawerK == 0)
@@ -1553,10 +1711,8 @@ static void Follow(const FeMenuState *st, float t)
             S.drawerK = Clamp01(S.drawerK - dt / .25f);
         if (st->fieldState == FE_FIELD_CONFIRMED && S.goT < -99)
             S.goT = t, S.chosenT = t;
-#ifdef FE_ADDON
-        else if (st->fieldState != FE_FIELD_CONFIRMED) /* (called off: the card comes back) */
+        else if (st->fieldState != FE_FIELD_CONFIRMED) /* (called off, or back from a Game Boy game: the card comes back) */
             S.goT = -1000;
-#endif
         /* Back to the title (B): it fades out as the title fades in. */
         if (st->toTitle && st->white > 0 && !S.wipe)
         {

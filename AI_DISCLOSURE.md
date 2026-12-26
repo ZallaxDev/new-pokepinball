@@ -6,12 +6,15 @@ directed by the maintainer, who reviewed and tested the result. This repository'
 from an export of the development repository, which is not published, so its commits do not
 record which change was made with which tool.
 
-Some art was made with an image generator (OpenAI's gpt-image, as the C2PA record inside each
-file says), and each such file has its prompt beside it:
+Some art was made with image generators. The first two below are of OpenAI's gpt-image, as the C2PA
+record inside each file says, and have their prompt beside them:
 
 - `switch_port/assets/terrain.png` (`terrain.prompt.txt`): an original texture, from a text prompt.
 - The bonus boards' textures in `3ds_port/tools/board/blender/` (the `.md` beside each): remasters
   made with the game's own background layers as input image (`PROVENANCE.md`).
+- The Game Boy tables' patterns and grounds in `switch_port/art/gb_blue/` and `gb_bonus/` (the
+  `README.md` beside them), by OpenAI's GPT 6.3 Astra: new drawings after a description and a
+  capture of the old boards.
 
 The remastered songs in `switch_port/assets/music/` were made by the maintainer with Suno, an AI
 music generator (`PROVENANCE.md`).

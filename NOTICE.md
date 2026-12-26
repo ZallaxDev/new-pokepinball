@@ -16,8 +16,13 @@ first run the game asks for the player's own dump of the American cartridge (`PO
 SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`), copies what it needs from it into a
 `game.pack` in its data folder, and does not keep the ROM.
 
+*Pokémon Pinball* (Game Boy Color, 1999), whose Red and Blue tables a player may add, is © Nintendo,
+Creatures Inc., GAME FREAK inc. and Jupiter Corp. None of it is here nor in the releases either. The game asks
+for the player's own dump of the American cartridge (`VPHE`, SHA-1
+`9402014d14969432142abfde728c6f1a10ee4dac`) and copies it into its data folder, where classic mode plays it.
+
 The README's pictures (`docs/images/`) show the port being played, and so the game's art and
-characters, which stay their owners'; the two of classic mode, the original's own graphics. `LICENSE-PORT.md` does not cover what they show of them.
+characters, which stay their owners'; the three of classic mode, the originals' own graphics. `LICENSE-PORT.md` does not cover what they show of them.
 
 ## The decompilation
 
@@ -41,14 +46,16 @@ characters, which stay their owners'; the two of classic mode, the original's ow
   and contributors: the `models/opt/regular/` files, one per species, are the source of every 3D
   Pokémon. The project's MIT licence applies only to its code; its documents say the models are
   fan-made and non-commercial and belong to The Pokémon Company, Nintendo and GAME FREAK.
-- 104 of the 205 files name their Sketchfab author and licence: 101 CC BY 4.0, 2 CC BY-NC 4.0
-  (Magnemite, Zubat), 1 Sketchfab Standard (Grovyle). The other 101 name nobody. Every species,
+- 139 of the 308 files name their Sketchfab author and licence: 134 CC BY 4.0, 3 CC BY-NC 4.0
+  (Magnemite, Onix, Zubat), 1 CC BY-SA 4.0 (Lapras), 1 Sketchfab Standard (Grovyle). The other 169
+  name nobody: they belong to their respective authors and, ultimately, to The Pokémon Company,
+  Nintendo and GAME FREAK. Every species,
   its author, link and licence, as its file says: [`MODELS.md`](MODELS.md), written by
   `switch_port/scripts/models_credits.py`.
 - The game changes the models (posed, cut, partly repainted, simplified, converted). They are not
   in this repository or its packages: the game downloads them, converted, as one `models.pack`
-  from a branch of the fork [ZallaxDev/assets](https://github.com/ZallaxDev/assets) (`pinball-assets`),
-  pinned to one commit by address, size and SHA-256 in `switch_port/models.lock`. Because of the two CC BY-NC models, the
+  (and `models-gb.pack`, for who adds the Game Boy tables) from a branch of the fork [ZallaxDev/assets](https://github.com/ZallaxDev/assets) (`pinball-assets`),
+  pinned to one commit by address, size and SHA-256 in `switch_port/models.lock`. Because of the CC BY-NC models, the
   models are **not for commercial use**.
 - Grovyle's file names the **Sketchfab Standard** licence, which is not a Creative Commons or other
   free licence. It is kept by the maintainer's decision; whether its terms allow the model to be
@@ -88,6 +95,9 @@ shipped.
 | [libcurl](https://curl.se) | Linux, Switch (builds without the game's data) | curl licence (MIT-style) | the models' download. Linux: the system's, shared. Switch: devkitPro's `switch-curl` 7.69.1, static, over libnx's SSL service. Windows uses the system's WinHTTP, Android Java's `HttpURLConnection` |
 | [libvorbis](https://xiph.org/vorbis/) and [libogg](https://xiph.org/ogg/) | Switch | BSD-style (Xiph.Org) | the remastered songs' decoding. Switch: devkitPro's `switch-libvorbis` 1.3.7 and `switch-libogg` 1.3.4, static. (A build for the developer's own PC uses the system's, shared) |
 | [stb_vorbis](https://github.com/nothings/stb) 1.25 | Windows, Linux (AppImage), Android | public domain (Unlicense) or MIT, at the user's choice | the remastered songs' decoding; its source is in `switch_port/third_party/stb_vorbis`, compiled in |
+| [mGBA](https://mgba.io) 0.10.5, by Jeffrey Pfau and contributors | all | MPL 2.0 | the Game Boy core that plays the player's own Pokémon Pinball (Game Boy Color) cartridge, for its two tables. Only that core, unmodified; its source is in `switch_port/third_party/mgba`, compiled in |
+| [blip_buf](http://www.slack.net/~ant/) 1.1.0, by Shay Green, inside mGBA | all | LGPL 2.1 or later | that core's sound; its source is in `switch_port/third_party/mgba/src/third-party/blip_buf`, compiled in: change it and build the game again to use another |
+| [inih](https://github.com/benhoyt/inih), by Ben Hoyt, inside mGBA | all | New BSD | that core's settings; its source is beside blip_buf's |
 | [libnx](https://github.com/switchbrew/libnx) 4.12.0 | Switch | ISC | the Switch system interface |
 | [deko3d](https://github.com/devkitPro/deko3d) 0.5.0 | Switch | zlib | the Switch renderer |
 | [Mesa](https://mesa.freedesktop.org) 20.1 (EGL, glapi) and libdrm_nouveau | Switch | MIT | pulled in by `switch-sdl2`'s video driver |
@@ -128,5 +138,5 @@ The game's credits (Options, Game tab, Credits) are made from this file, `MODELS
 `LICENSE-PORT.md` and `upstream.lock` when it is built (`switch_port/scripts/credits.py`), so they
 list every model's author and licence whether or not the models have been downloaded. At their end
 they show whole the licence texts in `licenses/`: the port's legal code, the fonts' licences, and
-those of SDL2, zlib, libcurl, libnx, deko3d, Mesa, libdrm, HIDAPI, the MinGW-w64 runtime and
-LLVM libc++.
+those of SDL2, zlib, libcurl, libnx, deko3d, Mesa, libdrm, HIDAPI, the MinGW-w64 runtime,
+LLVM libc++, mGBA, blip_buf and inih.
