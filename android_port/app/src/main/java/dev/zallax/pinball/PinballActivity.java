@@ -2,10 +2,14 @@ package dev.zallax.pinball;
 
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Process;
 import android.view.Display;
 import android.view.InputDevice;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
@@ -14,7 +18,7 @@ import org.libsdl.app.SDLActivity;
  * SDL2's activity with the game's libmain.so. What it adds: the screen kept
  * on while playing, and a 60 Hz display mode where the screen offers one
  * (the game runs at 60 frames a second; on a 90 or 120 Hz screen frames
- * would alternate in length).
+ * would alternate in length). And Android's bars kept hidden (keepBarsHidden).
  */
 public class PinballActivity extends SDLActivity {
     private FilePick pick;
@@ -58,6 +62,49 @@ public class PinballActivity extends SDLActivity {
         super.onCreate(savedInstanceState);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         preferSixtyHertz();
+        keepBarsHidden();
+    }
+
+    /**
+     * Coming back to the game, Android sometimes shows its bars again: black
+     * bands over the top and the bottom of the picture. SDL hides them once,
+     * two seconds later, with flags that Android may not heed, and then they
+     * stay. So they are hidden again whenever the window is told that they
+     * show. (Bars swiped in for a moment are not told of: they go by
+     * themselves. Before Android 11, SDL's way is the only one.)
+     */
+    private void keepBarsHidden() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+        View decor = getWindow().getDecorView();
+        decor.setOnApplyWindowInsetsListener((view, insets) -> {
+            if (insets.isVisible(WindowInsets.Type.statusBars())
+                    || insets.isVisible(WindowInsets.Type.navigationBars())) {
+                view.post(this::hideBars); // not from inside the answer to the insets
+            }
+            return view.onApplyWindowInsets(insets);
+        });
+    }
+
+    private void hideBars() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return;
+        }
+        WindowInsetsController bars = getWindow().getInsetsController();
+        if (bars != null && hasWindowFocus()) {
+            bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            bars.hide(WindowInsets.Type.systemBars());
+        }
+    }
+
+    /** What was asked without the focus may have been lost: once more. */
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            hideBars();
+        }
     }
 
     /** For the native side, whose threads cannot look classes up by name. */
