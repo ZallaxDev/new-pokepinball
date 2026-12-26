@@ -41,6 +41,19 @@
 #define VAO_CACHE 32
 #define NO_NAME 0xffffffffu
 
+/* The window's framebuffer: 0, but on iOS, where it is one like any other
+ * (the layer's renderbuffer in it: sdl_ios.m), with attachments' names. */
+#ifdef NX_IOS
+extern unsigned NxIos_ScreenFramebuffer(void);
+#define SCREEN_FBO ((GLuint)NxIos_ScreenFramebuffer())
+#define SCREEN_COLOUR GL_COLOR_ATTACHMENT0
+#define SCREEN_DEPTH GL_DEPTH_ATTACHMENT
+#else
+#define SCREEN_FBO 0u
+#define SCREEN_COLOUR GL_COLOR
+#define SCREEN_DEPTH GL_DEPTH
+#endif
+
 struct NxGfxTexture
 {
     GLuint name;         /* texture; renderbuffer when multisampled and not implicit */
@@ -544,7 +557,7 @@ static GLuint Fbo(NxGfxTexture *colour, NxGfxTexture *depth, bool draw)
     unsigned free_ = FBO_CACHE;
 
     if (colour != NULL && colour->screen)
-        return 0;
+        return SCREEN_FBO;
     for (unsigned i = 0; i < FBO_CACHE; i++)
     {
         if (sFbos[i].fbo != 0 && sFbos[i].colour == c && sFbos[i].depth == d)
@@ -599,7 +612,7 @@ void NxGfx_ReadPixels(NxGfxTexture *texture, int x, int y, int width, int height
 
     FlushCommands();
     previous = sBoundFbo;
-    BindFbo(texture ? Fbo(texture, NULL, false) : 0);
+    BindFbo(texture ? Fbo(texture, NULL, false) : SCREEN_FBO);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
     glReadPixels(x, y, width, height, GL_RGBA, GL_UNSIGNED_BYTE, out);
     if (previous != NO_NAME)
@@ -998,6 +1011,52 @@ void NxGfx_DrawQuad(void)
     NxGfx_Draw(&kQuadLayout, &stream, NXG_TRIANGLE_STRIP, 0, 4, 1);
 }
 
+#ifdef NX_ES30
+/* The layout's attributes pointing at the draw's data: ES 3.0 says where and
+ * how in one call an attribute, made again when the buffer or offset
+ * changes. */
+static void UseVao(Vao *v, const NxGfxData *streams)
+{
+    static const GLenum types[] = {GL_FLOAT, GL_UNSIGNED_BYTE, GL_SHORT, GL_UNSIGNED_SHORT};
+    bool fresh = v->vao == 0;
+    unsigned nstreams = v->streams ? v->streams : 1;
+
+    if (fresh)
+        glGenVertexArrays(1, &v->vao);
+    if (sBoundVao != v->vao)
+    {
+        glBindVertexArray(v->vao);
+        sBoundVao = v->vao;
+    }
+    for (unsigned s = 0; s < nstreams; s++)
+    {
+        GLuint name = streams[s].buffer->name;
+
+        if (!fresh && v->buffer[s] == name && v->offset[s] == streams[s].offset)
+            continue;
+        BindArrayBuffer(name);
+        for (unsigned i = 0; i < v->layout.count; i++)
+        {
+            const NxGfxAttr *a = &v->layout.attrs[i];
+            const void *at = (const void *)(uintptr_t)(streams[s].offset + a->offset);
+
+            if (a->stream != s)
+                continue;
+            if (a->type == NXG_ATTR_SINT16 || a->type == NXG_ATTR_UINT16)
+                glVertexAttribIPointer(a->location, a->components, types[a->type], v->layout.stride[s], at);
+            else
+                glVertexAttribPointer(a->location, a->components, types[a->type], a->type == NXG_ATTR_UNORM8,
+                                      v->layout.stride[s], at);
+            if (fresh)
+            {
+                glVertexAttribDivisor(a->location, v->layout.instanced[s] ? 1 : 0);
+                glEnableVertexAttribArray(a->location);
+            }
+        }
+        v->buffer[s] = name, v->offset[s] = streams[s].offset;
+    }
+}
+#else
 /* The layout's attributes pointing at the draw's data: GL 4.3 / GLES 3.1
  * separate attribute format set once on creation, one glBindVertexBuffer per
  * stream when the buffer or offset changes. */
@@ -1040,6 +1099,7 @@ static void UseVao(Vao *v, const NxGfxData *streams)
         v->buffer[s] = name, v->offset[s] = streams[s].offset;
     }
 }
+#endif
 
 static const GLenum kPrimitives[] = {GL_TRIANGLES, GL_TRIANGLE_STRIP};
 
@@ -1191,9 +1251,9 @@ static void FlushCommands(void)
             GLsizei n = 0;
 
             if (c->u.discard.colour)
-                attachments[n++] = sBoundFbo == 0 ? GL_COLOR : GL_COLOR_ATTACHMENT0;
+                attachments[n++] = sBoundFbo == SCREEN_FBO ? SCREEN_COLOUR : GL_COLOR_ATTACHMENT0;
             if (c->u.discard.depth)
-                attachments[n++] = sBoundFbo == 0 ? GL_DEPTH : GL_DEPTH_ATTACHMENT;
+                attachments[n++] = sBoundFbo == SCREEN_FBO ? SCREEN_DEPTH : GL_DEPTH_ATTACHMENT;
             if (sDiscardCheck)
             {
                 /* What is discarded must not be seen: make it garish, so a
@@ -1287,7 +1347,7 @@ static void CopyQuad(NxGfxTexture *source, int sx, int sy, int sw, int sh, GLuin
     if (whole)
     {
         /* All of it drawn over: the old picture need not be read back. */
-        GLenum attachment = fbo == 0 ? GL_COLOR : GL_COLOR_ATTACHMENT0;
+        GLenum attachment = fbo == SCREEN_FBO ? SCREEN_COLOUR : GL_COLOR_ATTACHMENT0;
 
         glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
     }
@@ -1403,19 +1463,22 @@ void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, in
     FlushCommands();
     if (sCopyDraws && !IsRenderbuffer(source))
     {
-        CopyQuad(source, sx, sy, sw, sh, 0, dx, dy, dw, dh,
+        CopyQuad(source, sx, sy, sw, sh, SCREEN_FBO, dx, dy, dw, dh,
                  dx == 0 && dy == 0 && dw == sScreen.width && dh == sScreen.height);
-        BindFbo(0);
+        BindFbo(SCREEN_FBO);
     }
     else
-        Blit(Fbo(source, NULL, false), sx, sy, sx + sw, sy + sh, 0, dx, dy, dx + dw, dy + dh, GL_LINEAR, 0);
+        Blit(Fbo(source, NULL, false), sx, sy, sx + sw, sy + sh, SCREEN_FBO, dx, dy, dx + dw, dy + dh, GL_LINEAR,
+             SCREEN_FBO);
     sTargetValid = false;
     sStats.copies++;
 }
 
 /* ── Frames ─────────────────────────────────────────────────────────────── */
 
-#ifdef NX_GLES
+#if defined(NX_ES30)
+#define GLSL_HEAD "#version 300 es\nprecision highp float;\n"
+#elif defined(NX_GLES)
 #define GLSL_HEAD "#version 310 es\nprecision highp float;\n"
 #else
 #define GLSL_HEAD "#version 430 core\n"

@@ -51,7 +51,7 @@ static const float kAdaptScale[] = {1, 0.85f, 0.72f, 0.6f, 0.5f};
 
 static struct
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #define ADAPT_DEFAULT true
 #else
 #define ADAPT_DEFAULT false /* adaptive=1 turns it on (a test there) */
@@ -158,7 +158,7 @@ typedef struct
 
 static const Field kFields[] = {
     {"resolution", &gNxSettings.resolution, 0, NX_RES_COUNT - 1},
-#ifndef __ANDROID__ /* no anti-aliasing there: always off (Defaults) */
+#ifndef NX_PHONE /* no anti-aliasing there: always off (Defaults) */
     {"antialias", &gNxSettings.antialias, 0, NX_AA_COUNT - 1},
 #endif
 #ifndef NX_FIXED_SCREEN
@@ -184,7 +184,7 @@ static const Field kFields[] = {
     {"lights", &gNxSettings.lights, 0, 1},
     {"bloom", &gNxSettings.bloom, 0, NX_BLOOM_COUNT - 1},
     {"shadows", &gNxSettings.shadows, 0, NX_SHADOWS_COUNT - 1},
-#ifndef __ANDROID__ /* no ambient occlusion there: always off (Defaults) */
+#ifndef NX_PHONE /* no ambient occlusion there: always off (Defaults) */
     {"occlusion", &gNxSettings.occlusion, 0, 1},
 #endif
     {"reflections", &gNxSettings.reflections, 0, 1},
@@ -233,8 +233,12 @@ static const Field kFields[] = {
 
 void NxSettings_Defaults(NxSettings *s)
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
+#ifdef NX_IOS
+    s->resolution = NX_RES_1080; /* (their GPUs do; the scene gets smaller by itself if one does not) */
+#else
     s->resolution = NX_RES_720; /* the scene's shorter side; Auto draws phones' 1440p screens whole */
+#endif
     s->touch = 1;
 #else
     s->resolution = NX_RES_AUTO;
@@ -248,7 +252,7 @@ void NxSettings_Defaults(NxSettings *s)
     s->rumble = NX_RUMBLE_LOW;
 #if defined(__SWITCH__)
     s->antialias = NX_AA_OFF; /* about 5.6 ms a frame there, hardly seen */
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
     s->antialias = NX_AA_OFF; /* not offered there */
 #else
     s->antialias = NX_AA_4X;
@@ -265,9 +269,13 @@ void NxSettings_Defaults(NxSettings *s)
     s->followBall = 1;
     s->lights = 1;
     s->bloom = NX_BLOOM_LOW;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     /* Phones: hard-edged shadows, and no ambient occlusion (not offered). */
+#ifdef NX_IOS
+    s->shadows = NX_SHADOWS_SOFT;
+#else
     s->shadows = NX_SHADOWS_FAST;
+#endif
     s->occlusion = 0;
 #else
     s->shadows = NX_SHADOWS_SOFT;
@@ -313,14 +321,14 @@ void NxSettings_Pictures(NxSettings *s)
     NxSettings_Defaults(s);
     s->resolution = NX_RES_AUTO;
     s->touch = 0;
-#ifndef __ANDROID__ /* not offered there */
+#ifndef NX_PHONE /* not offered there */
     s->antialias = NX_AA_4X;
 #endif
 }
 
 int NxSettings_SystemLanguage(void)
 {
-#if defined(__SWITCH__) || defined(__ANDROID__) || defined(_WIN32)
+#if defined(__SWITCH__) || defined(NX_PHONE) || defined(_WIN32)
     char code[16]; /* (a longer one keeps its language: "es-ES") */
 
     NxPlatform_SystemLanguage(code, sizeof(code));

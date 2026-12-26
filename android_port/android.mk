@@ -41,7 +41,7 @@ $(error no SDL2 source in $(SDL_DIR): run android_port/scripts/setup_sdk.sh)
 endif
 
 # NX_GLES: the GL backend on OpenGL ES (nx_gl.h, nx_gfx_gl.c).
-PLATFORM_DEFS := -DNX_GLES
+PLATFORM_DEFS := -DNX_GLES -DNX_PHONE
 SDL_CFLAGS := -I$(SDL_DIR)/include -I$(ANDROID_PORT)/include
 SDL_LIBS := -L$(SDL_LIBDIR) -lSDL2
 LDFLAGS := -shared -Wl,-soname,libmain.so -Wl,--no-undefined -Wl,-z,max-page-size=16384 -g

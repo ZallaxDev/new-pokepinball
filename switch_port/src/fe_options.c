@@ -105,7 +105,7 @@ static Choice sModes[34];
 static int sScreenMode;
 static const Choice kFullscreen[] = {{TX_OPT_DISPLAY_WINDOW, NULL}, {TX_OPT_DISPLAY_FULL, NULL}, END};
 #endif
-#if !defined(__ANDROID__) && !defined(__SWITCH__)
+#if !defined(NX_PHONE) && !defined(__SWITCH__)
 static const Choice kAa[] = {{TX_OPTIONS_OFF, NULL}, AS("4x"), END};
 #endif
 #ifdef __SWITCH__
@@ -222,7 +222,7 @@ static const Opt kPicture[] = {
      TAG_PC, 0},
     CHOICE(OPT_SEG, TX_OPT_DISPLAY, TX_OPT_DISPLAY_HELP, fullscreen, kFullscreen, TAG_PC),
 #endif
-#if !defined(__ANDROID__) && !defined(__SWITCH__)
+#if !defined(NX_PHONE) && !defined(__SWITCH__)
     SEG(TX_OPT_ANTIALIAS, TX_OPT_ANTIALIAS_HELP, antialias, kAa),
 #endif
 #ifdef __SWITCH__
@@ -235,7 +235,7 @@ static const Opt kPicture[] = {
     TOGGLE(TX_OPT_LIGHTS, TX_OPT_LIGHTS_HELP, lights, TAG_NONE),
     SEG(TX_OPT_BLOOM, TX_OPT_BLOOM_HELP, bloom, kBloom),
     SEG(TX_OPT_SHADOWS, TX_OPT_SHADOWS_HELP, shadows, kShadows),
-#ifndef __ANDROID__
+#ifndef NX_PHONE
     TOGGLE(TX_OPT_OCCLUSION, TX_OPT_OCCLUSION_HELP, occlusion, TAG_NONE),
 #endif
     TOGGLE(TX_OPT_REFLECTIONS, TX_OPT_REFLECTIONS_HELP, reflections, TAG_NONE),
@@ -1597,7 +1597,7 @@ static const char *HelpText(const Opt *o)
     if (o->value == &gNxSettings.touch) /* handheld only: docked, it waits */
         return FeText(TX_OPT_TOUCH_HANDHELD);
 #endif
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     if (o->value == &gNxSettings.rumble)
         return FeText(TX_OPT_RUMBLE_PHONE);
 #endif

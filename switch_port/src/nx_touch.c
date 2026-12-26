@@ -128,6 +128,13 @@ static void ButtonPlace(int button, float *cx, float *cy)
     (void)button;
     *cx = sWidth / 2.0f;
     *cy = sHeight - margin - s / 2;
+    {
+        /* Held like a book: not on the fold. */
+        float middle, half;
+
+        if (NxFold_Upright(&middle, &half) && fabsf(*cx - middle) < half + s)
+            *cx = middle + half + s;
+    }
 }
 
 /* Nothing in a corner now: what made room for the buttons stays where it
@@ -167,11 +174,11 @@ static uint16_t ClassicButtons(void)
 
 static bool ShowsPad(void)
 {
-    return !FeOptions_IsOpen() && !FeBoard_TakesTouch()
+    return !NxFold_Deck(NULL) && !FeOptions_IsOpen() && !FeBoard_TakesTouch()
            && (Context() == NX_INPUT_PAUSED || (Context() == NX_INPUT_SCREEN && !OnRemasteredScreen()));
 }
 
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #define FINGER_FIRST true
 #else
 #define FINGER_FIRST false /* a PC has a keyboard, the Switch its pads */
@@ -184,14 +191,14 @@ static bool sLeads = FINGER_FIRST;
  * Switch shows it only while the finger leads: a tap brings it, a button
  * takes it away, as the menus' own glyphs change (a Switch is played with
  * its Joy-Cons until the screen is touched). A PC with touch on keeps it. */
-#if defined(__ANDROID__) || defined(__SWITCH__)
+#if defined(NX_PHONE) || defined(__SWITCH__)
 #define PAUSE_FOLLOWS_LEAD true
 #else
 #define PAUSE_FOLLOWS_LEAD false
 #endif
 static bool ShowsPause(void)
 {
-    return Context() == NX_INPUT_BOARD && !FeBoard_TakesTouch() && ClassicButtons() == 0
+    return !NxFold_Deck(NULL) && Context() == NX_INPUT_BOARD && !FeBoard_TakesTouch() && ClassicButtons() == 0
            && (sLeads || !PAUSE_FOLLOWS_LEAD);
 }
 
@@ -326,7 +333,7 @@ static bool sPadConnected;
 
 bool NxTouch_Optional(void)
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     return sPadConnected; /* the finger alone: turning it off leaves nothing */
 #else
     return true; /* a PC has a keyboard, the Switch its pads */
@@ -385,6 +392,8 @@ void NxTouch_SetScreen(int width, int height, float pixelsPerInch)
 
 static void Pulse(uint16_t keys)
 {
+    if (keys == 0)
+        return;
     if (sQueueCount < sizeof(sQueue) / sizeof(sQueue[0]))
         sQueue[sQueueCount++] = keys;
 }
@@ -874,6 +883,201 @@ void NxTouch_Finger(int64_t id, int phase, float x, float y)
     }
 }
 
+/* ── The deck (a screen half folded) ──────────────────────────────────── */
+
+/* What is under a finger there. Nudges and the pause act when touched, as
+ * buttons do; the flippers and the pad while held. */
+enum
+{
+    DECK_NONE,
+    DECK_FLIPPER_LEFT,
+    DECK_FLIPPER_RIGHT,
+    DECK_NUDGE_LEFT,
+    DECK_NUDGE_UP,
+    DECK_NUDGE_RIGHT,
+    DECK_PAUSE,
+    DECK_PAD, /* `keys` */
+};
+
+typedef struct
+{
+    float w, h, ppi, edge;
+    /* A board's. */
+    float flipperW, flipperTop, nudgeR, nudgeY, nudgeX, pauseR, pauseY;
+    /* The pad's: the cross, A and B, START and SELECT. */
+    float dx, dy, dr, ax, ay, bx, by, br, pw, ph, sx, ex, sy;
+} DeckLayout;
+
+static DeckLayout Deck(float w, float h, float ppi)
+{
+    DeckLayout d = {.w = w, .h = h, .ppi = ppi};
+    float m = w < h ? w : h, inch = ppi > 20 ? ppi : 460;
+
+    d.edge = 0.05f * m;
+    /* The nudges in a row along the fold, out of the resting thumbs' way. */
+    d.nudgeR = fminf(0.23f * inch, 0.085f * m);
+    d.nudgeY = d.edge + d.nudgeR;
+    d.nudgeX = fminf(0.9f * inch, 0.24f * w);
+    d.flipperTop = d.nudgeY + d.nudgeR + d.edge;
+    d.flipperW = 0.38f * w;
+    d.pauseR = fminf(0.2f * inch, 0.075f * m);
+    d.pauseY = (d.flipperTop + h) / 2;
+    d.dr = fminf(0.62f * inch, 0.27f * m);
+    d.br = fminf(0.30f * inch, 0.115f * m);
+    d.dx = d.edge * 1.6f + d.dr, d.dy = h * 0.50f;
+    d.ax = w - d.edge * 1.6f - d.br, d.ay = h * 0.50f - d.br * 0.65f;
+    d.bx = d.ax - d.br * 2.35f, d.by = d.ay + d.br * 1.3f;
+    d.pw = d.br * 2.1f, d.ph = d.br * 0.85f;
+    d.sx = w / 2 + d.pw * 0.65f, d.ex = w / 2 - d.pw * 0.65f;
+    d.sy = h - d.edge - fmaxf(d.ph / 2, 0.12f * inch);
+    return d;
+}
+
+static struct
+{
+    bool down;
+    int64_t id;
+    int role;
+    uint16_t keys;
+    bool board; /* it went down on a board */
+} sDeckFingers[MAX_FINGERS];
+
+/* A board being played: the deck has the flippers. */
+static bool DeckOnBoard(void)
+{
+    return OnBoard() && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeUnlock_Active() && !FeUpdate_IsOpen()
+           && !FeBoard_TakesTouch() && ClassicButtons() == 0;
+}
+
+static uint16_t DeckPadKeys(const DeckLayout *d, float x, float y)
+{
+    float dx = x - d->dx, dy = y - d->dy, far = hypotf(dx, dy);
+    uint16_t keys = 0;
+
+    if (far < d->dr * 1.35f)
+    {
+        float a = atan2f(dy, dx) * (180 / 3.14159265f); /* 0 right, 90 down */
+
+        if (far < d->dr * 0.2f)
+            return 0;
+        /* A menu has no diagonals: the way it leans most. */
+        keys = a > -45 && a <= 45 ? KEY_RIGHT : a > 45 && a <= 135 ? KEY_DOWN : a > -135 && a <= -45 ? KEY_UP : KEY_LEFT;
+        return keys;
+    }
+    if (hypotf(x - d->ax, y - d->ay) < d->br * 1.25f)
+        return KEY_A;
+    if (hypotf(x - d->bx, y - d->by) < d->br * 1.25f)
+        return KEY_B;
+    if (fabsf(y - d->sy) < d->ph * 1.3f && fabsf(x - d->sx) < d->pw * 0.6f)
+        return KEY_START;
+    if (fabsf(y - d->sy) < d->ph * 1.3f && fabsf(x - d->ex) < d->pw * 0.6f)
+        return KEY_SELECT;
+    return 0;
+}
+
+static int DeckBoardRole(const DeckLayout *d, float x, float y)
+{
+    if (y < d->flipperTop)
+    {
+        float reach = d->nudgeR * 1.6f;
+
+        if (fabsf(y - d->nudgeY) > reach)
+            return DECK_NONE;
+        for (int i = -1; i <= 1; i++)
+            if (fabsf(x - (d->w / 2 + i * d->nudgeX)) < reach)
+                return DECK_NUDGE_UP + i;
+        return DECK_NONE;
+    }
+    if (hypotf(x - d->w / 2, y - d->pauseY) < d->pauseR * 1.5f)
+        return DECK_PAUSE;
+    return x < d->w / 2 ? DECK_FLIPPER_LEFT : DECK_FLIPPER_RIGHT;
+}
+
+bool NxTouch_DeckFinger(int64_t id, int phase, float x, float y, int width, int height, float ppi)
+{
+    DeckLayout d = Deck((float)width, (float)height, ppi);
+    int at = -1, free_ = -1;
+
+    if (!NxTouch_Enabled() && !FeFirstRun_Active())
+        return false;
+    for (int i = 0; i < MAX_FINGERS; i++)
+        if (sDeckFingers[i].down && sDeckFingers[i].id == id)
+            at = i;
+        else if (!sDeckFingers[i].down && free_ < 0)
+            free_ = i;
+    if (phase == NX_TOUCH_DOWN)
+    {
+        if (y < 0 || Find(id) != NULL)
+            return false; /* the picture's, or the fold itself */
+        if (at < 0 && (at = free_) < 0)
+            return true;
+        memset(&sDeckFingers[at], 0, sizeof(sDeckFingers[at]));
+        sDeckFingers[at].down = true, sDeckFingers[at].id = id;
+        sDeckFingers[at].board = DeckOnBoard();
+        sLeads = true;
+        if (!sDeckFingers[at].board)
+        {
+            sDeckFingers[at].role = DECK_PAD;
+            sDeckFingers[at].keys = DeckPadKeys(&d, x, y);
+            if (FeFirstRun_Active()) /* (those screens take presses, not held keys) */
+                Pulse(sDeckFingers[at].keys), sDeckFingers[at].keys = 0;
+            return true;
+        }
+        sDeckFingers[at].role = DeckBoardRole(&d, x, y);
+        switch (sDeckFingers[at].role)
+        {
+        case DECK_NUDGE_LEFT:
+            Pulse(NX_KEY_STICK_LEFT);
+            break;
+        case DECK_NUDGE_RIGHT:
+            Pulse(NX_KEY_STICK_RIGHT);
+            break;
+        case DECK_NUDGE_UP:
+            Pulse(KEY_B);
+            break;
+        case DECK_PAUSE:
+            Pulse(KEY_START);
+            break;
+        }
+        return true;
+    }
+    if (at < 0)
+        return false;
+    if (phase == NX_TOUCH_UP)
+        sDeckFingers[at].down = false;
+    else if (sDeckFingers[at].role == DECK_PAD && !FeFirstRun_Active())
+        sDeckFingers[at].keys = DeckPadKeys(&d, x, y);
+    return true;
+}
+
+static uint16_t DeckKeys(void)
+{
+    uint16_t keys = 0;
+    bool board = DeckOnBoard();
+
+    for (int i = 0; i < MAX_FINGERS; i++)
+    {
+        /* What was held as the screen changed is not the next one's. */
+        if (!sDeckFingers[i].down || sDeckFingers[i].board != board)
+            continue;
+        if (sDeckFingers[i].role == DECK_FLIPPER_LEFT)
+            keys |= KEY_ZL;
+        else if (sDeckFingers[i].role == DECK_FLIPPER_RIGHT)
+            keys |= KEY_ZR;
+        else if (sDeckFingers[i].role == DECK_PAD)
+            keys |= sDeckFingers[i].keys;
+    }
+    return keys;
+}
+
+static bool DeckHeld(int role, uint16_t keys)
+{
+    for (int i = 0; i < MAX_FINGERS; i++)
+        if (sDeckFingers[i].down && sDeckFingers[i].role == role && (role != DECK_PAD || (sDeckFingers[i].keys & keys)))
+            return true;
+    return false;
+}
+
 void NxTouch_Click(float x, float y)
 {
     MenuTap(x, y);
@@ -882,6 +1086,7 @@ void NxTouch_Click(float x, float y)
 void NxTouch_Reset(void)
 {
     memset(sFingers, 0, sizeof(sFingers));
+    memset(sDeckFingers, 0, sizeof(sDeckFingers));
     sQueueCount = 0, sPulseFrames = 0;
     sGoal.kind = FE_HIT_NONE;
 }
@@ -889,11 +1094,14 @@ void NxTouch_Reset(void)
 void NxTouch_Forget(void)
 {
     memset(sFingers, 0, sizeof(sFingers));
+    memset(sDeckFingers, 0, sizeof(sDeckFingers));
 }
 
 void NxTouch_Frame(void)
 {
     sFrame++;
+    if (!NxFold_Deck(NULL)) /* opened flat, or closed, with fingers on it */
+        memset(sDeckFingers, 0, sizeof(sDeckFingers));
     if (!NxTouch_Enabled() && !FeFirstRun_Active())
     {
         NxTouch_Reset();
@@ -959,6 +1167,8 @@ uint16_t NxTouch_Keys(void)
         else if (f->role == ROLE_PAD || f->role == ROLE_CLASSIC)
             keys |= f->padKeys;
     }
+    if (NxFold_Deck(NULL))
+        keys |= DeckKeys();
     if (sPulseFrames > PULSE_GAP && sQueueCount > 0)
         keys |= sQueue[0];
     return keys;
@@ -1102,9 +1312,121 @@ void NxTouch_Draw(int width, int height)
         DrawZones();
     if (sPadFrames > 30)
         DrawPad();
-    if (sClassicFrames > 0)
+    if (sClassicFrames > 0 && !NxFold_Deck(NULL))
         DrawClassicPad();
     if (ShowsPause())
         DrawButton(BUTTON_PAUSE);
     NxUi_Flush(width, height);
+}
+
+/* A raised button: its shadow, its rim and its face. */
+static void DeckKey(float x, float y, float w, float h, float r, const float face[3], bool held)
+{
+    static const float kShadow[4] = {0, 0, 0, 0.55f};
+    float drop = held ? r * 0.04f : r * 0.14f, sink = held ? r * 0.08f : 0, light = held ? 1.25f : 1;
+    float rim[4] = {face[0] * 0.45f, face[1] * 0.45f, face[2] * 0.45f, 1};
+    float top[4] = {fminf(1, face[0] * light), fminf(1, face[1] * light), fminf(1, face[2] * light), 1};
+    float line = fmaxf(2, r * 0.05f);
+
+    y += sink;
+    NxUi_Box(x, y + drop, w, h, r, kShadow);
+    NxUi_Box(x, y, w, h, r, rim);
+    NxUi_Box(x + line, y + line, w - 2 * line, h - 2 * line, r - line, top);
+    {
+        /* A dish in the middle, a little darker, as a worn button's. */
+        float in = fminf(w, h) * 0.09f + line, dish[4] = {0, 0, 0, held ? 0.05f : 0.13f};
+
+        NxUi_Box(x + in, y + in, w - 2 * in, h - 2 * in, fmaxf(r - in, 0), dish);
+    }
+}
+
+static void DeckRound(float cx, float cy, float r, const float face[3], bool held, const char *label, float size)
+{
+    static const float kText[4] = {1, 1, 1, 0.92f};
+
+    DeckKey(cx - r, cy - r, 2 * r, 2 * r, r, face, held);
+    if (label != NULL)
+        Label(cx, cy + (held ? r * 0.08f : 0), size, label, kText);
+}
+
+void NxTouch_DrawDeck(const NxFoldRect *deck, int screenWidth, int screenHeight, float ppi)
+{
+    static const float kBack[4] = {0.055f, 0.06f, 0.085f, 1}, kFold[4] = {0, 0, 0, 1};
+    static const float kGrey[3] = {0.20f, 0.215f, 0.27f}, kRed[3] = {0.80f, 0.13f, 0.17f}, kBlue[3] = {0.12f, 0.33f, 0.80f};
+    static const float kGreen[3] = {0.13f, 0.52f, 0.32f}, kMark[4] = {1, 1, 1, 0.92f};
+    DeckLayout d = Deck((float)deck->width, (float)deck->height, ppi);
+    float x0 = (float)deck->x, y0 = (float)deck->y, w = d.w, h = d.h;
+    NxFoldRect picture = NxFold_Picture();
+
+    NxUi_Box(0, (float)picture.height, (float)screenWidth, y0 - picture.height + 1, 0, kFold);
+    NxUi_Box(x0, y0, w, h, 0, kBack);
+    if (DeckOnBoard())
+    {
+        static const char *const kArrows[3] = {"←", "↑", "→"};
+        float gap = d.edge * 0.5f, fh = h - d.flipperTop - d.edge, r = fminf(fh, d.flipperW) * 0.22f;
+
+        for (int i = -1; i <= 1; i++)
+            DeckRound(x0 + w / 2 + i * d.nudgeX, y0 + d.nudgeY, d.nudgeR, kGrey, DeckHeld(DECK_NUDGE_UP + i, 0),
+                      kArrows[i + 1], d.nudgeR);
+        DeckKey(x0 + gap, y0 + d.flipperTop, d.flipperW, fh, r, kRed, DeckHeld(DECK_FLIPPER_LEFT, 0));
+        DeckKey(x0 + w - gap - d.flipperW, y0 + d.flipperTop, d.flipperW, fh, r, kBlue, DeckHeld(DECK_FLIPPER_RIGHT, 0));
+        {
+            static const float kFaint[4] = {1, 1, 1, 0.55f};
+            float size = fminf(fh, d.flipperW) * 0.34f;
+
+            Label(x0 + gap + d.flipperW / 2, y0 + d.flipperTop + fh / 2, size, "L", kFaint);
+            Label(x0 + w - gap - d.flipperW / 2, y0 + d.flipperTop + fh / 2, size, "R", kFaint);
+        }
+        /* The pause: two bars. */
+        DeckRound(x0 + w / 2, y0 + d.pauseY, d.pauseR, kGrey, DeckHeld(DECK_PAUSE, 0), NULL, 0);
+        for (int i = -1; i <= 1; i += 2)
+        {
+            float bar = d.pauseR * 0.2f;
+            NxUi_Box(x0 + w / 2 + i * d.pauseR * 0.24f - bar / 2, y0 + d.pauseY - d.pauseR * 0.38f, bar,
+                     d.pauseR * 0.76f, bar * 0.3f, kMark);
+        }
+    }
+    else
+    {
+        static const struct
+        {
+            uint16_t key;
+            float ax, ay;
+            const char *arrow;
+        } kDirs[] = {{KEY_UP, 0, -1, "↑"}, {KEY_DOWN, 0, 1, "↓"}, {KEY_LEFT, -1, 0, "←"}, {KEY_RIGHT, 1, 0, "→"}};
+        float arm = d.dr * 0.36f;
+
+        {
+            /* The cross, of one piece: its shadow, its rim, its face. */
+            static const float kShadow[4] = {0, 0, 0, 0.55f};
+            const float rim[4] = {kGrey[0] * 0.45f, kGrey[1] * 0.45f, kGrey[2] * 0.45f, 1};
+            const float face[4] = {kGrey[0], kGrey[1], kGrey[2], 1};
+            float line = fmaxf(2, arm * 0.05f), cx = x0 + d.dx, cy = y0 + d.dy;
+
+            for (int pass = 0; pass < 3; pass++)
+            {
+                float in = pass == 2 ? line : 0, y = cy + (pass == 0 ? arm * 0.16f : 0), r = arm * 0.3f - in;
+                const float *colour = pass == 0 ? kShadow : pass == 1 ? rim : face;
+
+                NxUi_Box(cx - arm + in, y - d.dr + in, 2 * (arm - in), 2 * (d.dr - in), r, colour);
+                NxUi_Box(cx - d.dr + in, y - arm + in, 2 * (d.dr - in), 2 * (arm - in), r, colour);
+            }
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            static const float kLit[4] = {1, 1, 1, 0.22f};
+            float cx = x0 + d.dx + kDirs[i].ax * d.dr * 0.68f, cy = y0 + d.dy + kDirs[i].ay * d.dr * 0.68f;
+
+            if (DeckHeld(DECK_PAD, kDirs[i].key))
+                NxUi_Box(cx - arm * 0.85f, cy - arm * 0.85f, arm * 1.7f, arm * 1.7f, arm * 0.3f, kLit);
+            Label(cx, cy, arm * 0.95f, kDirs[i].arrow, kMark);
+        }
+        DeckRound(x0 + d.ax, y0 + d.ay, d.br, kGreen, DeckHeld(DECK_PAD, KEY_A), "A", d.br);
+        DeckRound(x0 + d.bx, y0 + d.by, d.br, kRed, DeckHeld(DECK_PAD, KEY_B), "B", d.br);
+        DeckKey(x0 + d.sx - d.pw / 2, y0 + d.sy - d.ph / 2, d.pw, d.ph, d.ph / 2, kGrey, DeckHeld(DECK_PAD, KEY_START));
+        Label(x0 + d.sx, y0 + d.sy, d.ph * 0.46f, "START", kMark);
+        DeckKey(x0 + d.ex - d.pw / 2, y0 + d.sy - d.ph / 2, d.pw, d.ph, d.ph / 2, kGrey, DeckHeld(DECK_PAD, KEY_SELECT));
+        Label(x0 + d.ex, y0 + d.sy, d.ph * 0.46f, "SELECT", kMark);
+    }
+    NxUi_Flush(screenWidth, screenHeight);
 }

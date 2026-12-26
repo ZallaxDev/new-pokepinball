@@ -21,6 +21,7 @@
 #include "fe_ui.h"
 #include "nx_classic.h"
 #include "nx_gfx.h"
+#include "nx_fold.h"
 #include "nx_platform.h"
 #include "nx_settings.h"
 #include "nx_sfx.h"
@@ -2279,10 +2280,10 @@ static void DrawClock(void)
     s = 1 + (c->level == 2 ? .1f : c->level == 1 ? .04f : 0) * beat;
     x = gFeUi.w - 36 - w / 2 + (Still() ? 0 : (1 - FeUi_OutBack(k, 1.3f)) * (w + 60));
     y = fmaxf(118, cornerH * gFeUi.h) + 14 + h / 2;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     /* On a phone upright the counters are lower (nx_table.c), and right over it. */
     if (!gFeUi.land)
-        y = fmaxf(y, gFeUi.h * .05f + gFeUi.w * .06f + 14 + h / 2);
+        y = fmaxf(y, fmaxf(gFeUi.h * .05f, NxFold_PictureInsets().top / gFeUi.unit) + gFeUi.w * .06f + 14 + h / 2);
 #endif
     m = FeUi_TRS(x, y, 0, s, s);
     FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 8)), w, h, h / 2, 24, FE_HEX(0x000000, .4f * k));

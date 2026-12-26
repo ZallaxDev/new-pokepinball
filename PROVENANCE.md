@@ -10,7 +10,8 @@ Licences and notices are in [`NOTICE.md`](NOTICE.md); the 3D models, one row per
 |---|---|---|---|---|
 | Platform code, renderers, frontend, shaders (`switch_port/src`, `include`, `bridge`, `shaders`) | this project | `LICENSE-PORT.md` | yes | compiled into the game |
 | Android project (`android_port/`) | this project | `LICENSE-PORT.md` | yes | compiled into the APK |
-| Build and asset scripts (`switch_port/scripts`, `switch_port/tools`, `android_port/scripts`) | this project | `LICENSE-PORT.md` | yes | run at build time |
+| iPhone layer (`ios_port/`) | this project | `LICENSE-PORT.md` | yes | compiled into the app |
+| Build and asset scripts (`switch_port/scripts`, `switch_port/tools`, `android_port/scripts`, `ios_port/scripts`) | this project | `LICENSE-PORT.md` | yes | run at build time |
 | Table generators and Blender scripts (`3ds_port/tools/board/`) | this project (inherited from its 3DS port) | `LICENSE-PORT.md` | yes | the tables' geometry, compiled in |
 | pret/pokepinballrs decompilation (`src/`, `include/`, `data/`, `asm/`, `tools/`) | pret, commit `33ad42e` | **no licence stated**; not relicensed | fetched and pinned; our changes as patches | compiled game logic |
 | Portable layer added to the decompilation (`src/platform/`, `include/platform/`, in `patches/pokepinballrs/0003-platform-layer.patch`) | see "The portable layer" below | see below | as a patch | compiled game logic |

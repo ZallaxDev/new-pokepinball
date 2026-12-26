@@ -1,6 +1,6 @@
 #include "nx_platform.h"
 #include "nx_update.h"
-#if defined(__ANDROID__) || defined(_WIN32)
+#if defined(NX_PHONE) || defined(_WIN32)
 /* main is SDL_main there, called by SDL's Java activity (Android) or by
  * SDL2main's WinMain, with the arguments in UTF-8 (Windows) */
 #include <SDL_main.h>

@@ -223,6 +223,7 @@ but without the online ranking, which is reserved for the official builds.
 | :--- | :--- |
 | `switch_port/` | the port: game bridge, renderers, frontend, shaders, scripts and assets; PC (Linux, Windows) and Switch build from here |
 | `android_port/` | the Android project, on the same code |
+| `ios_port/` | the iPhone's layer and what makes its Xcode project, on the same code |
 | `3ds_port/tools/board/` | the tables' generators and Blender scripts (the path is the 3DS port's, where they started) |
 | `patches/pokepinballrs/`, `upstream.lock` | the decompilation: which commit of pret's, and our changes to it |
 | `docs/` | installing, controls and building |
