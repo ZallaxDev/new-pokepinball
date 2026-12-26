@@ -13,6 +13,7 @@
 #include "nx_gb_work.h"
 #include "nx_platform.h"
 #include "nx_sha1.h"
+#include "nx_zip.h"
 
 #define FILE_ROM "gameboy.gbc"
 #define FILE_BATTERY "gameboy.sav"
@@ -214,9 +215,25 @@ static bool ReadRom(const char *path, uint8_t *rom)
         fclose(f);
         return Fail(NX_ROM_UNREAD, "the ROM could not be read to its end");
     }
-    fclose(f);
-    if (got >= 4 && (memcmp(rom, "PK\3\4", 4) == 0 || memcmp(rom, "7z\xBC\xAF", 4) == 0 || memcmp(rom, "Rar!", 4) == 0))
-        return Fail(NX_ROM_ZIP, "this file is compressed: take the .gbc file out of it");
+    if (got >= 4 && memcmp(rom, "PK\3\4", 4) == 0)
+    {
+        static const char *const kExts[] = {".gbc", ".gb", NULL};
+        NxZipResult zr = NxZip_ExtractRom(f, kExts, rom, NX_GB_ROM_SIZE, &got, &more);
+
+        fclose(f);
+        if (zr == NX_ZIP_UNREAD)
+            return Fail(NX_ROM_UNREAD, "the ROM archive could not be read");
+        if (zr == NX_ZIP_NO_ROM)
+            return Fail(NX_ROM_NOT_GAME, "no .gbc or .gb file found inside this .zip archive");
+        if (zr != NX_ZIP_OK)
+            return Fail(NX_ROM_ZIP, "this .zip file could not be extracted: take the .gbc file out of it");
+    }
+    else
+    {
+        fclose(f);
+        if (got >= 4 && (memcmp(rom, "7z\xBC\xAF", 4) == 0 || memcmp(rom, "Rar!", 4) == 0))
+            return Fail(NX_ROM_ZIP, "this file is compressed: take the .gbc file out of it");
+    }
     /* The header: the title at 134h, the game's code after it. */
     if (got < 0x150 || memcmp(rom + 0x134, "POKEPINBALL", 11) != 0)
         return Fail(NX_ROM_NOT_GAME, "this file is not Pokemon Pinball for Game Boy Color");

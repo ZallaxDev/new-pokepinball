@@ -315,7 +315,8 @@ static int Portal(void)
     DBusMessage *call, *reply;
     DBusIter args, options, entry, value, filters, bytes;
     char token[32], handle[256] = "";
-    const char *gba[] = {"*.gba", "*.GBA"}, *gbc[] = {"*.gbc", "*.GBC", "*.gb", "*.GB"}, *any[] = {"*"};
+    const char *gba[] = {"*.gba", "*.GBA", "*.zip", "*.ZIP"},
+               *gbc[] = {"*.gbc", "*.GBC", "*.gb", "*.GB", "*.zip", "*.ZIP"}, *any[] = {"*"};
     uint32_t yes = 1;
     int result = NO_SYSTEM;
 
@@ -353,7 +354,7 @@ static int Portal(void)
     CloseEntry(&options, &entry, &value);
     OpenEntry(&options, &entry, &value, "filters", "a(sa(us))");
     D.open_container(&value, T_ARRAY, "(sa(us))", &filters);
-    AppendFilter(&filters, FilterName(), sGameBoy ? gbc : gba, sGameBoy ? 4 : 2);
+    AppendFilter(&filters, FilterName(), sGameBoy ? gbc : gba, sGameBoy ? 6 : 4);
     AppendFilter(&filters, FeText(TX_PICK_FILTER_ALL), any, 1);
     D.close_container(&value, &filters);
     CloseEntry(&options, &entry, &value);
@@ -536,7 +537,7 @@ static int Zenity(void)
 
     snprintf(title, sizeof(title), "--title=%s", FeText(TX_ROM_LIST));
     snprintf(gba, sizeof(gba), "--file-filter=%s | %s", FilterName(),
-             sGameBoy ? "*.gbc *.GBC *.gb *.GB" : "*.gba *.GBA");
+             sGameBoy ? "*.gbc *.GBC *.gb *.GB *.zip *.ZIP" : "*.gba *.GBA *.zip *.ZIP");
     snprintf(any, sizeof(any), "--file-filter=%s | *", FeText(TX_PICK_FILTER_ALL));
     snprintf(folder, sizeof(folder), "--filename=%s/", sFolder);
     if (sFolder[0] != '/')
@@ -549,7 +550,8 @@ static int Kdialog(void)
     char filter[200], folder[1100];
     char *argv[] = {"kdialog", "--title", (char *)FeText(TX_ROM_LIST), "--getopenfilename", folder, filter, NULL};
 
-    snprintf(filter, sizeof(filter), "%s|%s", sGameBoy ? "*.gbc *.GBC *.gb *.GB" : "*.gba *.GBA", FilterName());
+    snprintf(filter, sizeof(filter), "%s|%s",
+             sGameBoy ? "*.gbc *.GBC *.gb *.GB *.zip *.ZIP" : "*.gba *.GBA *.zip *.ZIP", FilterName());
     snprintf(folder, sizeof(folder), "%s", sFolder[0] == '/' ? sFolder : ".");
     return Run("kdialog", argv);
 }
@@ -611,7 +613,8 @@ static int Pick(void *unused)
     size_t n = 0;
     OPENFILENAMEW dialog;
     int result = NO_SYSTEM;
-    const char *const parts[] = {FilterName(), sGameBoy ? "*.gbc;*.gb" : "*.gba", FeText(TX_PICK_FILTER_ALL), "*.*"};
+    const char *const parts[] = {FilterName(), sGameBoy ? "*.gbc;*.gb;*.zip" : "*.gba;*.zip",
+                                 FeText(TX_PICK_FILTER_ALL), "*.*"};
 
     (void)unused;
     for (int i = 0; i < 4; i++)
@@ -735,7 +738,8 @@ static bool Wanted(const char *name)
 
     if (dot == NULL || dot == name)
         return false;
-    return sGameBoy ? strcasecmp(dot, ".gbc") == 0 || strcasecmp(dot, ".gb") == 0 : strcasecmp(dot, ".gba") == 0;
+    return strcasecmp(dot, ".zip") == 0 ||
+           (sGameBoy ? strcasecmp(dot, ".gbc") == 0 || strcasecmp(dot, ".gb") == 0 : strcasecmp(dot, ".gba") == 0);
 }
 
 static bool OutOfTime(void)
