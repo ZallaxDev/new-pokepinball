@@ -28,7 +28,7 @@ static const char *RedTest(void)
 {
     if (sGbPicture)
         return sGbPicture == GB_TABLE_BLUE ? "blue=1" : "";
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#if defined(__SWITCH__) || defined(NX_PHONE)
     return NULL;
 #else
     static const char *test;

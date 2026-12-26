@@ -15,7 +15,7 @@
  * PINBALL_KEYBOARD=1 (the first run names the keys, as without a controller),
  * PINBALL_PAD=xbox, ps3, ps4 or ps5 (the buttons named and set as those
  * controllers have them, without one).
- * Android (__ANDROID__, android_port/): OpenGL ES 3.2, data in the app's
+ * Android (NX_PHONE, android_port/): OpenGL ES 3.2, data in the app's
  * folder on shared storage, bundled files from the APK's assets, touch
  * controls (nx_touch.c), the Back key as B (the options on a board).
  * Input scripts can touch too: "<frame> TOUCH <id> down|move|up <x> <y>",
@@ -92,7 +92,8 @@
 #include "nx_classic.h"
 #include "nx_orient.h"
 #include "nx_touch.h"
-#ifdef __ANDROID__
+#include "nx_fold.h"
+#ifdef NX_PHONE
 #include "nx_android.h"
 #endif
 
@@ -330,7 +331,7 @@ static FILE *OpenData(const char *name, const char *mode)
     return fopen(path, mode);
 }
 
-#ifndef __ANDROID__
+#ifndef NX_PHONE
 /* ── The old data folder's copy ──────────────────────────────────────────
  * The data folder took the game's public name (nx_product.h). When the new
  * folder does not exist yet and the old one does, the new one starts as a copy
@@ -531,7 +532,7 @@ FILE *NxPlatform_OpenCarried(const char *name)
 #if defined(__SWITCH__)
     snprintf(path, sizeof(path), "romfs:/%s", name);
     f = fopen(path, "rb");
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
     (void)path;
     f = NxAndroid_OpenAsset(name);
 #else
@@ -572,6 +573,8 @@ static const char *const sChannelNames[] = {
     [NX_LOG_VIDEO] = "video", [NX_LOG_AUDIO] = "audio",
 };
 
+static char sFirstError[512]; /* shown with a fatal one: a phone has no terminal */
+
 void NxLog_Write(int channel, const char *fmt, ...)
 {
     char line[512];
@@ -591,6 +594,8 @@ void NxLog_Write(int channel, const char *fmt, ...)
         fflush(stdout);
     }
 #endif
+    if (channel == NX_LOG_ERROR && sFirstError[0] == 0)
+        snprintf(sFirstError, sizeof(sFirstError), "%s", line);
     if (sLog != NULL)
     {
         fprintf(sLog, "%s\n", line);
@@ -601,7 +606,7 @@ void NxLog_Write(int channel, const char *fmt, ...)
 
 static void __attribute__((noreturn)) End(int status)
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     /* (exit's cleaning breaks the system's threads, which still draw.) */
     fflush(NULL);
     _exit(status);
@@ -612,6 +617,12 @@ static void __attribute__((noreturn)) End(int status)
 
 void NxPlatform_Fatal(const char *message)
 {
+#ifdef NX_IOS
+    static char whole[1200];
+
+    snprintf(whole, sizeof(whole), "%s\n\n%s", message, sFirstError);
+    message = whole;
+#endif
     NxLog_Write(NX_LOG_ERROR, "fatal: %s", message);
 #ifdef __SWITCH__
     consoleInit(NULL);
@@ -789,6 +800,17 @@ static void StepInputScript(void)
             SDL_PushEvent(&e);
             continue;
         }
+#ifdef NX_PHONE_HOST
+        {
+            /* y from 1 to 2: on the deck of a screen half folded. */
+            NxFoldRect deck;
+
+            if (NxFold_Deck(&deck)
+                && NxTouch_DeckFinger(1000 + sScriptTouch[i].id, sScriptTouch[i].phase, sScriptTouch[i].x * deck.width,
+                                      (sScriptTouch[i].y - 1) * deck.height, deck.width, deck.height, sScreenPpi))
+                continue;
+        }
+#endif
         if (sScriptTouch[i].phase == SCRIPT_KEY && sScriptTouch[i].id == SDL_SCANCODE_AC_BACK)
         {
             GoBack(false); /* (a PC's SDL may not give it back from its queue) */
@@ -1120,7 +1142,7 @@ float NxPlatform_RightStickY(void)
 
 /* Played with the keyboard, not a controller: the last of them used, or what
  * there is (a PC without one). */
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#if defined(__SWITCH__) || defined(NX_PHONE)
 static bool sKeyboardLeads;
 #else
 static bool sKeyboardLeads = true;
@@ -1309,7 +1331,7 @@ uint16_t NxPlatform_Keys(void)
     return HeldKeys();
 }
 
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 static int sControllers; /* real ones, as Java counts them (rumble: none, the device's) */
 
 /* A phone is played with the finger until a controller comes, and with it
@@ -1360,7 +1382,7 @@ static void OpenPad(int index)
                             SDL_GameControllerName(sPads[i]), SDL_GameControllerGetVendor(sPads[i]),
                             SDL_GameControllerGetProduct(sPads[i]), (int)SDL_GameControllerGetType(sPads[i]),
                             kStyles[sPadStyle[i]], gNxSettings.swapButtons ? ", swapped" : "");
-#ifdef __ANDROID__
+#ifdef NX_PHONE
                 ControllersChanged();
 #else
                 sKeyboardLeads = false;
@@ -1387,7 +1409,7 @@ static void ClosePad(SDL_JoystickID id)
         if (sPads[i] != NULL)
             left = true, sLeadStyle = sPadStyle[i];
     }
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     ControllersChanged();
     /* None open: the finger, whatever Java counts (a device it takes for a
      * controller that SDL does not open must not keep the touch controls
@@ -1785,7 +1807,7 @@ static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
 {
     if (sHeadless)
         return;
-#ifndef __ANDROID__ /* always the whole screen there */
+#ifndef NX_PHONE /* always the whole screen there */
 #ifndef _WIN32
     /* A dialog of the desktop's would be hidden behind a window on the whole
      * screen, by some window managers. (Windows keeps it over its owner.) */
@@ -1826,11 +1848,15 @@ static bool VideoInit(void)
     if (!sFixedSize && gNxSettings.screenWidth > 0 && gNxSettings.screenHeight > 0)
         sWidth = gNxSettings.screenWidth, sHeight = gNxSettings.screenHeight;
     sFullscreenShown = !sHeadless && gNxSettings.fullscreen;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     /* OpenGL ES 3.2 (3.1 is enough for the shaders, with float targets). */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+#ifdef NX_ES30
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+#endif
     SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
@@ -1851,7 +1877,7 @@ static bool VideoInit(void)
     if (sWindow == NULL)
         return false;
     sGl = SDL_GL_CreateContext(sWindow);
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     if (sGl == NULL)
     {
         NxLog_Write(NX_LOG_VIDEO, "no OpenGL ES 3.2 (%s): trying 3.1", SDL_GetError());
@@ -1874,7 +1900,7 @@ static bool VideoInit(void)
             sWidth = w, sHeight = h;
 #endif
         NxLog_Write(NX_LOG_VIDEO, "%s, screen %dx%d, picture %dx%d", NxGfx_Describe(), w, h, sWidth, sHeight);
-#if defined(__ANDROID__)
+#if defined(NX_PHONE)
         sScreenPpi = NxAndroid_PixelsPerInch();
 #elif defined(__SWITCH__)
         sScreenPpi = 237; /* the handheld screen: 1280x720 on 6.2 inches (the OLED's 7: 210) */
@@ -2170,6 +2196,24 @@ static void TouchScreen(void)
     }
 }
 
+#ifdef NX_PHONE_HOST
+/* The screen as it is, the deck too (a test). */
+static void DumpWhole(uint32_t number, int w, int h)
+{
+    uint8_t *rgba = malloc((size_t)w * h * 4), *bgr = malloc((size_t)w * h * 3);
+    char name[64];
+
+    NxGfx_ReadPixels(NULL, 0, 0, w, h, (uint32_t *)rgba);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            for (int k = 0; k < 3; k++)
+                bgr[((size_t)y * w + x) * 3 + k] = rgba[((size_t)(h - 1 - y) * w + x) * 4 + 2 - k];
+    snprintf(name, sizeof(name), "whole_%05lu.bmp", (unsigned long)number);
+    WriteBmp(name, bgr, w, h);
+    free(rgba), free(bgr);
+}
+#endif
+
 static void Present(const uint16_t *frame, bool dump)
 {
     uint64_t t0 = NxPlatform_Micros(), t1;
@@ -2192,7 +2236,14 @@ static void Present(const uint16_t *frame, bool dump)
             sWidth = turns ? h : w, sHeight = turns ? w : h;
             gNxBigScreen = h > 720;
 #else
-            FollowDisplaySettings(w, h);
+            NxFold_Frame(w, h, !FeFirstRun_Active());
+            {
+                NxFoldRect part = NxFold_Picture();
+                FollowDisplaySettings(part.width, part.height);
+#ifdef NX_PHONE_HOST
+                sWidth = part.width, sHeight = part.height;
+#endif
+            }
             turns = sHeadless ? 0 : sHostTurns;
             if (turns != 0)
                 sWidth = h, sHeight = w;
@@ -2293,27 +2344,50 @@ static void Present(const uint16_t *frame, bool dump)
         {
             /* The picture kept whole and in proportion on the screen. */
             int tw = sTurns ? sHeight : sWidth, th = sTurns ? sWidth : sHeight;
-            float scale = fminf(w / (float)tw, h / (float)th);
+#ifdef __SWITCH__
+            NxFoldRect part = {0, 0, w, h};
+#else
+            NxFoldRect part = NxFold_Picture(), deck;
+#endif
+            float scale = fminf(part.width / (float)tw, part.height / (float)th);
             int dw = (int)(tw * scale), dh = (int)(th * scale);
 
-            sShownScale = scale, sShownX = (w - dw) / 2.0f, sShownY = (h - dh) / 2.0f;
+            sShownScale = scale;
+            sShownX = part.x + (part.width - dw) / 2.0f, sShownY = part.y + (part.height - dh) / 2.0f;
             sScreenW = w, sScreenH = h;
-            if (!sHeadless && sOut == sOutTex && sTurns != 0)
+#ifdef NX_PHONE_HOST
+            const bool shows = !sHeadless || NxFold_Deck(NULL); /* (a test looks at the whole screen) */
+#else
+            const bool shows = !sHeadless;
+#endif
+            if (shows && sOut == sOutTex && sTurns != 0)
                 FeDraw_TurnedToScreen(sOutTex, sWidth, sHeight, sTurns, w, h, sShownX, sShownY, scale);
-            else if (!sHeadless && sOut == sOutTex)
+            else if (shows && sOut == sOutTex)
             {
                 NxGfx_SetScreenTarget();
                 if (dw != w || dh != h)
                     NxGfx_ClearColour(0, 0, 0, 1);
                 else
                     NxGfx_Discard(true, false);
-                NxGfx_BlitToScreen(sOutTex, 0, 0, sWidth, sHeight, (w - dw) / 2, (h - dh) / 2, dw, dh);
+                /* (Rows from the bottom.) */
+                NxGfx_BlitToScreen(sOutTex, 0, 0, sWidth, sHeight, (int)sShownX, h - (int)sShownY - dh, dw, dh);
             }
+#ifndef __SWITCH__
+            if (shows && NxFold_Deck(&deck))
+            {
+                NxGfx_SetScreenTarget();
+                NxTouch_DrawDeck(&deck, w, h, sScreenPpi);
+            }
+#endif
         }
         GpuFrameEnd();
         if (dump)
         {
             DumpScreen(sFrameCount);
+#ifdef NX_PHONE_HOST
+            if (NxFold_Deck(NULL))
+                DumpWhole(sFrameCount, w, h);
+#endif
             if (sClassicFrame != NULL)
                 DumpClassic(sFrameCount);
         }
@@ -2822,6 +2896,18 @@ static bool PollEvents(void)
             float x, y;
             int phase = e.type == SDL_FINGERDOWN ? NX_TOUCH_DOWN : e.type == SDL_FINGERUP ? NX_TOUCH_UP : NX_TOUCH_MOVE;
 
+#ifndef __SWITCH__
+            {
+                /* The controls' deck, on a screen half folded, takes its own. */
+                int64_t id = (int64_t)e.tfinger.touchId * 64 + e.tfinger.fingerId;
+                NxFoldRect deck;
+
+                if (NxFold_Deck(&deck)
+                    && NxTouch_DeckFinger(id, phase, e.tfinger.x * sScreenW - deck.x, e.tfinger.y * sScreenH - deck.y,
+                                          deck.width, deck.height, sScreenPpi))
+                    break;
+            }
+#endif
             ScreenToPicture(e.tfinger.x * sScreenW, e.tfinger.y * sScreenH, &x, &y);
             /* A finger is a finger, the mouse one only when asked (touch on). */
             NxTouch_Finger((int64_t)e.tfinger.touchId * 64 + e.tfinger.fingerId, phase, x, y);
@@ -2918,7 +3004,7 @@ static void PickPacing(void)
     if (refresh != sPace.refresh)
         sPace.distrust = false;
     byDisplay = k >= 1 && abs(refresh - 60 * k) <= k && !sPace.distrust;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     byDisplay = byDisplay && k == 1; /* no swap interval above 1 there */
 #endif
     if (refresh != sPace.refresh || byDisplay == sPace.timer)
@@ -2982,7 +3068,7 @@ static void PaceFrame(void)
  * phone itself. */
 static bool Finger(void)
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     return sControllers == 0;
 #else
     return false;
@@ -3092,7 +3178,7 @@ const char *NxPlatform_FirstFolder(void)
 
 const char *NxPlatform_CopyFolder(void)
 {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     return NULL; /* (its folder is closed to other programs) */
 #elif defined(__SWITCH__)
     return strchr(sDataDir, '/');
@@ -3112,7 +3198,7 @@ void NxPlatform_StayAwake(bool on)
 
 bool NxPlatform_TakesDrops(void)
 {
-#if defined(__ANDROID__) || defined(__SWITCH__)
+#if defined(NX_PHONE) || defined(__SWITCH__)
     return false;
 #else
     return true;
@@ -3746,7 +3832,7 @@ bool NxPlatform_Init(void)
     const char *env;
 #endif
     Uint32 subsystems = SDL_INIT_EVENTS;
-#ifndef __ANDROID__
+#if !defined(NX_PHONE) || defined(NX_PHONE_HOST)
     char oldDir[512] = "";
 #endif
 
@@ -3761,7 +3847,7 @@ bool NxPlatform_Init(void)
     snprintf(sDataDir, sizeof(sDataDir), "sdmc:/switch/" NX_GAME_SLUG);
     snprintf(oldDir, sizeof(oldDir), "sdmc:/switch/" NX_OLD_DATA_SLUG);
     sRomfs = R_SUCCEEDED(romfsInit()); /* the files the NRO carries */
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE) && !defined(NX_PHONE_HOST)
     (void)env;
     snprintf(sDataDir, sizeof(sDataDir), "%s", NxAndroid_DataDir());
 #else
@@ -3823,7 +3909,7 @@ bool NxPlatform_Init(void)
     env = getenv("PINBALL_EXIT_FRAME");
     sExitFrame = env != NULL ? (uint32_t)strtoul(env, NULL, 10) : 0;
 #endif
-#ifndef __ANDROID__
+#ifndef NX_PHONE
     sCopyFailed = !CopyOldData(oldDir, sDataDir);
     if (sCopyFailed)
         snprintf(sDataDir, sizeof(sDataDir), "%s", oldDir);
@@ -3831,7 +3917,7 @@ bool NxPlatform_Init(void)
     MakeDirs(sDataDir);
     sLog = OpenData("log.txt", "w");
     NxLog_Write(NX_LOG_INFO, NX_GAME_NAME " " NX_GAME_VERSION_TEXT ", data in %s", sDataDir);
-#ifndef __ANDROID__
+#ifndef NX_PHONE
     if (sCopyNote[0] != '\0')
         NxLog_Write(sCopyFailed ? NX_LOG_ERROR : NX_LOG_INFO, "%s", sCopyNote);
 #endif
@@ -3876,7 +3962,7 @@ bool NxPlatform_Init(void)
      * PC's mouse is a finger (for trying them without a touch screen). */
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, gNxSettings.touch ? "1" : "0");
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     /* Turned either way (the picture follows), the Back key to the game,
      * and the game not left running while out of sight. */
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait");
@@ -3935,7 +4021,7 @@ bool NxPlatform_Init(void)
     return true;
 }
 
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 void NxPlatform_SystemLanguage(char *out, size_t size)
 {
     NxAndroid_Language(out, size);

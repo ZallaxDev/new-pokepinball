@@ -22,6 +22,7 @@
 #include <string.h>
 
 #include "nx_gfx.h"
+#include "nx_fold.h"
 #include "nx_platform.h"
 #include "nx_env.h"
 #include "nx_post.h"
@@ -2043,7 +2044,7 @@ static void HideCovered(int width, int height)
     }
 }
 
-#if !defined(__SWITCH__) && !defined(__ANDROID__)
+#if !defined(__SWITCH__) && !defined(NX_PHONE)
 static bool sDumpTextures;
 #endif
 /* Camera position solved per table, and where the table's top edge is in
@@ -8827,7 +8828,7 @@ static void DrawScene(const NxTableState *state, int sceneHeight, bool deferBg)
     DrawGlass(state);
 }
 
-#if !defined(__SWITCH__) && !defined(__ANDROID__)
+#if !defined(__SWITCH__) && !defined(NX_PHONE)
 /* PINBALL_DUMP_TEX=1 (PC): on the frames dumped, the pictures the table
  * is drawn from, as raw RGBA files (rows bottom-up) in the data folder:
  * tex_FRAME_NAME_WxH.rgba (PINBALL_DUMP_TEX=layer,glow: only those). */
@@ -9574,7 +9575,7 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
     SetCamera(state);
     SetLightCamera();
     GpuMark(GPU_MAPS);
-#if !defined(__SWITCH__) && !defined(__ANDROID__)
+#if !defined(__SWITCH__) && !defined(NX_PHONE)
     if (sDumpTextures && NxPlatform_FrameDumpDue())
     {
         DumpTextures();
@@ -9707,20 +9708,20 @@ void NxTable_Draw(const NxBoardFrame *frame, const NxTableState *state, NxGfxTex
              * the screen is too narrow for both, two columns apart. */
             float scoreW = 8 * (1 + fminf(fmaxf(state->hudScoreTiles, 7), 12)), countersX = 136, countersW = 104;
             float side = margin;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
             /* A phone lying down: past its rounded corners, and the camera's
              * hole some have in one. */
             if (width > height)
-                side = minSide * 0.07f;
+                side = fmaxf(minSide * 0.07f, fmaxf(NxFold_PictureInsets().left, NxFold_PictureInsets().right));
 #endif
             float scale = fminf(hudScale, (width - 2 * side) / (scoreW + 16 + countersW));
             /* (Close to the top: the table's top lanes are under it.) */
             float right = width - side - countersW * scale, y = minSide * 0.015f, h = 16 * scale;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
             /* A phone upright: below the camera's hole that many have at
              * the top's middle (the picture goes under it). */
             if (height > width)
-                y = fmaxf(y, height * 0.05f);
+                y = fmaxf(y, fmaxf(height * 0.05f, NxFold_PictureInsets().top));
 #endif
             DrawFlat(sOverlayHudTex, NXG_BLEND_ALPHA, side, y, scoreW * scale, h, width, height, 0, 144 / 160.0f,
                      scoreW / 240.0f, 1, 1, 1, 1, 1);
@@ -9765,7 +9766,7 @@ bool NxTable_Init(void)
     /* PINBALL_CHECK_GPU=1, or check_gpu.txt in the data folder (no
      * environment on the Switch). */
     sCheckGpu = getenv("PINBALL_CHECK_GPU") != NULL;
-#if !defined(__SWITCH__) && !defined(__ANDROID__)
+#if !defined(__SWITCH__) && !defined(NX_PHONE)
     sDumpTextures = getenv("PINBALL_DUMP_TEX") != NULL;
     if (sDumpTextures)
         sDumpTextureNames = getenv("PINBALL_DUMP_TEX");

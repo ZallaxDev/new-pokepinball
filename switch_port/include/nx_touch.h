@@ -82,4 +82,15 @@ void NxTouch_CornerSize(float *width, float *height);
 /* The buttons and pad over the picture (the current target, width x height). */
 void NxTouch_Draw(int width, int height);
 
+/* ── The deck ─────────────────────────────────────────────────────────────
+ * A screen half folded (nx_fold.h) has its lower half for the controls
+ * alone: large flippers, the table's nudges and the pause on a board, a
+ * D-pad with its buttons everywhere else. */
+#include "nx_fold.h"
+/* A finger, in the deck's pixels (its top left corner is 0, 0). False when it
+ * is not the deck's: it went down on the picture. */
+bool NxTouch_DeckFinger(int64_t id, int phase, float x, float y, int width, int height, float pixelsPerInch);
+/* The deck, on a target screenWidth x screenHeight. */
+void NxTouch_DrawDeck(const NxFoldRect *deck, int screenWidth, int screenHeight, float pixelsPerInch);
+
 #endif

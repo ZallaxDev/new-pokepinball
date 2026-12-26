@@ -13,7 +13,7 @@
 /* The picture is always the whole screen (no window, no display modes to
  * pick): the Switch and Android. The resolution setting then sizes the 3D
  * scene (Auto: the screen's). */
-#if defined(__SWITCH__) || defined(__ANDROID__)
+#if defined(__SWITCH__) || defined(NX_PHONE)
 #define NX_FIXED_SCREEN 1
 #endif
 

@@ -173,7 +173,7 @@ void NxPost_SceneSize(int outWidth, int outHeight, int *width, int *height, int 
     static const int kSamples[NX_AA_COUNT] = {0, 4}; /* no 2x: Ryujinx resolves it at half width */
 #ifdef __SWITCH__
     int h = kHeights[gNxSettings.resolution] ? kHeights[gNxSettings.resolution] : outHeight;
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
     /* The chosen size is the scene's shorter side (phones turn either way),
      * never above the screen's. */
     int shorter = outWidth < outHeight ? outWidth : outHeight, want = kHeights[gNxSettings.resolution];

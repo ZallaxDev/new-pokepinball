@@ -36,7 +36,7 @@
 #include <switch.h>
 #endif
 
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #include "nx_android.h"
 #endif
 #include "nx_platform.h"
@@ -83,7 +83,7 @@ static struct
     unsigned gamePulses, gameFrames; /* the game's motor */
     unsigned pulses, frames;         /* what went out */
     bool gameOn;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     int phoneKind; /* NxAndroid_RumbleKind */
     int route;     /* the controllers' (NxAndroid_RumbleRoute) */
     int to;        /* where it goes now: NX_RUMBLE_*, TO_SDL; -1 not known yet */
@@ -99,7 +99,7 @@ static const char *Strengths(int level)
 #if defined(__SWITCH__)
     snprintf(text, sizeof(text), "%s: hid %.3f at %d Hz, %.3f at %d Hz", kLevels[level].name,
              (double)kLevels[level].switchLow, SWITCH_LOW_HZ, (double)kLevels[level].switchHigh, SWITCH_HIGH_HZ);
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
     snprintf(text, sizeof(text), "%s: SDL 0x%04X and 0x%04X, Android's vibrators %d of 255", kLevels[level].name,
              kLevels[level].sdlLow, kLevels[level].sdlHigh, kLevels[level].phone);
 #else
@@ -129,7 +129,7 @@ void NxPlatform_RumbleTest(void)
 
 void NxRumble_Init(bool log, bool quiet)
 {
-    #ifdef __ANDROID__
+    #ifdef NX_PHONE
     static const char *const kKinds[] = {"none", "on and off only", "with its strength", "its own knocks, with their strength",
                                          "clicks of the maker's own"};
     char name[96];
@@ -137,7 +137,7 @@ void NxRumble_Init(bool log, bool quiet)
 
     R.log = log;
     R.quiet = quiet;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     R.to = -1;
     /* The vibrator found now, not at the first knock (it asks Java). */
     if (!quiet)
@@ -252,7 +252,7 @@ static void PadsRumble(SDL_GameController *const *pads, int count, bool on, bool
 }
 #endif
 
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #define TO_SDL 4 /* (with NX_RUMBLE_DEVICE and NX_RUMBLE_PADS) */
 
 void NxRumble_ControllersChanged(void)
@@ -319,7 +319,7 @@ static void Send(SDL_GameController *const *pads, int count, bool finger, bool o
 #if defined(__SWITCH__)
     (void)pads, (void)count, (void)finger, (void)hard;
     SwitchRumble(on, changed, frame, level);
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
     int to = Where(pads, count, finger);
 
     if (to != R.to && R.on) /* (changing over, the one left stops) */
@@ -385,7 +385,7 @@ void NxRumble_Stop(SDL_GameController *const *pads, int count)
     if (R.log)
         NxLog_Write(NX_LOG_INFO, "rumble stopped: the app is going to the background");
     Send(pads, count, false, false, true, 0, R.level, true);
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     AndroidRumble(NX_RUMBLE_DEVICE, false, true, 0, R.level, true);
 #endif
     R.on = false;
@@ -398,7 +398,7 @@ void NxRumble_Shutdown(SDL_GameController *const *pads, int count)
         R.test = 0;
         R.told = false;
         Send(pads, count, false, false, true, 0, R.level, true);
-#ifdef __ANDROID__
+#ifdef NX_PHONE
         AndroidRumble(NX_RUMBLE_DEVICE, false, true, 0, R.level, true);
 #endif
         R.on = false;

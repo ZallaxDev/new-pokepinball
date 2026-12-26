@@ -4,7 +4,7 @@
  * has its own: nx_http_win.c. The AppImage carries its own curl, which does
  * not know where this system keeps its certificates (NX_FIND_CA, linux.mk).
  */
-#if !defined(__ANDROID__) && !defined(_WIN32)
+#if !defined(NX_PHONE) && !defined(_WIN32)
 
 #include <stdlib.h>
 #include <string.h>

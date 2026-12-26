@@ -10,6 +10,7 @@ android_port/.gradle/
 android_port/build/
 android_port/app/build/
 android_port/local.properties
+ios_port/build/
 __pycache__/
 *.pyc
 

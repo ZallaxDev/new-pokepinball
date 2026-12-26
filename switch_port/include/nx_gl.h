@@ -8,7 +8,10 @@
  * reads as plain GL. Entry points only desktop GL has are listed apart
  * (NX_GL_DESKTOP_FUNCTIONS), and ES's own ones (NX_GL_ES_FUNCTIONS).
  */
-#ifdef NX_GLES
+#if defined(NX_IOS)
+/* Apple's own headers (ES 3.0, linked directly: no pointers, no aliases). */
+#include "nx_gl_ios.h"
+#elif defined(NX_GLES)
 #define GL_GLES_PROTOTYPES 0 /* only the pointers below */
 #include <GLES3/gl32.h>
 #include <GLES2/gl2ext.h>
@@ -17,6 +20,7 @@
 #endif
 #include <stdbool.h>
 
+#ifndef NX_IOS
 #define NX_GL_FUNCTIONS(X)                                                                 \
     X(PFNGLGETERRORPROC, glGetError)                                                       \
     X(PFNGLGETSTRINGPROC, glGetString)                                                     \
@@ -126,12 +130,23 @@
     X(PFNGLINVALIDATEFRAMEBUFFERPROC, glInvalidateFramebuffer)                             \
     X(PFNGLGETSTRINGIPROC, glGetStringi)                                                   \
     X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv)                                     \
+    NX_GL_ATTRIB_BINDING(X)                                                                \
+    X(PFNGLGETUNIFORMBLOCKINDEXPROC, glGetUniformBlockIndex)                               \
+    X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding)                                 \
+    X(PFNGLCOPYBUFFERSUBDATAPROC, glCopyBufferSubData)
+
+/* Separate vertex formats are ES 3.1's: with NX_ES30 (Apple's ES 3.0, and
+ * the Linux build that tries it) nx_gfx_gl.c points each attribute itself. */
+#ifdef NX_ES30
+#define NX_GL_ATTRIB_BINDING(X)
+#else
+#define NX_GL_ATTRIB_BINDING(X)                                                            \
     X(PFNGLVERTEXATTRIBFORMATPROC, glVertexAttribFormat)                                   \
     X(PFNGLVERTEXATTRIBIFORMATPROC, glVertexAttribIFormat)                                 \
     X(PFNGLVERTEXATTRIBBINDINGPROC, glVertexAttribBinding)                                 \
     X(PFNGLBINDVERTEXBUFFERPROC, glBindVertexBuffer)                                       \
-    X(PFNGLVERTEXBINDINGDIVISORPROC, glVertexBindingDivisor)                               \
-    X(PFNGLCOPYBUFFERSUBDATAPROC, glCopyBufferSubData)
+    X(PFNGLVERTEXBINDINGDIVISORPROC, glVertexBindingDivisor)
+#endif
 
 /* NX_GL_OPTIONAL_FUNCTIONS: extensions' entry points, NULL where the driver
  * has none (nx_gfx_gl.c checks the extension's name before using them). */
@@ -167,6 +182,7 @@ NX_GL_OPTIONAL_FUNCTIONS(NX_GL_DECLARE)
 #ifndef NX_GL_NO_ALIASES
 #include "nx_gl_aliases.h" /* generated from the list above (Makefile) */
 #endif
+#endif /* NX_IOS */
 
 /* Loads the entry points from the current context; false if one is missing. */
 bool NxGl_Load(void);

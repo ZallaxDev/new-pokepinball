@@ -26,7 +26,7 @@
 
 #include "fe_text.h"
 #include "nx_platform.h"
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #include "nx_android.h"
 #endif
 
@@ -38,7 +38,7 @@
 #elif defined(__SWITCH__)
 #include <dirent.h>
 #include <sys/stat.h>
-#elif !defined(__ANDROID__)
+#elif !defined(NX_PHONE)
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -60,7 +60,7 @@ void NxPlatform_PickKind(bool gameBoy)
     sGameBoy = gameBoy;
 }
 
-#if !defined(__ANDROID__)
+#if !defined(NX_PHONE)
 
 #ifndef __SWITCH__
 static const char *FilterName(void)

@@ -11,7 +11,7 @@
 
 #if defined(__SWITCH__)
 #define PLATFORM FE_NEWS_SWITCH
-#elif defined(__ANDROID__)
+#elif defined(NX_PHONE)
 #define PLATFORM FE_NEWS_ANDROID
 #else
 #define PLATFORM FE_NEWS_PC

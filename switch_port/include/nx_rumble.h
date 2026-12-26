@@ -16,7 +16,7 @@ void NxRumble_Init(bool log, bool quiet);
  * which goes through hid), and whether the finger plays (Android: the
  * device's own vibrator then). */
 void NxRumble_Frame(SDL_GameController *const *pads, int count, bool finger, uint32_t frame);
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 /* A controller came or went: where its rumble goes is looked at again. */
 void NxRumble_ControllersChanged(void);
 #endif

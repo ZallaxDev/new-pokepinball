@@ -14,7 +14,7 @@ game's data and 3D models into the program, and needs files this repository does
 This repository does not contain the decompilation. `upstream.lock` pins a commit of
 [pret/pokepinballrs](https://github.com/pret/pokepinballrs), and `patches/pokepinballrs/` holds
 the port's changes to it. The bootstrap fetches that one commit into `build/upstream`, applies the
-patches, and copies `switch_port/`, `android_port/`, `3ds_port/` and the notices into it. **Everything is
+patches, and copies `switch_port/`, `android_port/`, `ios_port/`, `3ds_port/` and the notices into it. **Everything is
 built in `build/upstream`.**
 
 `build/upstream` is generated: edit files in the clone, then run the bootstrap again. It copies
@@ -137,6 +137,22 @@ Output: `android_port/build/new-pokepinball-import-debug.apk`, for arm64-v8a and
 `ABIS=arm64-v8a` builds for phones only (faster); `VARIANT=release` builds the release variant,
 signed with the debug key unless `ANDROID_KEYSTORE` names a release key (see
 [A whole release](#a-whole-release)).
+
+## 7. iPhone and iPad (Xcode project)
+
+Made on Linux, after the GBA build and the Linux one (sections 1 and 2):
+
+```bash
+sudo apt install gcc-aarch64-linux-gnu unifdef python3-pyelftools
+IOS_BUNDLE_ID=com.example.newpokepinball ROM_DATA=import ios_port/scripts/build_xcode.sh
+```
+
+Output: `ios_port/build/NewPokePinball`, a folder with everything in it. Copy it to a Mac, open
+`NewPokePinball.xcodeproj` with Xcode, choose your team in *Signing & Capabilities* and run it on the iPhone.
+[ios_port/README.md](../ios_port/README.md) says how it is made and what it does not have.
+
+The script also makes `switch_port/build/host-import-phone/pinballnx`: the iPhone's renderer and screens on Linux
+(`make PHONE=1`), to try a change without a Mac.
 
 ## Testing
 

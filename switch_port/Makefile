@@ -47,7 +47,7 @@ ifeq ($(wildcard online/online.mk),)
 $(error ONLINE=1 needs switch_port/online/, which this tree does not have)
 endif
 endif
-BUILD := build/$(PLATFORM)$(IMPORT:%=-%)$(ONLINE_SUFFIX)
+BUILD := build/$(PLATFORM)$(IMPORT:%=-%)$(ONLINE_SUFFIX)$(if $(PHONE),-phone)
 
 ifeq ($(PLATFORM),host)
 CC := gcc
@@ -65,6 +65,14 @@ TARGET := $(BUILD)/pinballnx
 # The renderer's backend (nx_gfx.h): OpenGL 4.3, shaders as GLSL text.
 SHADER_LANG := gl
 GFX_EXCLUDE := src/nx_gfx_dk.c
+# PHONE=1 (a test of the iPhone's build): OpenGL ES 3.0 and a phone's
+# screens and touch, with ios_port/test standing for the phone.
+ifneq ($(PHONE),)
+SHADER_LANG := gles30
+PLATFORM_DEFS += -DNX_GLES -DNX_ES30 -DNX_PHONE -DNX_PHONE_HOST
+SDL_CFLAGS += -I$(ROOT)/android_port/include
+EXTRA_PLATFORM_SRCS := $(ROOT)/ios_port/test/nx_phone_host.c
+endif
 PIC := -fPIE
 # x86-64 compilers may assume large extern arrays are 16-byte aligned.
 DATA64_ARRAY_ALIGN := $(if $(filter x86_64,$(shell uname -m)),16)

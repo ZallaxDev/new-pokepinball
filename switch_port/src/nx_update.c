@@ -12,11 +12,13 @@
 #include "nx_settings.h"
 #include "nx_update.h"
 #include "nx_update_install.h"
-#ifdef __ANDROID__
+#ifdef NX_PHONE
 #include "nx_android.h"
 #endif
 
-#if defined(__ANDROID__)
+#if defined(NX_IOS)
+#define PACKAGE "ios" /* (none is published) */
+#elif defined(NX_PHONE)
 #define PACKAGE "android"
 #elif defined(__SWITCH__)
 #define PACKAGE "switch"
@@ -243,7 +245,7 @@ static int LookWork(void *unused)
     U.how = NX_UPDATE_BY_HAND;
     if (HasKey() && U.release.size > 0)
     {
-#ifdef __ANDROID__
+#ifdef NX_PHONE
         U.how = NX_UPDATE_BY_SYSTEM;
 #else
         if (NxInstall_Able())
@@ -289,7 +291,7 @@ static int DownloadWork(void *unused)
     return 0;
 }
 
-#ifndef __ANDROID__
+#ifndef NX_PHONE
 /* (Not before the player says so: until then it is one file, which a later run
  * finds whole.) */
 static int InstallWork(void *unused)
@@ -344,6 +346,11 @@ void NxUpdate_Start(int argc, char **argv)
 void NxUpdate_Frame(bool game, bool mayLook)
 {
     U.shown++;
+#ifdef NX_IOS
+    /* This copy is built by its player: a release has nothing for it. */
+    (void)game, (void)mayLook;
+    return;
+#endif
     /* (Windows keeps the old program's file while it still ends.) */
     if (U.isNew && U.shown % RUNS_FRAME == 0)
         U.isNew = !NxInstall_Confirm() && U.shown < RUNS_FRAME * 200;
@@ -387,7 +394,7 @@ void NxUpdate_Install(void)
 {
     if (State() != NX_UPDATE_READY && State() != NX_UPDATE_ASKED)
         return;
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     if (NxAndroid_Install(U.fetch.path, U.release.sha256))
         Set(NX_UPDATE_ASKED);
 #else
@@ -409,7 +416,7 @@ NxUpdateStatus NxUpdate_Status(void)
     s.get = (NxGetState)SDL_AtomicGet(&U.fetch.state);
     s.error = (NxGetError)SDL_AtomicGet(&U.fetch.error);
     s.have = (uint64_t)SDL_AtomicGet(&U.fetch.have);
-#ifdef __ANDROID__
+#ifdef NX_PHONE
     if (s.state == NX_UPDATE_ASKED || s.state == NX_UPDATE_READY)
     {
         int answer = NxAndroid_InstallAnswer();
