@@ -49,7 +49,7 @@ typedef struct
     float (*progress)(void);
     void (*askStop)(bool stop);
     const NxRomProblem *(*problem)(void);
-    const char *extensions[3];
+    const char *extensions[4];
     uint32_t size;
     int room; /* ROOM_MB */
     int badge, step, stepName; /* step 0: not one of the first run's */
@@ -58,7 +58,7 @@ typedef struct
 
 #ifdef ROM_IMPORT
 static const Source kGame = {
-    NxRom_Import, NxRom_Progress, NxRom_AskStop, NxRom_Problem, {".gba"}, NX_ROM_SIZE, ROOM_MB,
+    NxRom_Import, NxRom_Progress, NxRom_AskStop, NxRom_Problem, {".gba", ".zip"}, NX_ROM_SIZE, ROOM_MB,
     TX_ROM_BADGE, 2, TX_ROM_STEP, TX_ROM_TITLE, TX_ROM_WHY, TX_ROM_EMPTY,
     TX_ROM_LONG_TEXT,
 };
@@ -67,14 +67,14 @@ static const Source kGame = {
 #define DEFAULT_SOURCE kGameBoy
 #endif
 static const Source kGameBoy = {
-    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb"}, NX_GB_ROM_SIZE, 3,
+    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb", ".zip"}, NX_GB_ROM_SIZE, 3,
     TX_GAMEBOY_BADGE, 0, TX_NONE, TX_GAMEBOY_TITLE, TX_GAMEBOY_WHY, TX_GAMEBOY_EMPTY,
     TX_GAMEBOY_LONG_TEXT,
 };
 #ifdef ROM_IMPORT
 /* The same one, offered in the first run. */
 static const Source kOffer = {
-    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb"}, NX_GB_ROM_SIZE, 3,
+    NxGameBoy_Import, NxGameBoy_Progress, NxGameBoy_AskStop, NxGameBoy_Problem, {".gbc", ".gb", ".zip"}, NX_GB_ROM_SIZE, 3,
     TX_GAMEBOY_BADGE, 3, TX_GAMEBOY_STEP, TX_GAMEBOY_OFFER, TX_GAMEBOY_OFFER_WHY, TX_GAMEBOY_EMPTY,
     TX_GAMEBOY_LONG_TEXT,
 };

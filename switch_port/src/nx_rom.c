@@ -25,6 +25,7 @@
 #include "nx_platform.h"
 #include "nx_rom.h"
 #include "nx_sha1.h"
+#include "nx_zip.h"
 #include "fe_dex.h"
 #include "nx_settings.h"
 #include "nx_table.h"
@@ -154,10 +155,26 @@ static bool ReadRom(const char *path)
         fclose(f);
         return Fail(NX_ROM_UNREAD, "the ROM could not be read to its end: %s", path);
     }
-    fclose(f);
+    if (got >= 4 && memcmp(sRom, "PK\3\4", 4) == 0)
+    {
+        static const char *const kExts[] = {".gba", NULL};
+        NxZipResult zr = NxZip_ExtractRom(f, kExts, sRom, NX_ROM_SIZE, &got, &more);
+
+        fclose(f);
+        if (zr == NX_ZIP_UNREAD)
+            return Fail(NX_ROM_UNREAD, "the ROM archive could not be read: %s", path);
+        if (zr == NX_ZIP_NO_ROM)
+            return Fail(NX_ROM_NOT_GAME, "no .gba file found inside this .zip archive");
+        if (zr != NX_ZIP_OK)
+            return Fail(NX_ROM_ZIP, "this .zip file could not be extracted: take the .gba file out of it");
+    }
+    else
+    {
+        fclose(f);
+        if (got >= 4 && (memcmp(sRom, "7z\xBC\xAF", 4) == 0 || memcmp(sRom, "Rar!", 4) == 0))
+            return Fail(NX_ROM_ZIP, "this file is compressed: take the .gba file out of it");
+    }
     /* The GBA's header: the title at A0h, the game's code at ACh. */
-    if (got >= 4 && (memcmp(sRom, "PK\3\4", 4) == 0 || memcmp(sRom, "7z\xBC\xAF", 4) == 0 || memcmp(sRom, "Rar!", 4) == 0))
-        return Fail(NX_ROM_ZIP, "this file is compressed: take the .gba file out of it");
     if (got < 0xC0 || memcmp(sRom + 0xA0, "POKEPIN R/S\0", 12) != 0)
         return Fail(NX_ROM_NOT_GAME, "this file is not Pokemon Pinball: Ruby & Sapphire");
     if (memcmp(sRom + 0xAC, "BPPE", 4) != 0)
