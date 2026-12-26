@@ -62,9 +62,9 @@ void main() {
         for (int y = -1; y <= 1; y++)
             for (int x = -1; x <= 1; x++)
                 c += texture(uTex, vec2(vUv.x, 1.0 - vUv.y) + vec2(float(x), float(y)) * 0.03).rgb * float((2 - abs(x)) * (2 - abs(y))) / 16.0;
-        float y = dot(c, vec3(0.299, 0.587, 0.114));
+        float luma = dot(c, vec3(0.299, 0.587, 0.114));
         // (a grain finer than a step of colour: no bands)
         float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-        fragColour = vec4(max(mix(vec3(y), c, 1.25), 0.0) * 0.5 + grain / 255.0, 1.0);
+        fragColour = vec4(max(mix(vec3(luma), c, 1.25), 0.0) * 0.5 + grain / 255.0, 1.0);
     }
 }
