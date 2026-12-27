@@ -22,8 +22,12 @@
  * x and y from 0 to 1 across the picture; and turn the mouse's wheel:
  * "<frame> WHEEL <notches>" (up is more than 0).
  *
- * Video is OpenGL 4.3 core (ES 3.2 on Android, deko3d on the Switch): each
- * frame is drawn into an output framebuffer
+ * macOS (NX_MACOS, macos_port/): the desktop game, on OpenGL 4.1 core; data in
+ * ~/Library/Application Support, the ROM chosen in the system's open panel, the
+ * full screen the system's own.
+ *
+ * Video is OpenGL 4.3 core (4.1 on macOS, ES 3.2 on Android, deko3d on the
+ * Switch): each frame is drawn into an output framebuffer
  * the screen's size (1920x1080 docked, 1280x720 handheld on Switch): the 3D
  * table (src/nx_table.c, which renders and post-processes on its own) or the
  * GBA picture scaled, then the options menu (src/fe_options.c) when open; it
@@ -45,8 +49,11 @@
 #include <arpa/inet.h>
 #include "nx_audio_switch.h"
 #endif
-#ifdef NX_XDG_DATA
+#if defined(NX_XDG_DATA) || defined(NX_MACOS)
 #include <pwd.h>
+#endif
+#ifdef NX_MACOS
+#include "nx_macos.h"
 #endif
 
 #include "fe_addon.h"
@@ -890,6 +897,21 @@ static uint16_t KeyboardKeys(void)
             keys |= KeyboardKey((SDL_Scancode)i);
     /* R and F: up and down the table, as the right stick (RightStickY). */
     sKeyLook = (k[SDL_SCANCODE_F] ? 1.0f : 0) - (k[SDL_SCANCODE_R] ? 1.0f : 0);
+#ifdef NX_MACOS
+    {
+        /* SDL's state holds what is typed in the open panel too (see the
+         * SDL_KEYDOWN event): none of it is the game's, and what is still held
+         * as it closes (Return, on its button) waits to be let go. */
+        static bool sPanelWas;
+        bool panel = NxPlatform_PickShown() == NX_PICK_WINDOW;
+
+        if (panel)
+            keys = 0, sKeyLook = 0;
+        else if (sPanelWas)
+            sKeysMasked |= keys;
+        sPanelWas = panel;
+    }
+#endif
     return keys;
 }
 
@@ -1808,9 +1830,23 @@ static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
     if (sHeadless)
         return;
 #ifndef NX_PHONE /* always the whole screen there */
-#ifndef _WIN32
+#ifdef NX_MACOS
+    /* The green button and the Window menu's Toggle Full Screen (Ctrl+Cmd+F)
+     * take the window in and out behind SDL's back: the option follows, and SDL
+     * is told, so that its flags agree and leaving by the option works. */
+    int changed = NxMacos_FullScreenChanged();
+
+    if (changed >= 0 && changed != sFullscreenShown)
+    {
+        sFullscreenShown = gNxSettings.fullscreen = changed;
+        NxSettings_MarkChanged();
+        SDL_SetWindowFullscreen(sWindow, changed ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    }
+#endif
+#if !defined(_WIN32) && !defined(NX_MACOS)
     /* A dialog of the desktop's would be hidden behind a window on the whole
-     * screen, by some window managers. (Windows keeps it over its owner.) */
+     * screen, by some window managers. (Windows keeps it over its owner, and
+     * macOS's is a sheet of the window.) */
     int fullscreen = gNxSettings.fullscreen && NxPlatform_PickShown() != NX_PICK_WINDOW;
 #else
     int fullscreen = gNxSettings.fullscreen;
@@ -1862,6 +1898,19 @@ static bool VideoInit(void)
     SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
     sFullscreenShown = 1;
+#elif defined(NX_GL41)
+    /* OpenGL 4.1 core, the last macOS has (and Linux, to try it: GL41=1).
+     * macOS gives a core context only to a forward-compatible one. */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+    /* The window's framebuffer only takes colour: what needs depth is drawn
+     * into a texture first. */
+    SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 #else
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
@@ -2967,6 +3016,12 @@ static bool PollEvents(void)
                 sBackHeld = false;
             break;
         case SDL_KEYDOWN:
+#ifdef NX_MACOS
+            /* (SDL gives the game what is typed in the open panel too: a Z in
+             * its search field, the game's back, would close it.) */
+            if (NxPlatform_PickShown() == NX_PICK_WINDOW)
+                break;
+#endif
             if (!e.key.repeat)
                 KeyboardEvent(&e.key);
             if (!e.key.repeat
@@ -3888,6 +3943,16 @@ bool NxPlatform_Init(void)
         snprintf(oldDir, sizeof(oldDir), "%s/.local/share/" NX_OLD_DATA_SLUG, home);
     }
     else
+#elif defined(NX_MACOS)
+    /* The player's Application Support (no old folder: macOS had no build). */
+    const char *home = getenv("HOME");
+    const struct passwd *user = home != NULL && home[0] == '/' ? NULL : getpwuid(getuid());
+
+    if (user != NULL) /* no HOME: started with an empty environment */
+        home = user->pw_dir;
+    if (env == NULL && home != NULL && home[0] == '/')
+        snprintf(sDataDir, sizeof(sDataDir), "%s/Library/Application Support/" NX_GAME_SLUG, home);
+    else
 #endif
         snprintf(sDataDir, sizeof(sDataDir), "%s", env != NULL ? env : "switch_port/build/host_sd");
     /* The old folder, when the one above is given (the Linux launcher,
@@ -4025,6 +4090,20 @@ bool NxPlatform_Init(void)
 void NxPlatform_SystemLanguage(char *out, size_t size)
 {
     NxAndroid_Language(out, size);
+}
+#endif
+
+#ifdef NX_MACOS
+/* The system's first preferred language (a program opened from Finder has no
+ * LANG). */
+void NxPlatform_SystemLanguage(char *out, size_t size)
+{
+    SDL_Locale *locales = SDL_GetPreferredLocales(); /* (ends with a NULL language) */
+    const char *language = locales != NULL && locales[0].language != NULL ? locales[0].language : "";
+    const char *country = locales != NULL && locales[0].language != NULL ? locales[0].country : NULL;
+
+    snprintf(out, size, "%s%s%s", language, country != NULL ? "-" : "", country != NULL ? country : "");
+    SDL_free(locales);
 }
 #endif
 

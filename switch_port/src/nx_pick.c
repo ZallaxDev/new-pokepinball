@@ -9,12 +9,16 @@
  *            for a few seconds at most; what is found is offered in the
  *            game's list (PickFound), else the list of folders
  *   Android  the system's list (android_port, FilePick.java)
- * Each runs on a thread of its own while the game goes on drawing; the file
- * goes to the same import as one chosen in the game's list.
+ *   macOS    the system's open panel (macos_port, nx_macos.m: NSOpenPanel), a
+ *            sheet of the window
+ * Each but macOS's runs on a thread of its own while the game goes on drawing
+ * (AppKit's panel is the main thread's, and stops nothing); the file goes to
+ * the same import as one chosen in the game's list.
  *
  * PINBALL_PICKER (PC): list (the game's own), portal, zenity or kdialog (only
- * that one), auto (the default). Runs without a window or driven by an input
- * script take the list unless it is set: a dialog would wait for no one.
+ * that one), auto (the default); on macOS, list or else the panel. Runs
+ * without a window or driven by an input script take the list unless it is
+ * set: a dialog would wait for no one.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -29,6 +33,9 @@
 #ifdef NX_PHONE
 #include "nx_android.h"
 #endif
+#ifdef NX_MACOS
+#include "nx_macos.h"
+#endif
 
 #if defined(_WIN32)
 #include <SDL_syswm.h>
@@ -38,7 +45,7 @@
 #elif defined(__SWITCH__)
 #include <dirent.h>
 #include <sys/stat.h>
-#elif !defined(NX_PHONE)
+#elif !defined(NX_PHONE) && !defined(NX_MACOS)
 #include <ctype.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -62,7 +69,7 @@ void NxPlatform_PickKind(bool gameBoy)
 
 #if !defined(NX_PHONE)
 
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(NX_MACOS) /* (no types in macOS's) */
 static const char *FilterName(void)
 {
     return FeText(sGameBoy ? TX_GAMEBOY_FILTER : TX_PICK_FILTER_GBA);
@@ -90,7 +97,7 @@ static char sFolder[1024]; /* where the dialog begins */
 
 /* ── Linux ────────────────────────────────────────────────────────────── */
 
-#if !defined(_WIN32) && !defined(__SWITCH__)
+#if !defined(_WIN32) && !defined(__SWITCH__) && !defined(NX_MACOS)
 
 /* The window the dialog belongs to, as the portal names it ("": none known;
  * a Wayland window would need to be exported first). */
@@ -598,6 +605,32 @@ static void StopPick(void)
     if (sChild > 0)
         kill(sChild, SIGTERM);
     SDL_UnlockMutex(sChildLock);
+}
+
+/* ── macOS ────────────────────────────────────────────────────────────── */
+
+#elif defined(NX_MACOS)
+
+/* The panel closed (on the main thread, as the events are read). */
+static void Chosen(const char *path)
+{
+    if (path != NULL)
+        snprintf(sPath, sizeof(sPath), "%s", path);
+    SDL_AtomicSet(&sState, path != NULL ? CHOSEN : NOTHING);
+}
+
+/* No thread: sThread stays NULL. */
+static bool StartPick(const char *folder)
+{
+    snprintf(sFolder, sizeof(sFolder), "%s", folder != NULL ? folder : "");
+    SDL_AtomicSet(&sState, WINDOW);
+    NxMacos_PickFile(NxPlatform_SdlWindow(), FeText(TX_ROM_LIST), FeText(TX_HINT_CHOOSE), sFolder, Chosen);
+    return true;
+}
+
+static void StopPick(void)
+{
+    NxMacos_PickCancel();
 }
 
 /* ── Windows ──────────────────────────────────────────────────────────── */

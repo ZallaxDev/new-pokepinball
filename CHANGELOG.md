@@ -19,6 +19,8 @@ on the change they made.
   it ([BUILDING](docs/BUILDING.md#7-iphone-and-ipad-xcode-project)). It fills the folding iPhone's inner
   screen, and half folded the table is above and the controls below. There is no package to install
   yet, and it does not look for new versions. By @appgamerside (pull request #4).
+- macOS: the desktop game as an app for Apple Silicon (macOS 11 or later), in a disk image that is
+  not notarized, built on a Mac or by a GitHub Actions workflow. Beta. By @Kristianesp.
 
 ### Changed
 

@@ -1,0 +1,44 @@
+New Poké Pinball Ruby and Sapphire, para Mac con Apple Silicon (macOS 11 o posterior)
+(English below.)
+
+INSTALAR
+Arrastra "New Pokepinball" a la carpeta Aplicaciones (el acceso de al lado).
+
+ABRIR LA PRIMERA VEZ
+La app no está notarizada por Apple, así que macOS la bloquea la primera vez.
+1. Intenta abrirla. macOS dirá que no puede comprobarla: pulsa "OK" o "Aceptar".
+2. Abre Ajustes del Sistema > Privacidad y seguridad, baja hasta "Seguridad" y
+   pulsa "Abrir igualmente" (en macOS 11 y 12: Preferencias del Sistema >
+   Seguridad y privacidad > General > "Abrir igualmente").
+3. Confirma. Las siguientes veces se abre con normalidad.
+
+TU ROM
+El juego no trae nada del juego original: al empezar te pide tu propia ROM de
+Pokémon Pinball: Ruby & Sapphire (la versión americana, código BPPE).
+La partida, los ajustes y lo que se prepara a partir de tu ROM se guardan en
+~/Library/Application Support/new-pokepinball.
+
+Versión beta.
+
+----------------------------------------------------------------------
+
+New Poké Pinball Ruby and Sapphire, for Apple Silicon Macs (macOS 11 or later)
+
+INSTALL
+Drag "New Pokepinball" to the Applications folder (the link beside it).
+
+FIRST OPENING
+The app is not notarized by Apple, so macOS blocks it the first time.
+1. Try to open it. macOS will say that it cannot check it: press "Done" or "OK".
+2. Open System Settings > Privacy & Security, scroll down to "Security" and
+   press "Open Anyway" (on macOS 11 and 12: System Preferences > Security &
+   Privacy > General > "Open Anyway").
+3. Confirm. From then on it opens as any other app.
+
+YOUR ROM
+The app carries nothing of the original game: at the start it asks for your own
+ROM of Pokémon Pinball: Ruby & Sapphire (the American version, code BPPE).
+Your save, settings and what is made from your ROM are kept in
+~/Library/Application Support/new-pokepinball.
+
+Beta version.

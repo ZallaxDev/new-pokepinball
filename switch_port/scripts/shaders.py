@@ -6,6 +6,9 @@
   shaders.py gles OUTDIR     nx_gfx_programs.h + nx_shaders_gles.c: the same
                              for OpenGL ES 3.1 ("#version 310 es", every
                              precision high; GL_ES is defined) (Android)
+  shaders.py gl41 OUTDIR     nx_gfx_programs.h + nx_shaders_gl41.c: the PC's
+                             for OpenGL 4.1 core ("#version 410 core", macOS),
+                             rewritten by es30(), continued lines joined
   shaders.py dk OUTDIR UAM   nx_gfx_programs.h + nx_shaders_dk.c: each stage
                              compiled by uam (deko3d's compiler) to DKSH and
                              linked in as bytes (Switch)
@@ -85,6 +88,11 @@ GLES_PREFIX = ('#version 310 es\n#define NX_DESKTOP 1\n#define MED mediump\n'
                'precision highp float;\nprecision highp int;\n'
                'precision highp sampler2D;\nprecision highp sampler2DShadow;\n'
                'precision highp usampler2D;\n')
+# Desktop GL 4.1 (macOS): as the PC's, but its GLSL has no textureQueryLevels
+# (4.30's) either. table.frag and table_unlit.frag ask it for a texture of one
+# level, which is what the sharp art (uArt 0) binds: their GL_ES branch.
+GL41_PREFIX = ('#version 410 core\n#define NX_DESKTOP 1\n#define MED\n'
+               '#define textureQueryLevels(t) (uArt == 0 ? 1 : 2)\n')
 
 
 def es30(text, stage):
@@ -119,6 +127,9 @@ def gl(out, lang='gl'):
     fix = lambda text, stage: text
     if lang == 'gles30':
         prefix, fix = prefix.replace('310 es', '300 es'), es30
+    elif lang == 'gl41':
+        # No layout(binding) either (es30()), nor line continuations (4.20).
+        prefix, fix = GL41_PREFIX, lambda text, stage: es30(text, stage).replace('\\\n', '')
     for name, vert, frag in progs:
         body.append('    {\n' + c_string(prefix + fix(read(vert), 'vert')) + ',\n'
                     + c_string(prefix + fix(read(frag), 'frag')) + '},\n')
@@ -205,7 +216,7 @@ def dk(out, uam):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) >= 3 and sys.argv[1] in ('gl', 'gles', 'gles30'):
+    if len(sys.argv) >= 3 and sys.argv[1] in ('gl', 'gles', 'gles30', 'gl41'):
         gl(sys.argv[2], sys.argv[1])
     elif len(sys.argv) >= 4 and sys.argv[1] == 'dk':
         dk(sys.argv[2], sys.argv[3])

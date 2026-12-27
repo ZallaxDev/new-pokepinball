@@ -1,0 +1,188 @@
+# The game for Macs with Apple Silicon: a disk image (macos_port/), signed ad
+# hoc. Started by hand (Actions > macOS > Run workflow, and there the branch to
+# build). GitHub only offers it if this file is in the repository's default
+# branch. Step by step: macos_port/README.md.
+#
+# Two jobs, because the first half of the build wants Linux (pret's compiler,
+# Blender) and the second a Mac. What goes from one to the other is the build
+# tree, which holds the ROM that the GBA build makes: it travels encrypted, with
+# a key of the repository's own (the secret TREE_KEY), and GitHub deletes it
+# after a day. Nothing of the game is in what is kept: the app asks for the
+# player's ROM, as every other build does. The secret is made once:
+#   openssl rand -hex 32 | gh secret set TREE_KEY
+name: macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      play:
+        description: Play the recorded games on the Mac runner too (very slow)
+        type: boolean
+        default: false
+      tree_run:
+        description: Where the tree is, not to make it here. An earlier run's id, the long number at the end of its address (.../actions/runs/ID)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLENDER: blender-5.0.1-linux-x64
+
+# (bash named: with pipefail.)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tree:
+    if: inputs.tree_run == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The key is there
+        env:
+          TREE_KEY: ${{ secrets.TREE_KEY }}
+        run: |
+          [ "${#TREE_KEY}" -ge 32 ] || { echo "::error::Set the secret TREE_KEY (32 characters or more)"; exit 1; }
+
+      - name: What the build needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config jq xdelta3 rsync zstd \
+              libsdl2-dev zlib1g-dev libcurl4-openssl-dev libpng-dev libdraco-dev libvorbis-dev ffmpeg \
+              python3-pil python3-numpy gcc-arm-none-eabi binutils-arm-none-eabi \
+              libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
+
+      - uses: actions/cache@v4
+        id: blender
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Blender
+        if: steps.blender.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLO "https://download.blender.org/release/Blender5.0/$BLENDER.tar.xz"
+          curl -fsSL https://download.blender.org/release/Blender5.0/blender-5.0.1.sha256 | grep " $BLENDER.tar.xz" | sha256sum -c
+          mkdir -p ~/blender && tar xJf "$BLENDER.tar.xz" -C ~/blender --strip-components=1
+
+      - name: The decompilation and the GBA build
+        run: |
+          python3 switch_port/scripts/upstream_bootstrap.py
+          git clone -q --depth 1 https://github.com/pret/agbcc /tmp/agbcc
+          (cd /tmp/agbcc && ./build.sh && ./install.sh "$GITHUB_WORKSPACE/build/upstream") > /tmp/agbcc.log 2>&1 || { tail -50 /tmp/agbcc.log; exit 1; }
+          make -C build/upstream -j"$(nproc)" compare > /tmp/gba.log 2>&1 || { tail -50 /tmp/gba.log; exit 1; }
+          tail -1 /tmp/gba.log
+
+      - name: The Linux build, which makes the tables' models
+        run: |
+          export PATH="$HOME/blender:$PATH"
+          make -C build/upstream/switch_port PLATFORM=host ROM_DATA=import -j"$(nproc)" > /tmp/host.log 2>&1 \
+              || { grep -nE 'rror:|\*\*\*' /tmp/host.log | head -30; tail -30 /tmp/host.log; exit 1; }
+
+      - name: The tree, encrypted
+        env:
+          TREE_KEY: ${{ secrets.TREE_KEY }}
+        run: |
+          tar -C build --exclude='upstream/switch_port/build/host*' --exclude='*.blend1' -cf - upstream \
+              | zstd -q -T0 -6 | openssl enc -aes-256-ctr -pbkdf2 -salt -pass env:TREE_KEY -out tree.enc
+          ls -lh tree.enc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tree-encrypted
+          path: tree.enc
+          retention-days: 1
+          compression-level: 0
+
+  mac:
+    needs: tree
+    if: ${{ !cancelled() && (needs.tree.result == 'success' || inputs.tree_run != '') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: What the build needs
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          for p in make coreutils gnu-sed libpng pkgconf zstd cmake ffmpeg; do
+              brew list "$p" >/dev/null 2>&1 || brew install -q "$p"
+          done
+          pip install -q pillow numpy
+          echo "$(brew --prefix)/opt/gnu-sed/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
+          xcodebuild -version && xcrun -sdk macosx --show-sdk-version && gmake --version | head -1
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tree-encrypted
+          run-id: ${{ inputs.tree_run || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: The tree, with this commit's files over it
+        env:
+          TREE_KEY: ${{ secrets.TREE_KEY }}
+        run: |
+          mkdir -p build
+          openssl enc -d -aes-256-ctr -pbkdf2 -pass env:TREE_KEY -in tree.enc | zstd -dq | tar -C build -xf -
+          rm tree.enc
+          python3 switch_port/scripts/upstream_bootstrap.py
+
+      - name: The app and its disk image
+        working-directory: build/upstream
+        run: |
+          bash macos_port/scripts/build.sh > /tmp/mac.log 2>&1 \
+              || { grep -nE 'error:|rror [0-9]|ld: |\*\*\*|Undefined' /tmp/mac.log | head -80; tail -40 /tmp/mac.log; exit 1; }
+          tail -5 /tmp/mac.log
+      - name: What was linked is what the other builds have
+        working-directory: build/upstream
+        run: |
+          B=switch_port/build/mac-import
+          python3 macos_port/tests/check_macho.py $B/pinballnx $B
+          # (What the disk image holds, as the auditor reads packages: a ZIP.)
+          mkdir -p /tmp/dmg
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint /tmp/dmg macos_port/build/new-pokepinball-macos-arm64.dmg
+          (cd /tmp/dmg && zip -qry -X /tmp/new-pokepinball-macos-dmg.zip . -x '.*')
+          hdiutil detach -quiet /tmp/dmg || hdiutil detach -force /tmp/dmg
+          python3 switch_port/scripts/release_audit.py --rom pokepinballrs.gba /tmp/new-pokepinball-macos-dmg.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: new-pokepinball-macos-arm64
+          path: build/upstream/macos_port/build/new-pokepinball-macos-arm64.dmg
+          compression-level: 0
+          retention-days: 7
+
+      - name: Two recorded games on the runner, and one with a window
+        if: inputs.play
+        working-directory: build/upstream
+        run: |
+          curl -fsSL "$(sed -n 's/^url //p' switch_port/models.lock)" -o /tmp/models.pack
+          echo "$(sed -n 's/^sha256 //p' switch_port/models.lock)  /tmp/models.pack" | shasum -a 256 -c
+          bash macos_port/tests/play.sh pokepinballrs.gba /tmp/models.pack /tmp/seen
+      # The game's pictures: only for who has the key.
+      - name: What was seen, encrypted
+        if: ${{ inputs.play && !cancelled() }}
+        env:
+          TREE_KEY: ${{ secrets.TREE_KEY }}
+        run: |
+          mkdir -p /tmp/seen
+          tar -C /tmp -czf - seen | openssl enc -aes-256-ctr -pbkdf2 -salt -pass env:TREE_KEY -out seen.enc
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.play && !cancelled() }}
+        with:
+          name: seen-encrypted
+          path: seen.enc
+          retention-days: 1
+          compression-level: 0

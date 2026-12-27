@@ -11,7 +11,8 @@ Licences and notices are in [`NOTICE.md`](NOTICE.md); the 3D models, one row per
 | Platform code, renderers, frontend, shaders (`switch_port/src`, `include`, `bridge`, `shaders`) | this project | `LICENSE-PORT.md` | yes | compiled into the game |
 | Android project (`android_port/`) | this project | `LICENSE-PORT.md` | yes | compiled into the APK |
 | iPhone layer (`ios_port/`) | this project | `LICENSE-PORT.md` | yes | compiled into the app |
-| Build and asset scripts (`switch_port/scripts`, `switch_port/tools`, `android_port/scripts`, `ios_port/scripts`) | this project | `LICENSE-PORT.md` | yes | run at build time |
+| macOS layer (`macos_port/`) | this project | `LICENSE-PORT.md` | yes | compiled into the app |
+| Build and asset scripts (`switch_port/scripts`, `switch_port/tools`, `android_port/scripts`, `ios_port/scripts`, `macos_port/scripts`) | this project | `LICENSE-PORT.md` | yes | run at build time |
 | Table generators and Blender scripts (`3ds_port/tools/board/`) | this project (inherited from its 3DS port) | `LICENSE-PORT.md` | yes | the tables' geometry, compiled in |
 | pret/pokepinballrs decompilation (`src/`, `include/`, `data/`, `asm/`, `tools/`) | pret, commit `33ad42e` | **no licence stated**; not relicensed | fetched and pinned; our changes as patches | compiled game logic |
 | Portable layer added to the decompilation (`src/platform/`, `include/platform/`, in `patches/pokepinballrs/0003-platform-layer.patch`) | see "The portable layer" below | see below | as a patch | compiled game logic |
@@ -24,7 +25,7 @@ Licences and notices are in [`NOTICE.md`](NOTICE.md); the 3D models, one row per
 | Interface texts and translations (`switch_port/texts/`) | this project | `LICENSE-PORT.md` | yes | compiled in |
 | Pokédex descriptions | English: the game's, from the ROM; other languages: translated for this project with AI tools (see `AI_DISCLOSURE.md`) | the English text is the game's | English never; translations yes | English made on the device |
 | SDL2, zlib, libcurl, libvorbis and libogg, libnx, deko3d, Mesa, runtimes | their projects | see `NOTICE.md` | no | linked; `SDL2.dll` beside the Windows game |
-| stb_vorbis (`switch_port/third_party/stb_vorbis/stb_vorbis.c`) | Sean Barrett and contributors, https://github.com/nothings/stb, v1.25, commit `21866938dc8288aec83f31bb02e655a0d3847cd7`, SHA-256 `97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764`, kept as downloaded | public domain (Unlicense) or MIT (`licenses/stb_vorbis-MIT-Unlicense.txt`) | yes | compiled into the Windows, AppImage and Android builds (the remastered songs' decoder) |
+| stb_vorbis (`switch_port/third_party/stb_vorbis/stb_vorbis.c`) | Sean Barrett and contributors, https://github.com/nothings/stb, v1.25, commit `21866938dc8288aec83f31bb02e655a0d3847cd7`, SHA-256 `97a8febc738e6a29fafc8d8bc557c7f17ad3db7ba6544485f59395cc6008b764`, kept as downloaded | public domain (Unlicense) or MIT (`licenses/stb_vorbis-MIT-Unlicense.txt`) | yes | compiled into the Windows, AppImage, macOS and Android builds (the remastered songs' decoder) |
 | mGBA's Game Boy core (`switch_port/third_party/mgba/`) | Jeffrey Pfau and contributors, https://github.com/mgba-emu/mgba, tag 0.10.5, commit `26b7884bc25a5933960f3cdcd98bac1ae14d42e2`; only the files that core needs, each as downloaded, and `version.c`, which its own build writes. Inside it blip_buf 1.1.0 (Shay Green) and inih (Ben Hoyt) | MPL 2.0 (`licenses/mGBA-MPL-2.0.txt`); blip_buf LGPL 2.1 or later (`licenses/blip_buf-LGPL-2.1.txt`); inih New BSD (`licenses/inih-BSD.txt`) | yes | compiled into every build (`switch_port/gameboy.mk`), for the Game Boy tables |
 
 ## The portable layer

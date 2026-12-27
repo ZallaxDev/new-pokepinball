@@ -166,7 +166,7 @@ static const Opt kGame[] = {
     {OPT_TOGGLE, TX_OPT_HINTS, TX_OPT_HINTS_HELP, &gNxSettings.hints, kOffOn, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NEW,
      ONLY_PAD},
     TOGGLE(TX_OPT_MOTION, TX_OPT_MOTION_HELP, reduceMotion, TAG_NEW),
-#ifdef ROM_IMPORT
+#if defined(ROM_IMPORT) && !defined(NX_MACOS) /* (the releases have nothing for it) */
     TOGGLE(TX_UPDATE_AUTO, TX_UPDATE_AUTO_HELP, updates, TAG_NONE),
     /* The updates' screen (fe_update.c), over this one. */
     {OPT_UPDATE, TX_UPDATE_ROW, TX_UPDATE_ROW_HELP, NULL, NULL, 0, 0, 0, NULL, SPECIAL_NONE, 0, TAG_NONE, ONLY_SCREEN},
@@ -1601,6 +1601,19 @@ static const char *HelpText(const Opt *o)
 #ifdef NX_PHONE
     if (o->value == &gNxSettings.rumble)
         return FeText(TX_OPT_RUMBLE_PHONE);
+#endif
+#ifdef NX_MACOS
+    if (o->value == &gNxSettings.fullscreen) /* (F11 is macOS's: the Window menu's keys) */
+    {
+        static char text[256];
+        const char *help = FeText(o->help), *key = strstr(help, "F11");
+
+        if (key != NULL)
+        {
+            snprintf(text, sizeof(text), "%.*sCtrl+Cmd+F%s", (int)(key - help), help, key + 3);
+            return text;
+        }
+    }
 #endif
     if (FeUi_ByTouch())
     {

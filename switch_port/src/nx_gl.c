@@ -91,9 +91,9 @@ GLuint NxGl_Program(const char *vertex, const char *fragment, const char *const 
         GLF(glDeleteProgram)(program);
         return 0;
     }
-#ifdef NX_ES30
-    /* ES 3.0 has no layout(binding = n): what scripts/shaders.py took out of
-     * the sources is said here. The block is 0; a sampler's slot is in a
+#ifdef NX_GL_BY_NAME
+    /* ES 3.0 and GL 4.1 have no layout(binding = n): what scripts/shaders.py
+     * took out of the sources is said here. The block is 0; a sampler's slot is in a
      * comment of its own line ("//@ uName n"), in either stage. */
     {
         const char *const stages[2] = {vertex, fragment};

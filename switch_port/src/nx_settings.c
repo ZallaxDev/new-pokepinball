@@ -330,7 +330,7 @@ void NxSettings_Pictures(NxSettings *s)
 
 int NxSettings_SystemLanguage(void)
 {
-#if defined(__SWITCH__) || defined(NX_PHONE) || defined(_WIN32)
+#if defined(__SWITCH__) || defined(NX_PHONE) || defined(_WIN32) || defined(NX_MACOS)
     char code[16]; /* (a longer one keeps its language: "es-ES") */
 
     NxPlatform_SystemLanguage(code, sizeof(code));

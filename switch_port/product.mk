@@ -20,6 +20,8 @@ GAME_AUTHOR := ZallaxDev
 GAME_VERSION := 2.0.1
 GAME_VERSION_CODE := 4
 ANDROID_ID := dev.zallax.newpokepinball
+# The macOS app's bundle identifier (macos_port/Info.plist.in).
+MACOS_ID := org.newpokepinball.macos
 # The game's page, whose address the title menu shows beside the version.
 GAME_SITE := https://newpokepinball.com
 # Where its releases are: the game looks there for a newer version.

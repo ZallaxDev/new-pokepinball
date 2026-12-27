@@ -11,6 +11,8 @@ android_port/build/
 android_port/app/build/
 android_port/local.properties
 ios_port/build/
+macos_port/deps/
+macos_port/build/
 __pycache__/
 *.pyc
 
@@ -26,6 +28,7 @@ __pycache__/
 *.elf
 *.zip
 *.AppImage
+*.dmg
 
 # Signing keys
 *.jks

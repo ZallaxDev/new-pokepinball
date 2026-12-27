@@ -14,8 +14,8 @@ game's data and 3D models into the program, and needs files this repository does
 This repository does not contain the decompilation. `upstream.lock` pins a commit of
 [pret/pokepinballrs](https://github.com/pret/pokepinballrs), and `patches/pokepinballrs/` holds
 the port's changes to it. The bootstrap fetches that one commit into `build/upstream`, applies the
-patches, and copies `switch_port/`, `android_port/`, `ios_port/`, `3ds_port/` and the notices into it. **Everything is
-built in `build/upstream`.**
+patches, and copies `switch_port/`, `android_port/`, `ios_port/`, `3ds_port/`, `macos_port/` and the
+notices into it. **Everything is built in `build/upstream`.**
 
 `build/upstream` is generated: edit files in the clone, then run the bootstrap again. It copies
 what changed, removes what was deleted, and keeps what was built there. It also puts back any file
@@ -163,6 +163,28 @@ art, the texts, the shaders or the game's data change, the project has to come f
 
 The script also makes `switch_port/build/host-import-phone/pinballnx`: the iPhone's renderer and screens on Linux
 (`make PHONE=1`), to try a change without a Mac.
+
+## 8. macOS (DMG)
+
+For Apple Silicon Macs. It is built on a Mac with Xcode, in a tree that has the GBA build and the
+Linux one (sections 1 and 2):
+
+```bash
+bash macos_port/scripts/build.sh
+```
+
+Output: `macos_port/build/new-pokepinball-macos-arm64.dmg`, signed ad hoc and not notarized.
+Without a Mac, the [macOS workflow](../.github/workflows/macos.yml) makes it on GitHub Actions.
+[macos_port/README.md](../macos_port/README.md) says how, step by step, what to install and what it
+does not have.
+
+Its renderer, on OpenGL 4.1, can be tried on Linux, from the clone's `build/upstream`:
+
+```bash
+make -C switch_port PLATFORM=host ROM_DATA=import GL41=1 -j"$(nproc)"
+```
+
+The program is `switch_port/build/host-import-gl41/pinballnx`.
 
 ## Testing
 

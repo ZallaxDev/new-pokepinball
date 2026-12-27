@@ -41,7 +41,8 @@ bool NxPlatform_Init(void);
 void NxPlatform_LogMemory(const char *when);
 void NxPlatform_Shutdown(void);
 void NxPlatform_Fatal(const char *message) __attribute__((noreturn));
-/* Switch, Android: the system's language, as es-419 or pt-BR ("": unknown). */
+/* Switch, Android, macOS: the system's language, as es-419 or pt-BR ("":
+ * unknown). */
 void NxPlatform_SystemLanguage(char *out, size_t size);
 
 /* Folder for the save file, the log and the debug files (input_script.txt,

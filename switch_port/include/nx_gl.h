@@ -3,11 +3,19 @@
 
 /*
  * OpenGL 4.3 core on Linux (nx_gfx_gl.c, the renderer's PC backend), or
- * OpenGL ES 3.2 with NX_GLES (Android): the entry points it uses, loaded
- * through SDL at start-up (NxGl_Load). Names are the GL ones, so the code
- * reads as plain GL. Entry points only desktop GL has are listed apart
- * (NX_GL_DESKTOP_FUNCTIONS), and ES's own ones (NX_GL_ES_FUNCTIONS).
+ * OpenGL ES 3.2 with NX_GLES (Android), or 4.1 core with NX_GL41 (macOS): the
+ * entry points it uses, loaded through SDL at start-up (NxGl_Load). Names are
+ * the GL ones, so the code reads as plain GL. Entry points only desktop GL has
+ * are listed apart (NX_GL_DESKTOP_FUNCTIONS), and ES's own ones
+ * (NX_GL_ES_FUNCTIONS).
  */
+/* What Apple's ES 3.0 (NX_ES30) and desktop 4.1 lack alike: a vertex format
+ * apart from its buffer, and layout(binding). nx_gfx_gl.c points each
+ * attribute itself then, and NxGl_Program sets what the shaders cannot say. */
+#if defined(NX_ES30) || defined(NX_GL41)
+#define NX_GL_BY_NAME
+#endif
+
 #if defined(NX_IOS)
 /* Apple's own headers (ES 3.0, linked directly: no pointers, no aliases). */
 #include "nx_gl_ios.h"
@@ -114,7 +122,7 @@
     X(PFNGLUNIFORM2IVPROC, glUniform2iv)                                                   \
     X(PFNGLUNIFORM4IVPROC, glUniform4iv)                                                   \
     X(PFNGLBLITFRAMEBUFFERPROC, glBlitFramebuffer)                                         \
-    X(PFNGLTEXSTORAGE2DPROC, glTexStorage2D)                                               \
+    NX_GL_LATER_FUNCTIONS(X)                                                               \
     X(PFNGLBINDSAMPLERPROC, glBindSampler)                                                 \
     X(PFNGLBINDBUFFERRANGEPROC, glBindBufferRange)                                         \
     X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, glDisableVertexAttribArray)                       \
@@ -127,7 +135,6 @@
     X(PFNGLFENCESYNCPROC, glFenceSync)                                                     \
     X(PFNGLCLIENTWAITSYNCPROC, glClientWaitSync)                                           \
     X(PFNGLDELETESYNCPROC, glDeleteSync)                                                   \
-    X(PFNGLINVALIDATEFRAMEBUFFERPROC, glInvalidateFramebuffer)                             \
     X(PFNGLGETSTRINGIPROC, glGetStringi)                                                   \
     X(PFNGLGETQUERYOBJECTUIVPROC, glGetQueryObjectuiv)                                     \
     NX_GL_ATTRIB_BINDING(X)                                                                \
@@ -135,9 +142,19 @@
     X(PFNGLUNIFORMBLOCKBINDINGPROC, glUniformBlockBinding)                                 \
     X(PFNGLCOPYBUFFERSUBDATAPROC, glCopyBufferSubData)
 
-/* Separate vertex formats are ES 3.1's: with NX_ES30 (Apple's ES 3.0, and
- * the Linux build that tries it) nx_gfx_gl.c points each attribute itself. */
-#ifdef NX_ES30
+/* Immutable storage (GL 4.2, ES 3.0) and discard hints (GL 4.3, ES 3.0):
+ * nx_gfx_gl.c does without them on 4.1. */
+#ifdef NX_GL41
+#define NX_GL_LATER_FUNCTIONS(X)
+#else
+#define NX_GL_LATER_FUNCTIONS(X)                                                           \
+    X(PFNGLTEXSTORAGE2DPROC, glTexStorage2D)                                               \
+    X(PFNGLINVALIDATEFRAMEBUFFERPROC, glInvalidateFramebuffer)
+#endif
+
+/* Separate vertex formats are ES 3.1's and GL 4.3's: with NX_GL_BY_NAME
+ * nx_gfx_gl.c points each attribute itself. */
+#ifdef NX_GL_BY_NAME
 #define NX_GL_ATTRIB_BINDING(X)
 #else
 #define NX_GL_ATTRIB_BINDING(X)                                                            \

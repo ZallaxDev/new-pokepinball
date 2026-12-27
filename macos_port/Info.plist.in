@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The app's Info.plist: scripts/build.sh fills the names between at signs from switch_port/product.mk. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>@MACOS_ID@</string>
+    <key>CFBundleName</key>
+    <string>@GAME_SHORT@</string>
+    <key>CFBundleDisplayName</key>
+    <string>@GAME_SHORT@</string>
+    <key>CFBundleExecutable</key>
+    <string>@EXECUTABLE@</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@GAME_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@GAME_VERSION_CODE@</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>es</string>
+        <string>fr</string>
+        <string>de</string>
+        <string>it</string>
+        <string>pt-BR</string>
+        <string>ja</string>
+    </array>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.games</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>@MAC_MIN@</string>
+    <!-- Drawn at the screen's own pixels on Retina ones. -->
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

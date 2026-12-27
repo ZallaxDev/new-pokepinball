@@ -1,6 +1,6 @@
 # New Poké Pinball Ruby and Sapphire (product.mk) for Nintendo Switch, and its
 # Linux test build (same game and platform code on a desktop, SDL2), Windows,
-# the Linux AppImage and Android.
+# the Linux AppImage, Android and macOS.
 #
 # Run after the root Makefile has generated the game's assets (`make compare`
 # or `make`, in switch_port/docker/dk.sh), and with tools/preproc built.
@@ -11,6 +11,7 @@
 #                                                           build/win/new-pokepinball-windows-private.zip (windows.mk)
 #   PINBALLNX_IMAGE=pinballnx-linux switch_port/docker/dk.sh 'make -C switch_port PLATFORM=linux -j16 appimage'
 #                                                           build/linux/new-pokepinball-linux-x86_64-private.AppImage (linux.mk)
+#   make -C switch_port PLATFORM=mac ROM_DATA=import -j8    build/mac-import/pinballnx (on macOS, macos_port/macos.mk)
 #
 # PLATFORM=host also needs SDL2 development files on the host.
 #
@@ -47,7 +48,9 @@ ifeq ($(wildcard online/online.mk),)
 $(error ONLINE=1 needs switch_port/online/, which this tree does not have)
 endif
 endif
-BUILD := build/$(PLATFORM)$(IMPORT:%=-%)$(ONLINE_SUFFIX)$(if $(PHONE),-phone)
+BUILD := build/$(PLATFORM)$(IMPORT:%=-%)$(ONLINE_SUFFIX)$(if $(PHONE),-phone)$(if $(GL41),-gl41)
+# 1 for a Mach-O program (macos_port/macos.mk).
+MACHO :=
 
 ifeq ($(PLATFORM),host)
 CC := gcc
@@ -72,6 +75,11 @@ SHADER_LANG := gles30
 PLATFORM_DEFS += -DNX_GLES -DNX_ES30 -DNX_PHONE -DNX_PHONE_HOST
 SDL_CFLAGS += -I$(ROOT)/android_port/include
 EXTRA_PLATFORM_SRCS := $(ROOT)/ios_port/test/nx_phone_host.c
+endif
+# GL41=1 (a test of the Mac's renderer): OpenGL 4.1 core.
+ifneq ($(GL41),)
+SHADER_LANG := gl41
+PLATFORM_DEFS += -DNX_GL41
 endif
 PIC := -fPIE
 # x86-64 compilers may assume large extern arrays are 16-byte aligned.
@@ -108,13 +116,32 @@ else ifeq ($(PLATFORM),android)
 # android_port/scripts/build.sh runs it per ABI and packs the APK.
 ANDROID_PORT := $(ROOT)/android_port
 include $(ANDROID_PORT)/android.mk
+else ifeq ($(PLATFORM),mac)
+# macOS (macos_port/): the desktop game as an arm64 program, linked by Apple's
+# ld (see macos.mk).
+MACOS_PORT := $(ROOT)/macos_port
+include $(MACOS_PORT)/macos.mk
 else ifeq ($(PLATFORM),win)
 include windows.mk
 else ifeq ($(PLATFORM),linux)
 include linux.mk
 else
-$(error PLATFORM must be nx, host, android, win or linux)
+$(error PLATFORM must be nx, host, android, mac, win or linux)
 endif
+
+# How the platform compiles the game, links, and so on, where it does not say
+# (macos.mk does: Apple's linker has not what GNU ld has).
+GAME_CC ?= $(CC)
+GAME_FILTER ?=
+DATA_CC ?= $(CC) $(ARCH)
+LINK_FLAGS ?= -Wl,-Map,$(BUILD)/pinballnx.map -Wl,--gc-sections
+TERRAIN_LIBS ?= -lpng -lm
+WRAP_H ?=
+WRAP_FLAGS ?=
+RAM_SYNTAX ?=
+GAME_PRELUDE ?=
+GAME_PRELUDE_FLAGS ?=
+BRIDGE_FLAGS ?=
 
 # The sandbox pass (bridge/nx_board_bridge.c) drops the sounds it would start.
 SOUND_WRAPPED := m4aSongNumStart m4aSongNumStartOrChange m4aSongNumStartOrContinue m4aSongNumStop \
@@ -124,16 +151,18 @@ SOUND_WRAPPED := m4aSongNumStart m4aSongNumStartOrChange m4aSongNumStartOrContin
 # Rumble too; and the main boards' BG drawing, which the BG camera sweep
 # (same file) runs again before each call.
 SOUND_WRAPPED += PlayRumble
-LDFLAGS += $(foreach f,$(SOUND_WRAPPED),-Wl,--wrap=$(f))
-LDFLAGS += -Wl,--wrap=UpdateRubyBoardAnimations -Wl,--wrap=UpdateSapphireBoardAnimations
 # bridge/nx_intro_ref.c sees which sprite groups the intro draws.
-LDFLAGS += -Wl,--wrap=LoadSpriteSets
+WRAPPED := $(SOUND_WRAPPED) UpdateRubyBoardAnimations UpdateSapphireBoardAnimations LoadSpriteSets
+# (Apple's ld has no --wrap: there the compiler renames, macos_port/scripts/macho_wrap.py.)
+ifneq ($(MACHO),1)
+LDFLAGS += $(foreach f,$(WRAPPED),-Wl,--wrap=$(f))
+endif
 
 PLATFORM_DEFS += $(if $(IMPORT),-DROM_IMPORT)
 # The remastered songs' decoder (src/nx_music.c): libvorbisfile where the
 # platform has it (the PC's, the Switch's portlibs); stb_vorbis, kept in
 # third_party/, where a program carries its own (Windows, the AppImage,
-# Android). MUSIC_DECODER=stb tries that one on the PC. A build without a
+# Android, macOS). MUSIC_DECODER=stb tries that one on the PC. A build without a
 # decoder plays the original music, and carries no music.pack.
 ifeq ($(MUSIC_DECODER),)
 ifeq ($(PLATFORM),host)
@@ -143,7 +172,7 @@ MUSIC_LIBS := $(shell $(PKGCONF) --libs vorbisfile 2>/dev/null)
 endif
 ifneq ($(MUSIC_LIBS),)
 MUSIC_DECODER := vorbisfile
-else ifneq ($(filter win linux android,$(PLATFORM)),)
+else ifneq ($(filter win linux android mac,$(PLATFORM)),)
 MUSIC_DECODER := stb
 endif
 endif
@@ -177,7 +206,7 @@ PLATFORM_CPPFLAGS := $(PLATFORM_DEFS) -Iinclude -I$(TABLE_DIR) -I$(BUILD) $(SDL_
 
 # Game code (and the bridge): the decomp's headers with the hardware replaced.
 GAME_CPPFLAGS := -std=gnu11 -DPORTABLE -DPLATFORM_SWITCH $(PLATFORM_DEFS) \
-	-iquote $(ROOT)/include -iquote $(ROOT)/include/platform -iquote include
+	-iquote $(ROOT)/include -iquote $(ROOT)/include/platform -iquote include $(GAME_PRELUDE_FLAGS)
 # Decomp code predates these warnings; platform code stays -Werror. agbcc's
 # char is signed (aarch64's is not by default), and its numbers wrap when they
 # overflow (Random counts on it).
@@ -185,7 +214,7 @@ GAME_CPPFLAGS := -std=gnu11 -DPORTABLE -DPLATFORM_SWITCH $(PLATFORM_DEFS) \
 # Android's clang): it is taken to give an int, and an address loses its upper
 # half (a game over on Red or Blue ended the program on a phone, 2026-12-26).
 GAME_LENIENT := $(if $(filter host,$(PLATFORM)),-Wno-error=int-conversion -Wno-error=incompatible-pointer-types,-fpermissive)
-GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,$(GAME_LENIENT)) -fsigned-char -fwrapv -fno-strict-aliasing -w \
+GAME_CFLAGS := $(CFLAGS) $(if $(filter android mac,$(PLATFORM)),,$(GAME_LENIENT)) -fsigned-char -fwrapv -fno-strict-aliasing -w \
 	$(GAME_CFLAGS_EXTRA)
 
 # ── Sources ──────────────────────────────────────────────────────────────
@@ -196,6 +225,8 @@ GAME_CFLAGS := $(CFLAGS) $(if $(filter android,$(PLATFORM)),,$(GAME_LENIENT)) -f
 PLATFORM_SRCS := $(filter-out $(GFX_EXCLUDE) $(if $(IMPORT),,src/nx_rom% src/nx_models_get.c src/nx_http.c src/nx_http_win.c src/nx_fetch.c src/nx_sha256.c src/nx_ed25519.c src/nx_update.c src/nx_update_install.c src/fe_models.c src/fe_language.c src/fe_update.c),$(wildcard src/*.c))
 # Platform code kept in another port's folder (android_port/src).
 EXTRA_PLATFORM_SRCS ?=
+# (Objective-C, macOS's: NAME.m.o, so that a NAME.c beside it keeps NAME.o.)
+EXTRA_PLATFORM_OBJC_SRCS ?=
 EXTRA_BRIDGE_SRCS ?=
 ifneq ($(ONLINE),)
 include online/online.mk
@@ -207,7 +238,8 @@ PORTABLE_SRCS := $(wildcard $(ROOT)/src/platform/*.c)
 DATA_SRCS := $(wildcard $(ROOT)/data/*.s)
 
 PLATFORM_OBJS := $(patsubst src/%.c,$(BUILD)/platform/%.o,$(PLATFORM_SRCS)) \
-	$(patsubst $(ROOT)/%.c,$(BUILD)/extra/%.o,$(EXTRA_PLATFORM_SRCS))
+	$(patsubst $(ROOT)/%.c,$(BUILD)/extra/%.o,$(EXTRA_PLATFORM_SRCS)) \
+	$(patsubst $(ROOT)/%.m,$(BUILD)/extra/%.m.o,$(EXTRA_PLATFORM_OBJC_SRCS))
 BRIDGE_OBJS := $(patsubst bridge/%.c,$(BUILD)/bridge/%.o,$(BRIDGE_SRCS)) \
 	$(patsubst $(ROOT)/%.c,$(BUILD)/extra_bridge/%.o,$(EXTRA_BRIDGE_SRCS))
 GAME_OBJS := $(patsubst $(ROOT)/src/%.c,$(BUILD)/game/%.o,$(GAME_SRCS) $(PORTABLE_SRCS))
@@ -234,9 +266,17 @@ ROM_SPLIT_OBJS := $(patsubst %,$(BUILD)/rom/%.o,$(ROM_SPLIT)) $(patsubst %,$(BUI
 ROM_SPLIT_C := $(BUILD)/game/data.o $(BUILD)/game/platform/m4a_tables.o
 OBJS := $(filter-out $(DATA_OBJS) $(ROM_SPLIT_C),$(OBJS)) $(ROM_SPLIT_OBJS)
 # The import plays the game to take pictures of it, and then puts its memory
-# back: its objects marked so that the memory can be found (scripts/game_ram.py).
+# back: its objects marked so that the memory can be found (scripts/game_ram.py;
+# a Mach-O build finds it by the sections it compiles the variables into).
 RAM_OBJS := $(filter-out $(ROM_SPLIT_C),$(GAME_OBJS)) $(BUILD)/ram_bss.o
+ifeq ($(MACHO),1)
+# (The data split as ELF, then converted: macos_port/scripts/macho_data.py.)
+MACHO_SPLIT_OBJS := $(patsubst $(BUILD)/%,$(BUILD)/macho/%,$(ROM_SPLIT_OBJS))
+OBJS := $(filter-out $(ROM_SPLIT_OBJS),$(OBJS)) $(MACHO_SPLIT_OBJS) $(BUILD)/ram/table.o
+.SECONDARY: $(ROM_SPLIT_OBJS) $(MACHO_SPLIT_OBJS:.o=.s)
+else
 OBJS := $(filter-out $(RAM_OBJS),$(OBJS)) $(patsubst $(BUILD)/%,$(BUILD)/ram/%,$(RAM_OBJS)) $(BUILD)/ram/table.o
+endif
 .SECONDARY: $(DATA_OBJS) $(ROM_SPLIT_C) $(patsubst %,$(BUILD)/rom/%_recipe.s,$(ROM_SPLIT))
 endif
 
@@ -498,7 +538,7 @@ endif
 .PHONY: all clean
 ifeq ($(PLATFORM),nx)
 all: $(NRO) texts-missing
-else ifeq ($(PLATFORM),android)
+else ifneq ($(filter android mac,$(PLATFORM)),)
 all: $(TARGET) $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
 else ifeq ($(PLATFORM),win)
 all: $(TARGET) $(BUILD)/SDL2.dll $(BUNDLED_PACK) $(MENU_PACK) $(SFX_PACK) $(MUSIC_PACK) $(MODELS_PACK) $(BOARDS_PACK) $(ROOM_PACK) texts-missing
@@ -630,7 +670,7 @@ $(CREDITS_OBJ): $(BUILD)/fe_credits_data.c include/fe_credits.h
 	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
 
 # No key without use: in any platform's code.
-TEXT_USERS := $(wildcard src/*.c include/*.h $(ROOT)/android_port/src/*.c)
+TEXT_USERS := $(wildcard src/*.c include/*.h $(ROOT)/android_port/src/*.c $(ROOT)/macos_port/src/*.m)
 $(BUILD)/texts_checked: scripts/texts.py texts/en.txt $(TEXT_USERS)
 	@mkdir -p $(dir $@)
 	python3 scripts/texts.py unused $(TEXT_USERS)
@@ -671,13 +711,13 @@ $(SHADER_OBJ): $(BUILD)/nx_shaders_$(SHADER_LANG).c
 	@mkdir -p $(dir $@)
 	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD)/platform/%.o: src/%.c Makefile
+$(BUILD)/platform/%.o: src/%.c Makefile $(WRAP_H)
 	@mkdir -p $(dir $@)
-	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -MMD -MP -c $< -o $@
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) $(WRAP_FLAGS) -MMD -MP -c $< -o $@
 
-$(BUILD)/extra/%.o: $(ROOT)/%.c Makefile
+$(BUILD)/extra/%.o: $(ROOT)/%.c Makefile $(WRAP_H)
 	@mkdir -p $(dir $@)
-	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -MMD -MP -c $< -o $@
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) $(WRAP_FLAGS) -MMD -MP -c $< -o $@
 
 $(TABLE_DIR)/ruby_geometry.h: $(BOARD_TOOLS)/gen_walls.py $(BOARD_TOOLS)/collision.py
 	@mkdir -p $(dir $@)
@@ -803,7 +843,7 @@ $(BUILD)/platform/nx_table.o: $(BUILD)/ruby_lights.h $(BUILD)/sapphire_lights.h
 
 $(BUILD)/terrain.h: tools/terrain.c assets/terrain.png
 	@mkdir -p $(dir $@)
-	cc -std=c11 -O2 $< -lpng -lm -o $(BUILD)/pack_terrain
+	cc -std=c11 -O2 $< $(TERRAIN_LIBS) -o $(BUILD)/pack_terrain
 	$(BUILD)/pack_terrain assets/terrain.png > $@.tmp && mv $@.tmp $@
 
 $(BUILD)/read_model: scripts/read_model.cpp
@@ -844,23 +884,23 @@ $(BUILD)/rom_intro_names.h: tools/intro_pack/names.txt Makefile
 $(BUILD)/bridge/nx_rom_record.o: GAME_CPPFLAGS += -I$(BUILD)
 $(BUILD)/bridge/nx_rom_record.o: $(BUILD)/rom_intro_names.h $(BUILD)/rom_assets.h
 
-$(BUILD)/bridge/%.o: bridge/%.c Makefile
+$(BUILD)/bridge/%.o: bridge/%.c Makefile $(WRAP_H) $(GAME_PRELUDE)
 	@mkdir -p $(dir $@)
-	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
+	$(CC) $(BRIDGE_FLAGS) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) $(WRAP_FLAGS) -Wno-unused-parameter -MMD -MP -c $< -o $@
 
 # Hot portable runtime (DMA, sound mixer, GBA renderer): full vectorization.
-$(BUILD)/extra_bridge/%.o: $(ROOT)/%.c Makefile
+$(BUILD)/extra_bridge/%.o: $(ROOT)/%.c Makefile $(WRAP_H) $(GAME_PRELUDE)
 	@mkdir -p $(dir $@)
-	$(CC) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) -Wno-unused-parameter -MMD -MP -c $< -o $@
+	$(CC) $(BRIDGE_FLAGS) $(GAME_CPPFLAGS) $(CFLAGS) $(OPT_CFLAGS) $(WARN) $(WRAP_FLAGS) -Wno-unused-parameter -MMD -MP -c $< -o $@
 
 $(BUILD)/game/platform/%.o: GAME_CFLAGS += $(OPT_CFLAGS)
 
 # Same pipeline as the GBA build: cpp, then preproc for strings and INCBIN.
-$(BUILD)/game/%.o: $(ROOT)/src/%.c Makefile
+$(BUILD)/game/%.o: $(ROOT)/src/%.c Makefile $(GAME_PRELUDE)
 	@mkdir -p $(dir $@)
 	$(CC) $(GAME_CPPFLAGS) -E -MMD -MP -MT $@ -MF $(BUILD)/game/$*.d $< -o $(BUILD)/game/$*.i
 	cd $(ROOT) && tools/preproc/preproc switch_port/$(BUILD)/game/$*.i charmap.txt \
-		| $(CC) $(GAME_CFLAGS) -x c -c -o switch_port/$@ -
+		| $(GAME_FILTER) $(GAME_CC) $(GAME_CFLAGS) -x c -c -o switch_port/$@ -
 
 # Data: preproc and cpp as on the GBA, then rewritten for 64-bit pointers.
 $(BUILD)/data/%.o: $(ROOT)/data/%.s Makefile scripts/data64.py $(wildcard asm/*64.inc)
@@ -868,7 +908,7 @@ $(BUILD)/data/%.o: $(ROOT)/data/%.s Makefile scripts/data64.py $(wildcard asm/*6
 	cd $(ROOT) && tools/preproc/preproc data/$*.s charmap.txt \
 		| $(CC) -E -x assembler-with-cpp -DPORTABLE -I include - \
 		| DATA64_ARRAY_ALIGN=$(DATA64_ARRAY_ALIGN) python3 switch_port/scripts/data64.py . > switch_port/$(BUILD)/data/$*.s64
-	cd $(ROOT) && $(CC) $(ARCH) -c -x assembler -I . -o switch_port/$@ switch_port/$(BUILD)/data/$*.s64
+	cd $(ROOT) && $(DATA_CC) -c -x assembler -I . -o switch_port/$@ switch_port/$(BUILD)/data/$*.s64
 
 # Where the art that the device makes pictures from is in the ROM: the files
 # tools/rom_assets/*.txt list.
@@ -918,33 +958,66 @@ $(BUILD)/rom/src/m4a_tables.o $(BUILD)/rom/src/m4a_tables_recipe.s &: $(BUILD)/g
 	$(call rom_split,src/m4a_tables)
 
 $(BUILD)/rom/%_recipe.o: $(BUILD)/rom/%_recipe.s
-	$(CC) $(ARCH) -c -x assembler -o $@ $<
+	$(DATA_CC) -c -x assembler -o $@ $<
+
+ifeq ($(MACHO),1)
+# src/data.c and m4a_tables.c, which are data, as ELF too: preprocessed as
+# the rest, compiled by ELF_CC (with the blocks of the SDK's headers), their
+# variables not among the game's.
+$(ROM_SPLIT_C): GAME_CC = $(ELF_CC)
+$(ROM_SPLIT_C): GAME_CFLAGS += -fblocks -fno-asynchronous-unwind-tables
+$(ROM_SPLIT_C): GAME_FILTER = python3 macos_port/scripts/macho_wrap.py --wrap "$(WRAPPED)" --prefix "" |
+
+$(BUILD)/macho/%.s: $(BUILD)/%.o $(MACOS_PORT)/scripts/macho_data.py scripts/rom_split.py
+	@mkdir -p $(dir $@)
+	python3 $(MACOS_PORT)/scripts/macho_data.py --wrap "$(WRAPPED)" $< $@
+
+$(BUILD)/macho/%.o: $(BUILD)/macho/%.s
+	$(CC) -c -x assembler -o $@ $<
+
+# --wrap for the units compiled from their source: none defines a wrapped
+# function (checked).
+WRAP_SRCS := $(PLATFORM_SRCS) $(EXTRA_PLATFORM_SRCS) $(EXTRA_PLATFORM_OBJC_SRCS) $(BRIDGE_SRCS) $(EXTRA_BRIDGE_SRCS)
+$(WRAP_H): $(MACOS_PORT)/scripts/macho_wrap.py $(WRAP_SRCS) Makefile
+	@mkdir -p $(dir $@)
+	python3 $(MACOS_PORT)/scripts/macho_wrap.py --wrap "$(WRAPPED)" --prefix _ --header $@ $(WRAP_SRCS)
+
+# The game's memory, between the bounds of the sections it is compiled into.
+$(BUILD)/ram/table.c: $(MACOS_PORT)/scripts/macho_ram.py
+	@mkdir -p $(dir $@)
+	python3 $< $@
+
+$(BUILD)/ram/table.o: $(BUILD)/ram/table.c
+	$(CC) $(CFLAGS) $(WARN) -c $< -o $@
+endif
 
 # RAM the GBA linker script lays out (sym_bss.txt, sym_ewram.txt).
 $(BUILD)/ram_bss.s: scripts/gen_ram_symbols64.py $(ROOT)/sym_bss.txt
 	@mkdir -p $(dir $@)
-	python3 scripts/gen_ram_symbols64.py bss $(ROOT) $@
+	python3 scripts/gen_ram_symbols64.py bss $(ROOT) $@ $(RAM_SYNTAX)
 
 $(BUILD)/ram_bss.o: $(BUILD)/ram_bss.s
 	$(CC) $(ARCH) -c -x assembler -o $@ $<
 
+ifneq ($(MACHO),1)
 $(patsubst $(BUILD)/%,$(BUILD)/ram/%,$(RAM_OBJS)) $(BUILD)/ram/table.s &: scripts/game_ram.py scripts/rom_split.py $(RAM_OBJS)
 	@mkdir -p $(BUILD)/ram
 	python3 scripts/game_ram.py $(OBJCOPY) $(BUILD) $(BUILD)/ram $(BUILD)/ram/table.s $(RAM_OBJS)
 
 $(BUILD)/ram/table.o: $(BUILD)/ram/table.s
 	$(CC) $(ARCH) -c -x assembler -o $@ $<
+endif
 
 $(BUILD)/ram_aliases.h: scripts/gen_ram_symbols64.py $(ROOT)/sym_ewram.txt
 	@mkdir -p $(dir $@)
-	python3 scripts/gen_ram_symbols64.py aliases $(ROOT) $@
+	python3 scripts/gen_ram_symbols64.py aliases $(ROOT) $@ $(RAM_SYNTAX)
 
 # main.c defines gMain: its field aliases are defined next to it.
 $(BUILD)/game/main.o: GAME_CPPFLAGS += -include $(BUILD)/ram_aliases.h
 $(BUILD)/game/main.o: $(BUILD)/ram_aliases.h
 
 $(TARGET): $(OBJS)
-	$(CC) $(LDFLAGS) -Wl,-Map,$(BUILD)/pinballnx.map -Wl,--gc-sections $(OBJS) $(LIBS) -o $@
+	$(CC) $(LDFLAGS) $(LINK_FLAGS) $(OBJS) $(LIBS) -o $@
 
 ifeq ($(PLATFORM),nx)
 $(BUILD)/pinballnx.nacp: Makefile product.mk

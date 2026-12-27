@@ -12,7 +12,7 @@
    files listed in deleted.txt. Both lists hold paths only, never content.
 3. Applies patches/pokepinballrs/*.patch in name order (git apply).
 4. In the public repository, which has no decompilation of its own, copies its own
-   folders (OVERLAY: switch_port/, android_port/, 3ds_port/) into the tree, and the
+   folders (OVERLAY: switch_port/, android_port/, 3ds_port/, ios_port/, macos_port/) into the tree, and the
    notices that the credits screen is made from (NOTICES), so that
    their relative paths (switch_port's ROOT := ..) find the decompilation as they do
    here. Every run copies them again and removes the files a previous run copied that
@@ -54,7 +54,7 @@ EOL_LIST = "crlf-to-lf.txt"
 DELETED_LIST = "deleted.txt"
 MARKER = "pinball-bootstrap"  # inside .git, so that it is not a file of the tree
 OWNED = "pinball-upstream"     # inside .git: this script made the tree
-OVERLAY = ["switch_port", "android_port", "3ds_port", "ios_port"]
+OVERLAY = ["switch_port", "android_port", "3ds_port", "ios_port", "macos_port"]
 NOTICES = ["NOTICE.md", "MODELS.md", "LICENSE-PORT.md", "PROVENANCE.md", "upstream.lock", "licenses"]  # (CREDITS_SOURCES, in the Makefile)
 OVERLAY_LIST = "pinball-overlay.json"  # inside .git: the files the last overlay copied
 OVERLAY_SKIP = {"build", "deps", ".gradle", "__pycache__", "local.mk", "local.properties"}

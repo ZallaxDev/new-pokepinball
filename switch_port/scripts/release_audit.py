@@ -560,7 +560,7 @@ def never_in_package(name: str) -> bool:
 
 
 def is_program(data: bytes) -> bool:
-    return data[:4] == b"\x7fELF" or data[:2] == b"MZ" or data[0x10:0x14] == b"NRO0"
+    return data[:4] in (b"\x7fELF", b"\xcf\xfa\xed\xfe") or data[:2] == b"MZ" or data[0x10:0x14] == b"NRO0"
 
 
 # Programs that are not the game, by name: libraries linked beside it, and the AppImage's

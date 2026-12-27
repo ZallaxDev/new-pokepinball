@@ -4,11 +4,13 @@
 
 MGBA_DIR := third_party/mgba
 # (What mGBA's own build finds out about the system; every platform here has them
-# but Windows, which has no POSIX locales. No threads: the game runs it a frame
-# at a time.)
+# but Windows, which has no POSIX locales. Apple's (macOS) declare those in
+# xlocale.h, and have strlcpy: a macro there, which mGBA's own declaration would
+# run into. No threads: the game runs it a frame at a time.)
 MGBA_DEFS := -DM_CORE_GB -DMINIMAL_CORE=1 -DDISABLE_THREADING -DUSE_VFS_FILE \
 	-DNDEBUG -D_GNU_SOURCE -DHAVE_STRDUP -DHAVE_STRNDUP \
-	$(if $(filter win,$(PLATFORM)),,-DHAVE_LOCALTIME_R -DHAVE_LOCALE -DHAVE_STRTOF_L)
+	$(if $(filter win,$(PLATFORM)),,-DHAVE_LOCALTIME_R -DHAVE_LOCALE -DHAVE_STRTOF_L) \
+	$(if $(filter mac,$(PLATFORM)),-DHAVE_XLOCALE -DHAVE_STRLCPY)
 MGBA_CPPFLAGS := $(MGBA_DEFS) -isystem $(MGBA_DIR)/include $(if $(filter nx,$(PLATFORM)),-I$(LIBNX)/include) \
 	$(if $(filter win,$(PLATFORM)),-include include/nx_win.h)
 MGBA_SRCS := $(shell find $(MGBA_DIR)/src -name '*.c' | LC_ALL=C sort) $(MGBA_DIR)/version.c

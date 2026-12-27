@@ -1,13 +1,17 @@
 /*
- * HTTPS by libcurl: the system's on Linux, with its certificates; devkitPro's
- * on the Switch, which uses the console's own TLS and certificates. Windows
- * has its own: nx_http_win.c. The AppImage carries its own curl, which does
- * not know where this system keeps its certificates (NX_FIND_CA, linux.mk).
+ * HTTPS by libcurl: the system's on Linux and macOS, with its certificates;
+ * devkitPro's on the Switch, which uses the console's own TLS and
+ * certificates. Windows has its own: nx_http_win.c. The AppImage carries its
+ * own curl, which does not know where this system keeps its certificates
+ * (NX_FIND_CA, linux.mk).
  */
 #if !defined(NX_PHONE) && !defined(_WIN32)
 
 #include <stdlib.h>
 #include <string.h>
+#ifdef NX_MACOS
+#define CURL_DISABLE_DEPRECATION /* (the older options are wanted: Perform) */
+#endif
 #include <curl/curl.h>
 #include <unistd.h>
 
@@ -176,7 +180,10 @@ static int Perform(const char *url, int64_t from, bool test, const NxHttpSink *s
         if (access(authority, R_OK) == 0)
             curl_easy_setopt(r.curl, CURLOPT_CAINFO, authority);
     }
-#if LIBCURL_VERSION_NUM >= 0x075500
+    /* (macOS runs the player's own curl, which may be older than the SDK's
+     * headers: macOS 11's refuses the _STR options and would leave a redirect
+     * to http allowed.) */
+#if LIBCURL_VERSION_NUM >= 0x075500 && !defined(NX_MACOS)
     curl_easy_setopt(r.curl, CURLOPT_PROTOCOLS_STR, test ? "https,http" : "https");
     curl_easy_setopt(r.curl, CURLOPT_REDIR_PROTOCOLS_STR, test ? "https,http" : "https");
 #else

@@ -1,7 +1,8 @@
 /*
- * nx_gfx.h on OpenGL 4.3 core (the Linux/PC build) and, with NX_GLES, on
- * OpenGL ES 3.1+ (Android). Written for phones' GPUs first, which draw a
- * tile at a time and whose drivers are slow at what a desktop's shrugs off:
+ * nx_gfx.h on OpenGL 4.3 core (the Linux/PC build), on 4.1 core with NX_GL41
+ * (macOS) and, with NX_GLES, on OpenGL ES 3.1+ (Android). Written for phones'
+ * GPUs first, which draw a tile at a time and whose drivers are slow at what a
+ * desktop's shrugs off:
  *
  * - Draws are queued (state, textures, uniform blocks, vertex data in CPU
  *   memory) and sent when the target changes or something needs them done.
@@ -21,7 +22,7 @@
  * - The screen can be a target like any other (NxGfx_ScreenTexture).
  *
  * Uniform blocks stay std140 at binding 0; samplers are sampler objects;
- * textures immutable storage.
+ * textures immutable storage (but on 4.1, which has none).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -323,6 +324,17 @@ static void SetScissor(bool enable, int x, int y, int width, int height)
     sScissorOn = enable;
 }
 
+/* What the bound framebuffer held need not be kept. A hint of GL 4.3's and
+ * ES 3.0's: 4.1 goes without it. */
+static void Invalidate(GLsizei count, const GLenum *attachments)
+{
+#ifdef NX_GL41
+    (void)count, (void)attachments;
+#else
+    glInvalidateFramebuffer(GL_FRAMEBUFFER, count, attachments);
+#endif
+}
+
 static void ApplyState(const NxGfxState *s)
 {
     if (sStateValid && memcmp(s, &sState, sizeof(sState)) == 0)
@@ -424,6 +436,26 @@ static bool IsRenderbuffer(const NxGfxTexture *t)
     return t->samples != 0 && !t->implicit;
 }
 
+/* Every level of the bound texture, its contents undefined. */
+static void TexStorage(const Format *f, int levels, int width, int height)
+{
+#ifdef NX_GL41
+    /* No immutable storage (4.2): each level made apart. */
+    for (int level = 0; level < levels; level++)
+    {
+        glTexImage2D(GL_TEXTURE_2D, level, (GLint)f->internal, width, height, 0, f->format, f->type, NULL);
+        width = width > 1 ? width / 2 : 1, height = height > 1 ? height / 2 : 1;
+    }
+    /* Drawing takes its filters from sampler objects. These make the texture
+     * complete by itself too, whatever its format and levels: the defaults
+     * would not (mipmaps to filter between, an integer one filtered). */
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+#else
+    glTexStorage2D(GL_TEXTURE_2D, levels, f->internal, width, height);
+#endif
+}
+
 NxGfxTexture *NxGfx_CreateTexture(int width, int height, NxGfxFormat format, int levels, int samples,
                                   NxGfxSampler sampler, unsigned flags)
 {
@@ -459,7 +491,7 @@ NxGfxTexture *NxGfx_CreateTexture(int width, int height, NxGfxFormat format, int
         t->levels = 1;
     glGenTextures(1, &t->name);
     EditTexture(t->name);
-    glTexStorage2D(GL_TEXTURE_2D, t->levels, f->internal, width, height);
+    TexStorage(f, t->levels, width, height);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, t->levels - 1);
     EditDone(t->name);
     return t;
@@ -591,7 +623,13 @@ static GLuint Fbo(NxGfxTexture *colour, NxGfxTexture *depth, bool draw)
         glDrawBuffers(1, &attachment0);
     }
     else
+    {
         glDrawBuffers(1, &none);
+#ifdef NX_GL41
+        /* Nor read from: a depth-only target must say so too on 4.1. */
+        glReadBuffer(GL_NONE);
+#endif
+    }
     if (depth)
     {
         if (IsRenderbuffer(depth))
@@ -1011,9 +1049,9 @@ void NxGfx_DrawQuad(void)
     NxGfx_Draw(&kQuadLayout, &stream, NXG_TRIANGLE_STRIP, 0, 4, 1);
 }
 
-#ifdef NX_ES30
-/* The layout's attributes pointing at the draw's data: ES 3.0 says where and
- * how in one call an attribute, made again when the buffer or offset
+#ifdef NX_GL_BY_NAME
+/* The layout's attributes pointing at the draw's data: ES 3.0 and GL 4.1 say
+ * where and how in one call an attribute, made again when the buffer or offset
  * changes. */
 static void UseVao(Vao *v, const NxGfxData *streams)
 {
@@ -1282,7 +1320,7 @@ static void FlushCommands(void)
                     SetScissor(true, sScissor[0], sScissor[1], sScissor[2], sScissor[3]);
             }
             else if (n != 0 && sDiscards)
-                glInvalidateFramebuffer(GL_FRAMEBUFFER, n, attachments);
+                Invalidate(n, attachments);
             break;
         }
         case CMD_DRAW:
@@ -1349,7 +1387,7 @@ static void CopyQuad(NxGfxTexture *source, int sx, int sy, int sw, int sh, GLuin
         /* All of it drawn over: the old picture need not be read back. */
         GLenum attachment = fbo == SCREEN_FBO ? SCREEN_COLOUR : GL_COLOR_ATTACHMENT0;
 
-        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &attachment);
+        Invalidate(1, &attachment);
     }
     SetViewport(x, y, width, height);
     SetScissor(false, 0, 0, 0, 0);
@@ -1395,7 +1433,7 @@ void NxGfx_Resolve(NxGfxTexture *source, NxGfxTexture *destination)
         if (sDiscards)
         {
             GLenum att = GL_COLOR_ATTACHMENT0;
-            glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &att);
+            Invalidate(1, &att);
         }
         BindFbo(to);
     }
@@ -1480,6 +1518,8 @@ void NxGfx_BlitToScreen(NxGfxTexture *source, int sx, int sy, int sw, int sh, in
 #define GLSL_HEAD "#version 300 es\nprecision highp float;\n"
 #elif defined(NX_GLES)
 #define GLSL_HEAD "#version 310 es\nprecision highp float;\n"
+#elif defined(NX_GL41)
+#define GLSL_HEAD "#version 410 core\n"
 #else
 #define GLSL_HEAD "#version 430 core\n"
 #endif
