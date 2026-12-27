@@ -140,6 +140,9 @@ signed with the debug key unless `ANDROID_KEYSTORE` names a release key (see
 
 ## 7. iPhone and iPad (Xcode project)
 
+Without a Mac, the [iOS workflow](../.github/workflows/ios.yml) makes an unsigned IPA on GitHub Actions
+([ios_port/README.md](../ios_port/README.md) says how).
+
 Made on Linux, after the GBA build and the Linux one (sections 1 and 2):
 
 ```bash

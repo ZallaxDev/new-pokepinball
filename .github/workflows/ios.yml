@@ -1,0 +1,114 @@
+# The game for iPhone and iPad: an unsigned IPA. Started by hand (Actions >
+# iOS > Run workflow, and there the branch to build). GitHub only offers it if
+# this file is in the repository's default branch.
+#
+# Two jobs: the Xcode project is made on Linux (ios_port/scripts/build_xcode.sh)
+# and built on a Mac. The ROM that the GBA build makes does not leave the first
+# one: the project carries none of the game's data, and is audited before it is
+# passed on. No secret and no Apple account are needed.
+name: iOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BLENDER: blender-5.0.1-linux-x64
+
+# (bash named: with pipefail.)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  project:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: What the build needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config jq xdelta3 rsync \
+              libsdl2-dev zlib1g-dev libcurl4-openssl-dev libpng-dev libdraco-dev libvorbis-dev ffmpeg \
+              python3-pil python3-numpy python3-pyelftools gcc-arm-none-eabi binutils-arm-none-eabi \
+              gcc-aarch64-linux-gnu libc6-dev-arm64-cross unifdef \
+              libegl1 libgl1 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6
+
+      - uses: actions/cache@v4
+        id: blender
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - name: Blender
+        if: steps.blender.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLO "https://download.blender.org/release/Blender5.0/$BLENDER.tar.xz"
+          curl -fsSL https://download.blender.org/release/Blender5.0/blender-5.0.1.sha256 | grep " $BLENDER.tar.xz" | sha256sum -c
+          mkdir -p ~/blender && tar xJf "$BLENDER.tar.xz" -C ~/blender --strip-components=1
+
+      - name: The decompilation and the GBA build
+        run: |
+          python3 switch_port/scripts/upstream_bootstrap.py
+          git clone -q --depth 1 https://github.com/pret/agbcc /tmp/agbcc
+          (cd /tmp/agbcc && ./build.sh && ./install.sh "$GITHUB_WORKSPACE/build/upstream") > /tmp/agbcc.log 2>&1 || { tail -50 /tmp/agbcc.log; exit 1; }
+          make -C build/upstream -j"$(nproc)" compare > /tmp/gba.log 2>&1 || { tail -50 /tmp/gba.log; exit 1; }
+          tail -1 /tmp/gba.log
+
+      - name: The Linux build, which makes the tables' models
+        run: |
+          export PATH="$HOME/blender:$PATH"
+          make -C build/upstream/switch_port PLATFORM=host ROM_DATA=import -j"$(nproc)" > /tmp/host.log 2>&1 \
+              || { grep -nE 'rror:|\*\*\*' /tmp/host.log | head -30; tail -30 /tmp/host.log; exit 1; }
+
+      - name: The Xcode project
+        working-directory: build/upstream
+        env:
+          IOS_BUNDLE_ID: dev.zallax.newpokepinball
+          ROM_DATA: import
+        run: |
+          export PATH="$HOME/blender:$PATH"
+          ios_port/scripts/build_xcode.sh > /tmp/project.log 2>&1 \
+              || { grep -nE 'rror:|\*\*\*' /tmp/project.log | head -30; tail -30 /tmp/project.log; exit 1; }
+          tail -1 /tmp/project.log
+          (cd ios_port/build && zip -qry -X /tmp/project.zip PokePinball)
+      - name: Nothing of the game in it
+        working-directory: build/upstream
+        run: python3 switch_port/scripts/release_audit.py --rom pokepinballrs.gba /tmp/project.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: /tmp/project.zip
+          retention-days: 1
+          compression-level: 0
+
+  ipa:
+    needs: project
+    # (Xcode 27.1 or later: ios_port/src/NxFoldWatch.swift asks iOS 27.1's SDK.)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+      - name: The IPA
+        run: |
+          xcodebuild -version && xcrun -sdk iphoneos --show-sdk-version
+          unzip -q project.zip
+          bash ios_port/scripts/build_ipa.sh PokePinball new-pokepinball-ios-unsigned.ipa > /tmp/ipa.log 2>&1 \
+              || { grep -nE 'error:|ld: |Undefined' /tmp/ipa.log | head -60; tail -30 /tmp/ipa.log; exit 1; }
+          tail -1 /tmp/ipa.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: new-pokepinball-ios-unsigned
+          path: new-pokepinball-ios-unsigned.ipa
+          compression-level: 0
+          retention-days: 7

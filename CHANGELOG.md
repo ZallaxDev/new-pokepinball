@@ -15,6 +15,8 @@ on the change they made.
 - With a finger, the buttons of the shop and the evolution choice (Buy, Leave) float over the picture
   below the cabinet's screen, large enough for a thumb, upright too. By @AvgBlue (pull request #6).
 - The ROMs can be chosen inside a `.zip`, without unpacking them first. By @Aljenci (pull request #3).
+- iPhone and iPad: a GitHub Actions workflow makes an unsigned IPA, without a Mac
+  ([how](ios_port/README.md#an-unsigned-ipa-with-github-actions)). By @Kristianesp.
 - iPhone and iPad, to be built by yourself: a script makes the Xcode project on Linux, and a Mac installs
   it ([BUILDING](docs/BUILDING.md#7-iphone-and-ipad-xcode-project)). It fills the folding iPhone's inner
   screen, and half folded the table is above and the controls below. There is no package to install
