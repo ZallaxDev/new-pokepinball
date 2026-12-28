@@ -28,6 +28,9 @@ extern const FeLanguage kFeLanguages[FE_LANGUAGE_COUNT];
 extern const char *const kFeTexts[FE_LANGUAGE_COUNT][TX_COUNT];
 
 static inline const char *FeText(int id) { return kFeTexts[gNxSettings.language][id]; }
+/* A text in capitals, into out: ASCII and Latin-1's letters (what the
+ * languages with capitals use), ß as SS; returns it. */
+const char *FeText_Capitals(char *out, size_t size, const char *text);
 /* Into out (cut at a whole letter if it does not fit); the values in the
  * order of the English text, checked by the compiler. */
 #define FeTextf(id, out, size, ...) id##_F(out, size, __VA_ARGS__)

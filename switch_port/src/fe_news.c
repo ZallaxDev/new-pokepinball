@@ -231,7 +231,7 @@ static void More(float x, float y, int way, float alpha)
 static void Draw(void)
 {
     const float cx = gFeUi.w / 2, width = gFeUi.land ? fminf(1180, gFeUi.w - 120) : 940, room = width - 140;
-    const float above = 100, below = 164; /* the list's, to the window's edges */
+    const float above = 100, below = FeUi_ByTouch() && !gFeUi.land ? 200 : 164; /* the list's, to the window's edges */
     const float most = gFeUi.h - (gFeUi.land ? 130 : 300) - above - below;
     float k = gNxSettings.reduceMotion ? 1 : FeUi_Clamp01(S.held / 16.0f), alpha = FeUi_Clamp01(k * 2);
     float high = List(0, 0, room, NULL, 0), shown = fminf(high, most), h = shown + above + below;
@@ -259,7 +259,7 @@ static void Draw(void)
         More(cx, y + shown + 5, 1, alpha * FeUi_Clamp01((S.most - S.scroll) / 40));
     }
     if (k >= 1)
-        FeStep_Button(FeText(TX_UPDATE_OK), cx, top + h - 88, width - 80);
+        FeStep_Button(FeText(TX_UPDATE_OK), cx, top + h - (FeUi_ByTouch() && !gFeUi.land ? 102 : 88), width - 80);
 }
 
 void FeNews_Draw(NxGfxTexture *out, int width, int height)

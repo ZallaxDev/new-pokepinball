@@ -157,8 +157,9 @@ void FeUi_BadgeFit(const char *title, float x, float y, float alpha, float width
  * tinted towards the board's colour by tint (0..1). */
 void FeUi_MenuBackground(float tint);
 /* A dimmed layer and a centred dialog: title, text, and A / B answers
- * (aWord NULL: B alone); tappable as FE_HIT_BUTTON. k 0..1 its entrance. */
-void FeUi_Dialog(const char *title, const char *text, const char *aWord, const char *bWord, float k);
+ * (aWord NULL: B alone); tappable as FE_HIT_BUTTON. loses: A gives up
+ * something for good (red for the finger). k 0..1 its entrance. */
+void FeUi_Dialog(const char *title, const char *text, const char *aWord, const char *bWord, bool loses, float k);
 
 /* ---------- text ---------- */
 
@@ -248,6 +249,29 @@ void FeUi_TapButtons(const int *buttons, const char *const *words, int count, fl
 /* The same, k times as large, at this height, at the right or in the middle. */
 void FeUi_TapButtonsAt(const int *buttons, const char *const *words, int count, float alpha, float k, float y,
                        bool right);
+
+/* The finger's answers to a question, the same everywhere. Upright, one above
+ * the other: yes (A; blue, or red if it loses something for good), no under
+ * it (B; white). With the screen on its side, side by side: no at the left,
+ * yes at the right. As wide and as high as each other. A white one that large only ever means no:
+ * what just changes the view is a small button by it. */
+typedef enum
+{
+    FE_ANSWER_YES,
+    FE_ANSWER_LOSES,
+    FE_ANSWER_NO,
+} FeAnswer;
+
+/* One of them, centred there; its key (FE_BTN_*) as FE_HIT_BUTTON. */
+void FeUi_Answer(FeAnswer look, int button, const char *word, float cx, float cy, float w, float alpha);
+/* How wide and high one is, and count of them together. */
+float FeUi_AnswerW(void);
+float FeUi_AnswerH(void);
+float FeUi_AnswersH(int count);
+/* Both (or the one that is not NULL, in the middle), from top down. */
+void FeUi_Answers(const char *yes, const char *no, bool loses, float cx, float top, float w, float alpha);
+/* Both by the thumbs, round cx and down to bottom. */
+void FeUi_AnswersFloat(const char *yes, const char *no, float cx, float bottom, float alpha);
 
 /* Where in the first run this is: its four parts as numbers, the one now
  * (from 1) with its name; at the left, or centred in portrait. */

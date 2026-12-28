@@ -977,25 +977,32 @@ static void DrawDelete(float k)
 
     if (k <= 0)
         return;
-    pw = fminf(sW * .8f, 900);
+    pw = fminf(sW * .8f, FeUi_ByTouch() && sW > sH ? 980 : 900);
+    if (FeUi_ByTouch())
+        ph = 150 + FeUi_AnswersH(2) + 46;
     AddHit(FE_HIT_NONE, 0, sW / 2, sH / 2, sW * 2, sH * 2); /* the question covers the menu */
     Box(MatT(sW / 2, sH / 2), sW * 2, sH * 2, 0, (Col){0, 0, 0, .45f}, (Col){0, 0, 0, .45f}, kWhite, 0, Clamp01(k));
     m = MatTRS(sW / 2, sH / 2 + (1 - k) * 60, 0, 1, 1);
     Shadow(MatMul(m, MatT(0, 10)), pw, ph, 40, 30, (Col){0, 0, 0, .45f});
     Box(m, pw, ph, 40, (Col){14 / 255.0f, 24 / 255.0f, 56 / 255.0f, .96f}, (Col){14 / 255.0f, 24 / 255.0f, 56 / 255.0f, .96f},
         kWhite, 6, Clamp01(k));
-    Text(L_DELETE, FeText(TX_TITLE_DELETE_SAVE), sW / 2, sH / 2 - 50 + (1 - k) * 60, 54, kWhite, Clamp01(k), pw - 90);
+    Text(L_DELETE, FeText(TX_TITLE_DELETE_SAVE), sW / 2, sH / 2 - ph / 2 + (FeUi_ByTouch() ? 86 : 100) + (1 - k) * 60, 54, kWhite, Clamp01(k), pw - 90);
     if (FeUi_ByTouch())
     {
+        /* As FeUi_Answers: delete, red, above cancel or at its right. */
+        const bool wide = sW > sH;
+        const float bw = FeUi_AnswerW(), bh = FeUi_AnswerH(), step = FeUi_AnswersH(2) - bh;
+
         for (int i = 0; i < 2; i++)
         {
-            float bw = 260, bh = 92, x = sW / 2 + (i ? 1 : -1) * (bw / 2 + 18), y = sH / 2 + 70 + (1 - k) * 60;
+            float x = sW / 2 + (wide ? (i ? -1 : 1) * (bw / 2 + 16) : 0), y = sH / 2 - ph / 2 + 150 + bh / 2 + i * step + (1 - k) * 60;
 
-            Box(MatT(x, y), bw, bh, bh / 2, i ? kWhite : HEX(0x3f82ea, 1), i ? kWhite : HEX(0x2350a6, 1), kWhite, i ? 0 : 5,
-                Clamp01(k));
-            Text(L_HINT, FeText(i ? TX_TITLE_NO : TX_TITLE_YES), x, y, 40, i ? kNavy : kWhite, Clamp01(k), bw - 50);
+            Box(MatT(x, y), bw, bh, bh / 2, i ? kWhite : HEX(0xf0485e, 1), i ? HEX(0xe9f0fb, 1) : HEX(0xbf1730, 1), kWhite,
+                i ? 0 : 6, Clamp01(k));
+            Text(L_HINT, FeText(i ? TX_HINT_CANCEL : TX_HINT_DELETE), x, y, sW > sH ? 42 : 48, i ? kNavy : kWhite, Clamp01(k),
+                 bw - 60);
             if (k > .5f)
-                AddHit(i ? FE_HIT_B : FE_HIT_A, 0, x, y, bw + 20, bh * 1.3f);
+                AddHit(i ? FE_HIT_B : FE_HIT_A, 0, x, y, bw, bh + 26);
         }
     }
     else
@@ -1380,12 +1387,13 @@ static void DrawPageLink(int to, float y, float alpha)
 static void DrawAdd(float y, float alpha)
 {
     float w = sLand ? 560 : 760, h = sLand ? 92 : 120, press = 1 + .015f * sinf(S.lastT * 3);
+    char add[96];
 
     if (alpha <= 0)
         return;
     Shadow(MatT(sW / 2, y + 8), w, h, h / 2, 20, (Col){0, 0, 0, .4f * alpha});
     Box(MatTRS(sW / 2, y, 0, press, press), w, h, h / 2, HEX(0x4d8cff, 1), HEX(0x2353c4, 1), kWhite, 5, alpha);
-    Text(L_HEAD, FeText(TX_GAMEBOY_ADD), sW / 2, y, sLand ? 42 : 50, kWhite, alpha, w - 80);
+    Text(L_HEAD, FeText_Capitals(add, sizeof(add), FeText(TX_GAMEBOY_ADD)), sW / 2, y, sLand ? 42 : 50, kWhite, alpha, w - 80);
     FeUi_Lines(FeText(TX_GAMEBOY_ADD_TEXT), sW / 2, y + h / 2 + 40, sLand ? 900 : sW - 140, sLand ? 28 : 36, FE_WHITE, 3, alpha);
     if (alpha > .5f)
         AddHit(FE_HIT_A, 0, sW / 2, y, w, h);

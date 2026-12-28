@@ -93,8 +93,7 @@ static struct
         float w, h;     /* its design space, as last drawn (PANEL_H) */
         bool large;     /* fewer cards, larger: the whole picture is upright */
         NxGfxTexture *tex; /* its picture */
-        int button[3], floats; /* its buttons over the picture, for a finger */
-        const char *word[3];
+        const char *yes, *no; /* its answers over the picture, for a finger; NULL: not that one */
         float floatAlpha;
     } panel;
 
@@ -829,15 +828,22 @@ static float CardEnter(float t, int i, float sel, int n, bool fromAbove)
  * of it, a small one on an upright phone. */
 static void PanelButtons(const int *buttons, const char *const *words, int count, float alpha)
 {
-    if (!S.panel.drawing || !FeUi_ByTouch())
+    const char *yes = NULL, *no = NULL;
+
+    if (!FeUi_ByTouch())
     {
         FeUi_Prompts(buttons, words, count, alpha);
         return;
     }
-    S.panel.floatAlpha = alpha;
-    for (int i = 0; i < count && S.panel.floats < 3; i++)
-        if (buttons[i] != FE_BTN_LEFTRIGHT) /* what a finger does by itself */
-            S.panel.button[S.panel.floats] = buttons[i], S.panel.word[S.panel.floats++] = words[i];
+    for (int i = 0; i < count; i++) /* (the D-pad's: what a finger does by itself) */
+        if (buttons[i] == FE_BTN_A)
+            yes = words[i];
+        else if (buttons[i] == FE_BTN_B)
+            no = words[i];
+    if (S.panel.drawing)
+        S.panel.yes = yes, S.panel.no = no, S.panel.floatAlpha = alpha;
+    else
+        FeUi_AnswersFloat(yes, no, gFeUi.w / 2, gFeUi.h - 32 - gFeUi.foot, alpha);
 }
 
 /* An item's name, in two lines before its letters get small. */
@@ -868,7 +874,7 @@ static void Shop(float t, const FeBoardState *st)
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
     float cx = W / 2, gap = land ? 430 : 400, cw = 340, ch = 470;
     bool large = S.panel.drawing && S.panel.large;
-    float cy = large ? 392 : land ? H * (S.panel.drawing && FeUi_ByTouch() ? .5f : .53f) : H * .44f;
+    float cy = large ? 392 : land ? H * (!FeUi_ByTouch() ? .53f : S.panel.drawing ? .5f : .48f) : H * .44f;
     float close = S.closeT > 0 ? FeUi_InOut(FeUi_Clamp01((S.clock - S.closeT) / .45f)) : 0;
     float appear = FeUi_Clamp01(t / .3f) * (1 - close);
     int n = st->shop.count, order[FE_SHOP_ITEMS], sel = st->shop.cursor;
@@ -1013,7 +1019,7 @@ static void Shop(float t, const FeBoardState *st)
             WrappedOver(text, cx, y + (1 - swap) * 14, W - 100, 42, H - (FeUi_ByTouch() ? 12 : 110), FE_FONT_BOLD, FE_WHITE,
                         alpha);
         else
-            Wrapped(text, cx, y + (1 - swap) * 14, S.panel.drawing ? 1500 : land ? 1100 : W - 120,
+            Wrapped(text, cx, y + (1 - swap) * 14, S.panel.drawing ? 1500 : land ? FeUi_ByTouch() ? fminf(1500, W - 120) : 1100 : W - 120,
                     S.panel.drawing ? 42 : 32, FE_FONT_BOLD, FE_WHITE, alpha);
     }
     if (!st->shop.bought && !st->shop.closing)
@@ -1027,6 +1033,35 @@ static void Shop(float t, const FeBoardState *st)
 }
 
 /* ---------- the evolution choice ---------- */
+
+/* The finger's up and down: another stage of the chosen card's chain. It
+ * answers nothing, so it is no FeUi_Answer but a small button on the card's
+ * edge, with the chain's dots, one a stage. */
+static void StageButton(float cx, float cy, int stage, int last, float alpha)
+{
+    const char *word = FeText(TX_EVOLUTION_STAGE);
+    float size = 32, h = 72, dots = (last + 1) * 24, text = fminf(FeUi_TextWidth(word, size, FE_FONT_BLACK), 200);
+    float w = 26 + 26 + 16 + text + 18 + dots + 14, x = cx - w / 2 + 26 + 13;
+    FeMat m = FeUi_T(x, cy);
+
+    if (alpha <= 0)
+        return;
+    FeUi_Shadow(FeUi_T(cx, cy + 6), w, h, h / 2, 16, FE_HEX(0x0a1430, .35f * alpha));
+    FeUi_Box(FeUi_T(cx, cy), w, h, h / 2, FE_NAVY, FE_NAVY, FE_WHITE, 4, alpha);
+    for (int way = -1; way <= 1; way += 2)
+    {
+        FeUi_V(0, way * 22, FE_WHITE), FeUi_V(-12, way * 6, FE_WHITE), FeUi_V(12, way * 6, FE_WHITE);
+    }
+    FeUi_Flush(m, alpha);
+    x += 13 + 16;
+    FeUi_TextFit(word, FE_ID, x, cy, size, FE_FONT_BLACK, FE_WHITE, 0, alpha, text);
+    x += text + 18 + 12;
+    for (int i = 0; i <= last; i++)
+        FeUi_Disc(x + i * 24, cy, 8, i == stage ? FE_HEX(0x2fd36b, 1) : FE_HEX(0x6d7fae, 1));
+    FeUi_Flush(FE_ID, alpha);
+    if (alpha > .5f)
+        Hit(HIT_KEY, stage < last ? KEY_UP : KEY_DOWN, cx, cy, w + 40, h * 1.6f);
+}
 
 static void Evo(float t, const FeBoardState *st)
 {
@@ -1117,7 +1152,7 @@ static void Evo(float t, const FeBoardState *st)
                 FeUi_Text(name, em, 10, 0, size, FE_FONT_BOLD, FE_HEX(0x6a7593, 1), .5f, a);
             }
         }
-        if (chosen && st->evo.chainMax > 0)
+        if (chosen && st->evo.chainMax > 0 && !FeUi_ByTouch()) /* (the finger's button has them) */
         {
             /* The chain: a dot a stage. */
             for (int k = 0; k <= st->evo.chainMax; k++)
@@ -1147,10 +1182,9 @@ static void Evo(float t, const FeBoardState *st)
         const char *words[] = {FeText(TX_HINT_CHOOSE), FeText(TX_EVOLUTION_STAGE), FeText(TX_EVOLUTION_EVOLVE)};
         int first = n > 1 ? 0 : 1, count = st->evo.chainMax > 0 ? 3 : 2;
 
-        if (FeUi_ByTouch() && !S.panel.drawing)
-            FeUi_TapButtons(kButtons + (st->evo.chainMax > 0 ? 1 : 2), words + (st->evo.chainMax > 0 ? 1 : 2),
-                            st->evo.chainMax > 0 ? 2 : 1, appear * FeUi_Tw(t, .4f, .3f));
-        else if (st->evo.chainMax == 0)
+        if (st->evo.chainMax > 0 && FeUi_ByTouch())
+            StageButton(cx, cy + ch / 2, st->evo.chain, st->evo.chainMax, appear * FeUi_Tw(t, .4f, .3f));
+        if (st->evo.chainMax == 0)
         {
             static const int kNoChain[] = {FE_BTN_LEFTRIGHT, FE_BTN_A};
             const char *w2[] = {words[0], words[2]};
@@ -2106,10 +2140,19 @@ static const char *AreaName(int area)
     }
 }
 
-/* A question's two answers, side by side around x: A (chosen), B, and their
- * taps; they come in from delay seconds. */
+/* A question's two answers, side by side around x (for the finger, as
+ * FeUi_Answers has them): A (chosen), B, and their taps; they come in from delay seconds. */
 static void AskButtons(float x, float y, const char *aWord, const char *bWord, float t, float delay, float a)
 {
+    if (FeUi_ByTouch())
+    {
+        /* (y: the first one's middle.) */
+        float k = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, delay, .4f), 1.5f);
+
+        FeUi_Answers(aWord, bWord, false, x, y - FeUi_AnswerH() / 2 + (1 - k) * 40, FeUi_AnswerW(),
+                     a * FeUi_Clamp01(k * 2));
+        return;
+    }
     for (int i = 0; i < 2; i++)
     {
         float bw = 300, bh = 96, k4 = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, delay + i * .07f, .4f), 1.5f);
@@ -2158,6 +2201,8 @@ static void BonusAsk(float t, const FeBoardState *st, bool gone)
         leaveT = 0;
     else if (leaveT == 0)
         leaveT = gone ? S.goneT : S.clock;
+    if (FeUi_ByTouch()) /* (both above the bottom) */
+        y = fminf(y, H - 40 - gFeUi.foot - FeUi_AnswersH(2) + FeUi_AnswerH() / 2 - 10);
     out = leaving ? FeUi_Tw(S.clock, leaveT, BONUSASK_OUT) : 0;
     a = FeUi_Clamp01(t / .2f) * (1 - out);
     if (st->classic)
@@ -2201,6 +2246,14 @@ static void Travel(float t, const FeBoardState *st, bool gone)
         char buf[160], *big;
 
         Dim(a * .85f);
+        if (FeUi_ByTouch())
+        {
+            /* (On a dialog's panel, as the other questions: it is read over any table.) */
+            float top = ty - 140, bottom = ty + 220 - FeUi_AnswerH() / 2 + FeUi_AnswersH(2) + 46, w = land ? 980 : 900;
+
+            FeUi_Panel(FeUi_T(tx, (top + bottom) / 2), w, bottom - top, a);
+            room = w - 80;
+        }
         FeUi_Badge(FeText(TX_TRAVEL_TITLE), W / 2, TopY() + 20, a * FeUi_Tw(t, .05f, .25f));
         /* A small line, and a big one under it, then where from. */
         FeTextf(TX_TRAVEL_QUESTION, buf, sizeof(buf), AreaName(st->travel.to));
@@ -2825,7 +2878,7 @@ static void Pause(void)
 
         if (k > 0)
             FeUi_Dialog(FeText(TX_PAUSE_QUIT_QUESTION), FeText(TX_PAUSE_QUIT_TEXT), FeText(TX_HINT_QUIT),
-                        FeText(TX_HINT_CANCEL), k * a);
+                        FeText(TX_HINT_CANCEL), true, k * a);
     }
 }
 
@@ -2946,7 +2999,7 @@ static void DrawPanel(float t)
 
     if (!S.panel.cards)
     {
-        S.panel.floats = 0;
+        S.panel.yes = S.panel.no = NULL;
         NxTable_SetBackglassScreen(NULL);
         return;
     }
@@ -2956,7 +3009,7 @@ static void DrawPanel(float t)
     if (tex == NULL)
         return;
     S.panel.drawing = true;
-    S.panel.floats = 0;
+    S.panel.yes = S.panel.no = NULL;
     S.panel.h = PanelHeight(), S.panel.w = S.panel.h * PANEL_ASPECT;
     S.unit = S.panel.unit = height / S.panel.h; /* (the size the cards' models are drawn at) */
     w = S.panel.w, h = S.panel.h;
@@ -3059,13 +3112,17 @@ void FeBoard_Draw(NxGfxTexture *out, int width, int height, const FeBoardState *
     if (S.panel.cards && !S.pause.on && S.clock - S.pause.outT > .25f)
     {
         /* (What can be tapped is the backglass's, and its floating buttons.) */
-        if (S.panel.floats > 0)
+        if (S.panel.yes != NULL || S.panel.no != NULL)
         {
             FeDraw_BeginOver(out, width, height, width / unit, height / unit);
             FeUi_BeginFrame(width / unit, height / unit, unit, S.clock, S.last.field);
             /* (Upright, under the score's row, which the camera leaves about 480 below the middle.) */
-            FeUi_TapButtonsAt(S.panel.button, S.panel.word, S.panel.floats, S.panel.floatAlpha, 1.5f,
-                              gFeUi.land ? gFeUi.h - 92 : fminf(fmaxf(gFeUi.h * .79f, gFeUi.h / 2 + 560), gFeUi.h - 92), false);
+            FeUi_AnswersFloat(S.panel.yes, S.panel.no, gFeUi.w / 2,
+                              gFeUi.land ? gFeUi.h - 40 - gFeUi.foot
+                                         : fminf(fmaxf(gFeUi.h * .79f, gFeUi.h / 2 + 560) - FeUi_AnswerH() / 2
+                                                     + FeUi_AnswersH(2),
+                                                 gFeUi.h - 24 - gFeUi.foot),
+                              S.panel.floatAlpha);
         }
         return;
     }
@@ -3183,7 +3240,7 @@ int FeBoard_Touch(int phase, float x, float y, uint16_t *keys, int max)
         if (!NxTable_BackglassAt(x, y, &u, &v))
             return 0;
         dx = u * S.panel.w, dy = v * S.panel.h;
-        if (S.panel.floats == 0)
+        if (S.panel.yes == NULL && S.panel.no == NULL)
             hitX = dx * S.panel.unit, hitY = dy * S.panel.unit;
         gap = 430;
     }

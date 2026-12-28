@@ -88,3 +88,23 @@ void FeText_Tenths(char *out, int size, unsigned tenths)
 {
     snprintf(out, (size_t)size, "%u%s%u", tenths / 10, FeText(TX_FORMAT_DECIMAL), tenths % 10);
 }
+
+const char *FeText_Capitals(char *out, size_t size, const char *word)
+{
+    size_t n = 0;
+
+    for (const unsigned char *c = (const unsigned char *)word; *c != 0 && n + 2 < size; c++)
+    {
+        if (*c == 0xc3 && c[1] == 0x9f)
+            out[n++] = 'S', out[n++] = 'S', c++;
+        else if (*c == 0xc3 && c[1] != 0)
+        {
+            c++, out[n++] = (char)0xc3;
+            out[n++] = (char)(*c >= 0xa0 && *c <= 0xbe && *c != 0xb7 ? *c - 0x20 : *c);
+        }
+        else
+            out[n++] = (char)(*c >= 'a' && *c <= 'z' ? *c - 0x20 : *c);
+    }
+    out[n] = 0;
+    return out;
+}

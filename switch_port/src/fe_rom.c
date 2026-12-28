@@ -599,22 +599,36 @@ static void Prompt(int button, const char *word)
     FeUi_Prompts(&button, &word, 1, 1);
 }
 
-static FeStepCard Card(float land, float port)
+static FeStepCard Card(float land, float port, float below)
 {
     return S.screen == PICTURES
-               ? FeStep_Card(FeText(TX_MODELS_BADGE), 4, FeText(TX_MODELS_STEP), land, port)
-               : FeStep_Card(FeText(sSource->badge), sSource->step, sSource->step == 0 ? "" : FeText(sSource->stepName), land, port);
+               ? FeStep_Card(FeText(TX_MODELS_BADGE), 4, FeText(TX_MODELS_STEP), land, port, below)
+               : FeStep_Card(FeText(sSource->badge), sSource->step, sSource->step == 0 ? "" : FeText(sSource->stepName), land, port,
+                             below);
 }
 
 static void DrawAsk(void)
 {
     bool again = S.start == FE_ROM_ASK_AGAIN, drop = NxPlatform_TakesDrops();
-    FeStepCard c = Card(780, 1000);
+    bool touch = FeUi_ByTouch(); /* (both answers are on the card then) */
+    FeStepCard c = touch ? Card(780, 1110, 40) : Card(780, 1000, 0);
     float y = FeStep_Head(&c, again ? FE_HEAD_WARNING : FE_HEAD_GAME, 0, 0);
 
     FeStep_Line(FeText(again ? TX_ROM_AGAIN : sSource->title), c.cx, y, 50, FE_FONT_BLACK, FE_NAVY, c.cw - 100);
     FeUi_Lines(FeText(again ? TX_ROM_AGAIN_TEXT : sSource->why), c.cx, y + (gFeUi.land ? 64 : 76), c.cw - 160, 34,
                FE_STEP_GREY, gFeUi.land ? 3 : 5, 1);
+    if (touch)
+    {
+        const char *once = FeText(S.screen == PICKING && NxPlatform_PickShown() == NX_PICK_WINDOW ? TX_PICK_WINDOW : TX_ROM_ONCE);
+
+        y = FeStep_Answers(&c, FeText(TX_ROM_CHOOSE), FeText(Offered() ? TX_GAMEBOY_SKIP : TX_HINT_BACK));
+        if (Offered())
+            return;
+        FeUi_Lines(once, c.cx, y - (gFeUi.land ? 40 : 74), c.cw - 100, 26, FE_STEP_PALE, gFeUi.land ? 1 : 2, 1);
+        if (drop)
+            FeStep_Line(FeText(TX_ROM_DROP), c.cx, c.bottom + 34, 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 80);
+        return;
+    }
     FeStep_Button(FeText(TX_ROM_CHOOSE), c.cx, c.bottom - (gFeUi.land ? Offered() ? 192 : 184 : 230), c.cw - 80);
     if (Offered())
     {
@@ -671,7 +685,7 @@ static void Name(const char *name, float x, float y, float size, int font, FeCol
 
 static void DrawList(void)
 {
-    FeStepCard c = Card(760, 1180);
+    FeStepCard c = Card(FeUi_ByTouch() ? 720 : 760, 1180, FeUi_ByTouch() ? 32 + FeUi_AnswersH(2) + 32 : 0);
     const float h = gFeUi.land ? 74 : 88, step = h + 8, w = c.cw - 100, left = c.cx - w / 2;
     float y = c.top + (gFeUi.land ? 62 : 84), first;
     int shown;
@@ -747,7 +761,9 @@ static void DrawList(void)
         const char *words[] = {FeText(TX_HINT_CHOOSE),
                                FeText(S.found || S.folder[0] == 0 ? TX_HINT_BACK : TX_ROM_ABOVE), FeText(TX_HINT_OPEN)};
 
-        if (S.count > 0)
+        if (FeUi_ByTouch())
+            FeStep_Foot(S.count > 0 ? words[2] : NULL, words[1]);
+        else if (S.count > 0)
             FeUi_Prompts(buttons, words, 3, 1);
         else
             Prompt(FE_BTN_B, words[1]);
@@ -757,7 +773,7 @@ static void DrawList(void)
 static void DrawWork(void)
 {
     bool ready = S.screen == READY, pictures = S.screen == PICTURES;
-    FeStepCard c = Card(720, 900);
+    FeStepCard c = Card(720, 900, 0);
     float part = ready ? 1 : pictures ? S.pictures : S.screen == PICKING ? 0 : sSource->progress(), y;
 
     S.shown = ready || pictures || part < S.shown ? part : FeUi_Approach(S.shown, part, .12f);
@@ -775,16 +791,20 @@ static void DrawWork(void)
                FeText(ready ? TX_ROM_READY_TEXT : pictures ? TX_ROM_LAST_TEXT : TX_ROM_MOMENT), ready);
     if (ready)
         return;
-    Prompt(FE_BTN_B, FeText(pictures || S.start == FE_ROM_REMAKE ? TX_HINT_QUIT : TX_HINT_CANCEL));
+    if (FeUi_ByTouch())
+        FeStep_Answers(&c, NULL, FeText(pictures || S.start == FE_ROM_REMAKE ? TX_HINT_QUIT : TX_HINT_CANCEL));
+    else
+        Prompt(FE_BTN_B, FeText(pictures || S.start == FE_ROM_REMAKE ? TX_HINT_QUIT : TX_HINT_CANCEL));
     S.asking = !S.ask ? 0 : gNxSettings.reduceMotion ? 1 : fminf(1, S.asking + gFeUi.dt / .2f);
-    FeUi_Dialog(FeText(TX_ROM_STOP), FeText(TX_ROM_STOP_TEXT), FeText(TX_ROM_STOP_YES), FeText(TX_ROM_STOP_NO), S.asking);
+    FeUi_Dialog(FeText(TX_ROM_STOP), FeText(TX_ROM_STOP_TEXT), FeText(TX_ROM_STOP_YES), FeText(TX_ROM_STOP_NO), true,
+                S.asking);
 }
 
 static void DrawWrong(void)
 {
     const NxRomProblem *problem = sSource->problem();
     bool file = problem->error < NX_ROM_SPACE, applet = problem->error == NX_ROM_APPLET;
-    FeStepCard c = Card(720, 900);
+    FeStepCard c = FeUi_ByTouch() ? Card(780, 1110, 40) : Card(720, 900, 0);
     float y = FeStep_Head(&c, file ? FE_HEAD_ERROR : FE_HEAD_WARNING, 0, 0);
     const char *title, *where = NULL;
     char text[512], have[24], total[24], path[600];
@@ -864,6 +884,12 @@ static void DrawWrong(void)
     y = FeUi_Lines(text, c.cx, y + (gFeUi.land ? 64 : 80), c.cw - 160, 34, FE_STEP_GREY, gFeUi.land ? 4 : 7, 1);
     if (where != NULL)
         FeStep_Line(where, c.cx, y, 30, FE_FONT_BLACK, FE_NAVY, c.cw - 100);
+    if (FeUi_ByTouch())
+    {
+        FeStep_Answers(&c, FeText(applet ? TX_ROM_CLOSE : file ? TX_ROM_ANOTHER : TX_ROM_TRY_AGAIN),
+                       applet ? NULL : FeText(S.start <= FE_ROM_ASK_AGAIN ? TX_HINT_BACK : TX_HINT_QUIT));
+        return;
+    }
     FeStep_Button(FeText(applet ? TX_ROM_CLOSE : file ? TX_ROM_ANOTHER : TX_ROM_TRY_AGAIN), c.cx,
                   c.bottom - (gFeUi.land ? 96 : 150), c.cw - 100);
     if (!applet)

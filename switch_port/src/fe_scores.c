@@ -523,14 +523,14 @@ void FeScores_Draw(const FeMenuState *st)
     }
     if (st->hs.banner)
         FeUi_Dialog(FeText(TX_SCORES_DEX_COMPLETE), FeText(TX_SCORES_DEX_COMPLETE_TEXT),
-                    FeText(TX_SCORES_DEX_COMPLETE_OK), NULL, 1);
+                    FeText(TX_SCORES_DEX_COMPLETE_OK), NULL, false, 1);
     if (S.popupK > 0)
     {
         if (S.popup == 4)
             FeUi_Dialog(FeText(TX_SCORES_DELETE), FeText(TX_SCORES_DELETE_TEXT), FeText(TX_HINT_DELETE),
-                        FeText(TX_HINT_CANCEL), S.popupK);
+                        FeText(TX_HINT_CANCEL), true, S.popupK);
         else
             FeUi_Dialog(FeText(TX_LINK_TITLE), S.popup == 2 ? FeText(TX_LINK_NO_PARTNER) : FeText(TX_LINK_NO_SCORES),
-                        NULL, FeText(TX_HINT_BACK), S.popupK);
+                        NULL, FeText(TX_HINT_BACK), false, S.popupK);
     }
 }

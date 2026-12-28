@@ -718,7 +718,7 @@ static void DrawUi(bool room)
     static const int buttons[] = {FE_BTN_LEFTRIGHT, FE_BTN_B, FE_BTN_A};
     const char *words[] = {FeText(TX_HINT_CHOOSE), FeText(TX_HINT_BACK), FeText(TX_COLLECTION_USE)};
     float alpha = gNxSettings.reduceMotion ? 1 : FeUi_Clamp01((gFeUi.t - S.openT) / .3f);
-    float w = gFeUi.w, h = gFeUi.h, top = gFeUi.land ? 300 : 380, sy = gFeUi.land ? h - 180 : h - 240;
+    float w = gFeUi.w, h = gFeUi.h, top = gFeUi.land ? 300 : 380, sy = gFeUi.land ? h - (FeUi_ByTouch() ? 270 : 180) : h - (FeUi_ByTouch() ? 454 : 240);
     float selH = (gFeUi.land ? 214 : 188) * 1.3f * 9 / 16;
     float pw = gFeUi.land ? fminf(820, w - 120) : w - 80, ph = 290, px = gFeUi.land ? 60 : 40;
     float py = sy - selH / 2 - (gFeUi.land ? 60 : 70) - ph;
@@ -735,7 +735,10 @@ static void DrawUi(bool room)
     Details(px, py, pw, ph, alpha);
     Strip(sy, alpha);
     Toast(alpha);
-    FeUi_Prompts(buttons, words, 3, alpha);
+    if (FeUi_ByTouch())
+        FeUi_AnswersFloat(words[2], words[1], w / 2, h - 32 - gFeUi.foot, alpha);
+    else
+        FeUi_Prompts(buttons, words, 3, alpha);
 }
 
 void FeCollection_Draw(NxGfxTexture *out, int width, int height)

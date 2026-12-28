@@ -34,8 +34,9 @@ typedef struct
 /* A screen's frame around draw(), its buttons named as what is played with. */
 void FeStep_Frame(NxGfxTexture *out, int width, int height, unsigned frame, void (*draw)(void));
 /* The background, the title's badge, the steps (the one now and its name; 0:
- * it is not one of them) and the card, of that height. */
-FeStepCard FeStep_Card(const char *badge, int step, const char *name, float landHeight, float portHeight);
+ * it is not one of them) and the card, of that height; upright, what stays free
+ * under it (0: a row of buttons). */
+FeStepCard FeStep_Card(const char *badge, int step, const char *name, float landHeight, float portHeight, float below);
 
 typedef enum
 {
@@ -57,6 +58,11 @@ void FeStep_Bar(const FeStepCard *c, float y, float part, const char *left, bool
 void FeStep_Button(const char *word, float cx, float cy, float room);
 /* A quieter one under it, B: for what may be left undone. */
 void FeStep_Other(const char *word, float cx, float cy, float room);
+/* For the finger, both at the card's foot (FeUi_Answers; either may be NULL);
+ * returns where they begin. */
+float FeStep_Answers(const FeStepCard *c, const char *yes, const char *no);
+/* The same under the card, which must leave the room for them. */
+void FeStep_Foot(const char *yes, const char *no);
 /* Bytes as megabytes with a tenth, into out; returns it. */
 const char *FeStep_Megabytes(char out[24], uint64_t bytes);
 

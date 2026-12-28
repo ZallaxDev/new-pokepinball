@@ -239,7 +239,7 @@ static void DrawUi(bool room)
     int kind = S.kinds[S.now], item = S.items[S.now];
     bool land = gFeUi.land, reduced = Reduced();
     float w = gFeUi.w, h = gFeUi.h, t = S.t, first = -gFeUi.above;
-    float badgeY = land ? 130 : 210, nameY = land ? h - 290 : h - 470, goalY = nameY + (land ? 92 : 104);
+    float badgeY = land ? 130 : 210, nameY = land ? h - (FeUi_ByTouch() ? 400 : 290) : h - (FeUi_ByTouch() ? 700 : 470), goalY = nameY + (land ? 92 : 104);
     float irisX = w / 2, irisY = land ? h * .45f : h * .42f;
     float burst = reduced ? FeUi_Tw(t, 0, .3f) : FeUi_Tw(t, T_BURST, .45f);
     char name[96], goal[256];
@@ -335,7 +335,10 @@ static void DrawUi(bool room)
         bool more = S.now + 1 < S.count;
         float a = reduced ? FeUi_Tw(t, .3f, .3f) : FeUi_Tw(t, T_SHOWN - .2f, .3f);
 
-        FeUi_Prompts(more ? buttons : buttons + 1, more ? words : words + 1, more ? 2 : 1, a);
+        if (FeUi_ByTouch())
+            FeUi_AnswersFloat(words[1], more ? words[0] : NULL, w / 2, h - 32 - gFeUi.foot, a);
+        else
+            FeUi_Prompts(more ? buttons : buttons + 1, more ? words : words + 1, more ? 2 : 1, a);
     }
 
     /* The opening circle over all of it. */

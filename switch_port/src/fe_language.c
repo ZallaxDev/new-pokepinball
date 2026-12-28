@@ -100,10 +100,11 @@ static void Draw(void)
 {
     const int buttons[] = {FE_BTN_UPDOWN, FE_BTN_B, FE_BTN_A};
     const char *words[] = {FeText(TX_HINT_CHOOSE), FeText(TX_HINT_QUIT), FeText(TX_HINT_CONTINUE)};
-    FeStepCard c = FeStep_Card(FeText(TX_LANGUAGE_BADGE), 1, FeText(TX_LANGUAGE_STEP), 780, 1080);
+    FeStepCard c = FeStep_Card(FeText(TX_LANGUAGE_BADGE), 1, FeText(TX_LANGUAGE_STEP), FeUi_ByTouch() ? 720 : 780, 1080,
+                               FeUi_ByTouch() ? 32 + FeUi_AnswersH(2) + 32 : 0);
     /* (On a 4:3 tablet the card, and so its rows, are lower.) */
     float cx = c.cx, w = gFeUi.land ? 800 : c.cw - 120;
-    float h = gFeUi.land ? 70 : 100 - (1080 - c.ch) / ROWS, step = h + (gFeUi.land ? 10 : 14);
+    float h = gFeUi.land ? FeUi_ByTouch() ? 64 : 70 : 100 - (1080 - c.ch) / ROWS, step = h + (gFeUi.land ? 10 : 14);
     float size = gFeUi.land ? 34 : fminf(40, h * .6f), left = cx - w / 2 + 40, right = cx + w / 2 - 30;
     float title = c.top + (gFeUi.land ? 64 : 90), first = title + (gFeUi.land ? 48 : 70) + h / 2;
     int chosen = Chosen();
@@ -130,7 +131,10 @@ static void Draw(void)
     }
     FeStep_Line(FeText(TX_LANGUAGE_LATER), cx, c.bottom - (gFeUi.land ? 44 : 56), 28, FE_FONT_BOLD, FE_STEP_PALE,
                 c.cw - 100);
-    FeUi_Prompts(buttons, words, 3, 1);
+    if (FeUi_ByTouch())
+        FeStep_Foot(words[2], words[1]);
+    else
+        FeUi_Prompts(buttons, words, 3, 1);
 }
 
 void FeLanguage_Draw(NxGfxTexture *out, int width, int height)

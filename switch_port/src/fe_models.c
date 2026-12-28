@@ -163,9 +163,11 @@ static void Draw(void)
 {
     NxGetStatus status = Status();
     bool busy = Busy(status.state), ready = status.state == NX_GET_READY, needed = Missing(NX_PACK_GAME);
+    bool touch = FeUi_ByTouch(); /* (both answers are on the card then) */
     char said[320];
     const char *error = !busy && !ready ? ErrorText(status.error, said, sizeof(said)) : NULL, *copyTo = NxPlatform_CopyFolder();
-    FeStepCard c = FeStep_Card(FeText(TX_MODELS_BADGE), S.step ? 4 : 0, S.step ? FeText(TX_MODELS_STEP) : "", 720, 980);
+    FeStepCard c = FeStep_Card(FeText(TX_MODELS_BADGE), S.step ? 4 : 0, S.step ? FeText(TX_MODELS_STEP) : "",
+                               touch ? 760 : 720, touch ? 1110 : 980, touch ? 40 : 0);
     float part = status.total != 0 ? (float)status.have / (float)status.total : 0, y;
     char have[24], total[24], text[320];
 
@@ -192,7 +194,10 @@ static void Draw(void)
     }
     else
     {
-        float button = c.bottom - (gFeUi.land ? 190 : 270);
+        float button = c.bottom - (gFeUi.land ? 190 : 270), part = button + 84;
+        const char *go = error != NULL && status.error != NX_GET_WRONG_COPY ? FeText(TX_MODELS_TRY_AGAIN)
+                         : status.have > 0                                  ? FeText(TX_MODELS_GO_ON)
+                                                                            : FeText(TX_MODELS_DOWNLOAD);
 
         FeStep_Megabytes(total, status.total);
         if (error == NULL)
@@ -205,14 +210,14 @@ static void Draw(void)
                 FeTextf(TX_MODELS_WHY, text, sizeof(text), total);
         }
         FeUi_Lines(error != NULL ? error : text, c.cx, y + 72, c.cw - 200, 34, FE_STEP_GREY, gFeUi.land ? 2 : 4, 1);
-        FeStep_Button(error != NULL && status.error != NX_GET_WRONG_COPY ? FeText(TX_MODELS_TRY_AGAIN)
-                      : status.have > 0 ? FeText(TX_MODELS_GO_ON)
-                                        : FeText(TX_MODELS_DOWNLOAD),
-                      c.cx, button, c.cw - 80);
+        if (touch)
+            part = FeStep_Answers(&c, go, FeText(needed ? TX_HINT_QUIT : TX_UPDATE_NOT_NOW)) - (gFeUi.land ? 22 : 40);
+        else
+            FeStep_Button(go, c.cx, button, c.cw - 80);
         if (status.have > 0)
         {
             FeTextf(TX_MODELS_PART_HERE, text, sizeof(text), FeStep_Megabytes(have, status.have), total);
-            FeStep_Line(text, c.cx, button + 84, 28, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
+            FeStep_Line(text, c.cx, part, 28, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
         }
     }
     if (copyTo != NULL && !ready && status.state != NX_GET_COMING)
@@ -224,10 +229,13 @@ static void Draw(void)
                 snprintf(files + strlen(files), sizeof(files) - strlen(files), "%s%s", files[0] != 0 ? ", " : "",
                          NxModelsGet_File((NxModelsPack)i));
         FeTextf(TX_MODELS_BY_HAND, text, sizeof(text), files);
-        FeStep_Line(text, c.cx, c.bottom - 68, 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 60);
-        FeStep_Line(copyTo, c.cx, c.bottom - 32, 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 60);
+        /* (Under the card if the answers are at its foot.) */
+        FeStep_Line(text, c.cx, c.bottom + (touch ? 34 : -68), 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 60);
+        FeStep_Line(copyTo, c.cx, c.bottom + (touch ? 70 : -32), 26, FE_FONT_BOLD, FE_STEP_PALE, c.cw - 60);
     }
-    if (!ready)
+    if (touch && busy)
+        FeStep_Answers(&c, NULL, FeText(TX_MODELS_STOP));
+    else if (!touch && !ready)
     {
         const int buttons[] = {FE_BTN_B};
         const char *words[] = {FeText(busy ? TX_MODELS_STOP : needed ? TX_HINT_QUIT : TX_UPDATE_NOT_NOW)};

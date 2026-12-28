@@ -294,13 +294,14 @@ soon = Soon
 
 # The first run's step for the player's own ROM, and what can be wrong with it. {file}
 # is a file's name, {region} the code of another region's game (BPPJ), {have},
-# {total} and {size} are format.megabytes. The words in capitals are buttons.
+# {total} and {size} are format.megabytes. choose, another, try_again
+# and close are buttons (in capitals with a controller: the game does that).
 [rom]
 badge = YOUR GAME
 step = Game
 title = You need your own ROM
 why = This program comes without the original game. Choose your copy of Pokémon Pinball: Ruby & Sapphire: the American version, a .gba file.
-choose = CHOOSE THE FILE
+choose = Choose the file
 once = It is read only once. Your file is not changed or sent anywhere.
 drop = You can also drop the file on this window.
 again = The ROM is needed again
@@ -319,9 +320,9 @@ stop = Stop now?
 stop_text = What has been done is lost, and you will choose the file again. Your ROM is not touched.
 stop_yes = Stop
 stop_no = Go on
-another = CHOOSE ANOTHER
-try_again = TRY AGAIN
-close = CLOSE THE GAME
+another = Choose another
+try_again = Try again
+close = Close the game
 not_game = This is not the game
 not_game_text = “{file}” is not Pokémon Pinball: Ruby & Sapphire.
 region = It is another region's version
@@ -382,7 +383,7 @@ blue = BLUE
 console = GAME BOY COLOR
 page = RED AND BLUE
 page_back = RUBY AND SAPPHIRE
-add = ADD THE ROM
+add = Add the ROM
 add_text = To play here, add your copy of Pokémon Pinball for Game Boy Color.
 saved = SAVED GAME
 go_on = CONTINUE
@@ -392,7 +393,7 @@ unsaved = The game could not be saved: make some room. It is lost if you close t
 step = Game Boy
 offer = Do you have the Game Boy one too?
 offer_why = With your copy of Pokémon Pinball for Game Boy Color you also get the Red and Blue tables. It is optional: you can add it later in the options.
-skip = GO ON WITHOUT IT
+skip = Go on without it
 row = Game Boy tables
 row_help = Adds the Red and Blue tables with your Game Boy Color ROM, and downloads their 3D models if they are missing.
 row_help_rom = Adds the Red and Blue tables with your Game Boy Color ROM.
@@ -409,7 +410,7 @@ models_row = 3D models
 models_here = Downloaded
 models_none = To download: {size}
 models_part = {left} of {total} left
-models_get = DOWNLOAD ({size})
+models_get = Download ({size})
 
 # The first run's download of the 3D Pokémon. {file} is a file's name. {have},
 # {total} and {size} are format.megabytes.
@@ -421,9 +422,9 @@ why = The game needs them to play. They are downloaded once: {size}.
 why_both = The game needs them to play, and the Game Boy tables have their own. They are downloaded once: {size}.
 gb_title = The Game Boy Pokémon in 3D
 gb_why = They are for the Red and Blue tables, which can also be played without them in classic mode. They are downloaded once: {size}.
-download = DOWNLOAD
-go_on = GO ON DOWNLOADING
-try_again = TRY AGAIN
+download = Download
+go_on = Go on downloading
+try_again = Try again
 part_here = {have} of {total} already here
 by_hand = Without a connection, copy {file} into:
 connecting = Connecting…
@@ -458,19 +459,19 @@ unknown = It could not be checked
 unknown_why = There is no connection, or no answer about new versions right now.
 found = Version {version} is here
 found_why = You have version {version}. Your game, settings and models are kept.
-get = UPDATE ({size})
+get = Update ({size})
 page_why = This copy cannot replace itself. Download the new version from its page:
 page_why_macos = Download the new app from its page and put it in Applications in place of this one. Your game is kept.
 page_why_ios = Download the new IPA from its page and install it over this app, without deleting it: your game is kept.
-open_page = OPEN THE PAGE
+open_page = Open the page
 not_now = Not now
 downloading = Downloading the new version…
 server = The server does not have the file right now. Try again later.
 wrong = What was downloaded is not the right file, so it was not installed. Try again later.
 ready = Version {version} is ready
-restart = RESTART NOW
+restart = Restart now
 restart_why = The game closes and starts again already updated.
-install = INSTALL
+install = Install
 install_why = Android asks before installing and closes the game. Open it again afterwards.
 installing = Installing version {version}…
 refused = It was not installed

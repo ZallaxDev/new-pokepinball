@@ -47,5 +47,5 @@ void FeQuit_Draw(NxGfxTexture *out, int width, int height)
     FeDraw_BeginOver(out, width, height, width / unit, height / unit);
     FeUi_BeginFrame(width / unit, height / unit, unit, S.frames / 60.0f, 0);
     FeUi_Dialog(FeText(TX_CLOSE_QUESTION), FeText(TX_CLOSE_TEXT), FeText(TX_HINT_QUIT), FeText(TX_HINT_CANCEL),
-                gNxSettings.reduceMotion ? 1 : FeUi_Clamp01(S.frames / 18.0f));
+                false, gNxSettings.reduceMotion ? 1 : FeUi_Clamp01(S.frames / 18.0f));
 }

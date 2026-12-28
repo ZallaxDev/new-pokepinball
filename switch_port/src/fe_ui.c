@@ -268,16 +268,19 @@ void FeUi_MenuBackground(float tint)
     }
 }
 
-void FeUi_Dialog(const char *title, const char *text, const char *aWord, const char *bWord, float k)
+void FeUi_Dialog(const char *title, const char *text, const char *aWord, const char *bWord, bool loses, float k)
 {
     float e = FeUi_OutBack(FeUi_Clamp01(k), 1.4f), w = gFeUi.land ? 980 : 900, h = 420;
     float cx = gFeUi.w / 2, cy = gFeUi.h / 2, bw = 300, bh = 90, by = cy + h / 2 - 90;
     float wide = FeUi_TextWidth(text, 32, FE_FONT_BOLD), room = w - 80;
     bool keys = gFeUi.glyphs == FE_GLYPHS_KEYBOARD;
-    FeMat m = FeUi_Mul(FeUi_T(cx, cy), FeUi_TRS(0, 0, 0, .85f + .15f * e, .85f + .15f * e));
+    FeMat m;
 
     if (k <= 0)
         return;
+    if (FeUi_ByTouch())
+        h = 246 + FeUi_AnswersH((aWord != NULL) + (bWord != NULL)) + 46;
+    m = FeUi_Mul(FeUi_T(cx, cy), FeUi_TRS(0, 0, 0, .85f + .15f * e, .85f + .15f * e));
     FeUi_Rect(0, -gFeUi.above, gFeUi.w, gFeUi.above + gFeUi.h + gFeUi.below, FE_HEX(0x0a1430, .55f));
     FeUi_Flush(FE_ID, FeUi_Clamp01(k * 2));
     FeUi_Hit(FE_HIT_NONE, 0, cx, cy, gFeUi.w, gFeUi.h);
@@ -286,10 +289,15 @@ void FeUi_Dialog(const char *title, const char *text, const char *aWord, const c
                FeUi_Clamp01(k * 2));
     /* (Smaller if a language needs it; in two lines if it is much longer.) */
     if (wide > room * 1.35f)
-        FeUi_Lines(text, cx, cy - 40, room, 32, FE_HEX(0xc9d6f2, 1), 2, FeUi_Clamp01(k * 2));
+        FeUi_Lines(text, cx, cy - h / 2 + 170, room, 32, FE_HEX(0xc9d6f2, 1), 2, FeUi_Clamp01(k * 2));
     else
-        FeUi_Text(text, FE_ID, cx, cy - 20, wide > room ? 32 * room / wide : 32, FE_FONT_BOLD, FE_HEX(0xc9d6f2, 1), .5f,
+        FeUi_Text(text, FE_ID, cx, cy - h / 2 + 190, wide > room ? 32 * room / wide : 32, FE_FONT_BOLD, FE_HEX(0xc9d6f2, 1), .5f,
                   FeUi_Clamp01(k * 2));
+    if (FeUi_ByTouch())
+    {
+        FeUi_Answers(aWord, bWord, loses, cx, cy - h / 2 + 246, FeUi_AnswerW(), FeUi_Clamp01(k * 2));
+        return;
+    }
     for (int i = 0; i < 2; i++)
     {
         const char *word = i == 0 ? aWord : bWord;
@@ -643,6 +651,61 @@ void FeUi_TapButtonsAt(const int *buttons, const char *const *words, int count, 
             FeUi_Hit(FE_HIT_BUTTON, buttons[i], x + ws[i] / 2, y, ws[i] + gap, h * 1.3f);
         x += ws[i] + gap;
     }
+}
+
+#define ANSWERS_GAP (gFeUi.land ? 32.0f : 26.0f)
+
+float FeUi_AnswerW(void)
+{
+    return gFeUi.land ? 420 : 680;
+}
+
+float FeUi_AnswerH(void)
+{
+    return gFeUi.land ? 104 : 138;
+}
+
+float FeUi_AnswersH(int count)
+{
+    return gFeUi.land ? FeUi_AnswerH() : count * FeUi_AnswerH() + (count - 1) * ANSWERS_GAP;
+}
+
+void FeUi_Answer(FeAnswer look, int button, const char *word, float cx, float cy, float w, float alpha)
+{
+    const float h = FeUi_AnswerH();
+    const bool no = look == FE_ANSWER_NO, loses = look == FE_ANSWER_LOSES;
+    const FeMat m = FeUi_T(cx, cy);
+
+    if (alpha <= 0)
+        return;
+    FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 8)), w, h, h / 2, 20, FE_HEX(0x0a1430, .35f * alpha));
+    if (no)
+        FeUi_Box(m, w, h, h / 2, FE_WHITE, FE_HEX(0xe9f0fb, 1), FE_HEX(0x2c63b9, .35f), 4, alpha);
+    else
+        FeUi_Box(m, w, h, h / 2, loses ? FE_HEX(0xf0485e, 1) : FE_BLUE_TOP, loses ? FE_HEX(0xbf1730, 1) : FE_BLUE_BOTTOM,
+                 FE_WHITE, 6, alpha);
+    FeUi_TextFit(word, FE_ID, cx, cy, gFeUi.land ? 42 : 48, FE_FONT_BLACK, no ? FE_NAVY : FE_WHITE, .5f, alpha, w - 60);
+    if (alpha > .5f)
+        FeUi_Hit(FE_HIT_BUTTON, button, cx, cy, w, h + 26);
+}
+
+void FeUi_Answers(const char *yes, const char *no, bool loses, float cx, float top, float w, float alpha)
+{
+    const bool both = yes != NULL && no != NULL;
+    const float y = top + FeUi_AnswerH() / 2;
+    /* From the first to the second: beside it if wide, else under it. */
+    const float across = both && gFeUi.land ? w + ANSWERS_GAP : 0, down = both && !gFeUi.land ? FeUi_AnswerH() + ANSWERS_GAP : 0;
+
+    if (yes != NULL)
+        FeUi_Answer(loses ? FE_ANSWER_LOSES : FE_ANSWER_YES, FE_BTN_A, yes, cx + across / 2, y, w, alpha);
+    if (no != NULL)
+        FeUi_Answer(FE_ANSWER_NO, FE_BTN_B, no, cx - across / 2, y + down, w, alpha);
+}
+
+void FeUi_AnswersFloat(const char *yes, const char *no, float cx, float bottom, float alpha)
+{
+    /* (Alone, upright, each stays at its height.) */
+    FeUi_Answers(yes, no, false, cx, bottom - FeUi_AnswersH(yes != NULL ? 2 : 1), FeUi_AnswerW(), alpha);
 }
 
 void FeUi_Prompts(const int *buttons, const char *const *words, int count, float alpha)

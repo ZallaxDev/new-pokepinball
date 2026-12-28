@@ -1804,7 +1804,11 @@ static void Prompts(float alpha)
     {
         static const int kButtons[] = {FE_BTN_START};
         const char *words[] = {FeText(TX_HINT_CANCEL)};
-        FeUi_Prompts(kButtons, words, 1, alpha);
+        if (FeUi_ByTouch())
+            FeUi_Answer(FE_ANSWER_NO, FE_BTN_START, words[0], gFeUi.land ? gFeUi.w - 230 : gFeUi.w / 2,
+                        gFeUi.h - 24 - gFeUi.foot - FeUi_AnswerH() / 2, 400, alpha);
+        else
+            FeUi_Prompts(kButtons, words, 1, alpha);
         return;
     }
     {
@@ -2009,8 +2013,17 @@ void FeOptions_Touch(int phase, float px, float py)
         return;
     }
     sTouch.down = false;
-    if (sTouch.sliderRow >= 0 || sTouch.moved || S.bind >= 0)
+    if (sTouch.sliderRow >= 0 || sTouch.moved)
         return;
+    if (S.bind >= 0)
+    {
+        /* Waiting for a button: only its Cancel is tapped. */
+        FeMenuHit cancel = FeUi_HitTest(px, py);
+
+        if (cancel.kind == FE_HIT_BUTTON && cancel.index == FE_BTN_START)
+            S.bind = -1;
+        return;
+    }
     {
         FeMenuHit prompt = FeUi_HitTest(px, py);
         int i = HitAt(x, y, HIT_ROW);
@@ -2021,8 +2034,6 @@ void FeOptions_Touch(int phase, float px, float py)
                 Close();
             else if (prompt.index == FE_BTN_A && S.count > 0)
                 Change(S.row, 0, true);
-            else if (prompt.index == FE_BTN_START)
-                S.bind = -1;
             return;
         }
         if (i < 0 || sHits[i].kind == HIT_LIST || sHits[i].kind == HIT_PANEL)

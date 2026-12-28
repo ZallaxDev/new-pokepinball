@@ -1,5 +1,6 @@
 /* The card of the first run's screens: see fe_step.h. */
 #include "fe_step.h"
+#include "fe_text.h"
 #include "nx_platform.h"
 
 void FeStep_Frame(NxGfxTexture *out, int width, int height, unsigned frame, void (*draw)(void))
@@ -13,13 +14,14 @@ void FeStep_Frame(NxGfxTexture *out, int width, int height, unsigned frame, void
     FeDraw_End(out);
 }
 
-FeStepCard FeStep_Card(const char *badge, int step, const char *name, float landHeight, float portHeight)
+FeStepCard FeStep_Card(const char *badge, int step, const char *name, float landHeight, float portHeight, float below)
 {
     /* In portrait the steps and the badge are above the card, the buttons
      * below: on a 4:3 tablet the card is lower. */
-    const float above = 306, below = 130;
+    const float above = 306;
     FeStepCard c = {.cx = gFeUi.w / 2};
 
+    below = below > 0 ? below : 130;
     c.cw = gFeUi.land ? fminf(1240, gFeUi.w - 80) : 960;
     c.ch = gFeUi.land ? landHeight : fminf(portHeight, gFeUi.h - above - below);
     c.cy = gFeUi.land ? gFeUi.h / 2 + 14 + fmaxf(0, (landHeight - 720) / 2 - 10) : fmaxf(gFeUi.h / 2, above + c.ch / 2);
@@ -117,8 +119,10 @@ void FeStep_Bar(const FeStepCard *c, float y, float part, const char *left, bool
     FeUi_Text(percent, FE_ID, c->cx + bw / 2 - 4, y + 88, 34, FE_FONT_BLACK, FE_NAVY, 1, 1);
 }
 
-static void Button(int button, const char *word, float cx, float cy, float h, float size, float room)
+static void Button(int button, const char *said, float cx, float cy, float h, float size, float room)
 {
+    char capitals[128];
+    const char *word = FeText_Capitals(capitals, sizeof(capitals), said);
     const bool main = button == FE_BTN_A;
     const float side = h * .54f, g = h / 2, glyph = FeUi_GlyphWidth(button, g), gap = glyph > 0 ? h * .2f : 0;
     float text = FeUi_TextWidth(word, size, FE_FONT_BLACK), w, x;
@@ -143,12 +147,31 @@ static void Button(int button, const char *word, float cx, float cy, float h, fl
 
 void FeStep_Button(const char *word, float cx, float cy, float room)
 {
-    Button(FE_BTN_A, word, cx, cy, 108, 42, room);
+    if (FeUi_ByTouch())
+        FeUi_Answer(FE_ANSWER_YES, FE_BTN_A, word, cx, cy, fminf(FeUi_AnswerW(), room), 1);
+    else
+        Button(FE_BTN_A, word, cx, cy, 108, 42, room);
 }
 
 void FeStep_Other(const char *word, float cx, float cy, float room)
 {
     Button(FE_BTN_B, word, cx, cy, 80, 32, room);
+}
+
+float FeStep_Answers(const FeStepCard *c, const char *yes, const char *no)
+{
+    float top = c->bottom - (gFeUi.land ? 36 : 44) - FeUi_AnswersH(yes != NULL ? 2 : 1);
+
+    FeUi_Answers(yes, no, false, c->cx, top, fminf(FeUi_AnswerW(), c->cw - 80), 1);
+    return top;
+}
+
+void FeStep_Foot(const char *yes, const char *no)
+{
+    /* (On a 4:3 tablet on its side, clear of the steps, at the left.) */
+    const float cx = gFeUi.land ? fmaxf(gFeUi.w / 2, 530 + FeUi_AnswerW() + 16) : gFeUi.w / 2;
+
+    FeUi_AnswersFloat(yes, no, cx, gFeUi.h - 32 - gFeUi.foot, 1);
 }
 
 const char *FeStep_Megabytes(char out[24], uint64_t bytes)

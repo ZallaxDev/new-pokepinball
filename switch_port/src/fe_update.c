@@ -164,13 +164,14 @@ static void Draw(void)
 {
     NxUpdateStatus s = NxUpdate_Status();
     int action = Action(&s);
+    bool touch = FeUi_ByTouch(); /* (both answers are on the card then) */
     bool looking = !S.wentBack && (s.state == NX_UPDATE_LOOKING || s.state == NX_UPDATE_IDLE);
     bool coming = !S.wentBack && s.state == NX_UPDATE_COMING;
     bool ending = !S.wentBack && (s.state == NX_UPDATE_ENDING || s.state == NX_UPDATE_ASKED);
     bool failed = !S.wentBack && s.state == NX_UPDATE_FOUND && s.error != NX_GET_NO_ERROR;
     bool page = !S.wentBack && s.state == NX_UPDATE_FOUND && s.how == NX_UPDATE_BY_HAND;
     bool refused = !S.wentBack && s.state == NX_UPDATE_READY && s.refused;
-    FeStepCard c = FeStep_Card(FeText(TX_UPDATE_BADGE), 0, NULL, 720, 900);
+    FeStepCard c = FeStep_Card(FeText(TX_UPDATE_BADGE), 0, NULL, touch ? 780 : 720, touch ? 1010 : 900, touch ? 40 : 0);
     FeStepHead head = FE_HEAD_BALL;
     float part = s.total != 0 ? (float)s.have / (float)s.total : 0, y, button = c.bottom - (gFeUi.land ? 190 : 270);
     char title[160], text[400] = "", have[24], total[24], word[96];
@@ -245,28 +246,30 @@ static void Draw(void)
     }
     else if (text[0] != 0)
         FeUi_Lines(text, c.cx, y + 72, c.cw - 200, 34, FE_STEP_GREY, gFeUi.land ? 2 : 4, 1);
-    if (action == GET)
-    {
-        FeTextf(TX_UPDATE_GET, word, sizeof(word), total);
-        FeStep_Button(word, c.cx, button, c.cw - 80);
-    }
-    else if (action != TX_NONE)
-        FeStep_Button(FeText(action), c.cx, button, c.cw - 80);
-    if (page)
-        FeStep_Line(NxUpdate_Page(), c.cx, action != TX_NONE ? button + 96 : button, 32, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
-    else if (!S.wentBack && s.state == NX_UPDATE_FOUND && s.have > 0)
-    {
-        FeTextf(TX_MODELS_PART_HERE, text, sizeof(text), have, total);
-        FeStep_Line(text, c.cx, button + 84, 28, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
-    }
-    if (!S.wentBack && s.state != NX_UPDATE_ENDING)
     {
         const int buttons[] = {FE_BTN_B};
-        const char *words[] = {FeText(coming ? TX_MODELS_STOP
-                                      : s.state == NX_UPDATE_FOUND || s.state == NX_UPDATE_READY ? TX_UPDATE_NOT_NOW
-                                                                                               : TX_HINT_BACK)};
+        const char *no = S.wentBack || s.state == NX_UPDATE_ENDING ? NULL
+                         : FeText(coming ? TX_MODELS_STOP
+                                  : s.state == NX_UPDATE_FOUND || s.state == NX_UPDATE_READY ? TX_UPDATE_NOT_NOW
+                                                                                           : TX_HINT_BACK);
+        const char *yes = action == GET ? word : action != TX_NONE ? FeText(action) : NULL;
+        float under = button + 84, address = action != TX_NONE ? button + 96 : button;
 
-        FeUi_Prompts(buttons, words, 1, 1);
+        if (action == GET)
+            FeTextf(TX_UPDATE_GET, word, sizeof(word), total);
+        if (touch && (yes != NULL || no != NULL))
+            under = address = FeStep_Answers(&c, yes, no) - (gFeUi.land ? 26 : 44);
+        else if (!touch && yes != NULL)
+            FeStep_Button(yes, c.cx, button, c.cw - 80);
+        if (page)
+            FeStep_Line(NxUpdate_Page(), c.cx, address, 32, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
+        else if (!S.wentBack && s.state == NX_UPDATE_FOUND && s.have > 0)
+        {
+            FeTextf(TX_MODELS_PART_HERE, text, sizeof(text), have, total);
+            FeStep_Line(text, c.cx, under, 28, FE_FONT_BOLD, FE_STEP_GREY, c.cw - 80);
+        }
+        if (!touch && no != NULL)
+            FeUi_Prompts(buttons, &no, 1, 1);
     }
 }
 

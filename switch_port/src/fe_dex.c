@@ -760,8 +760,8 @@ void FeDex_Draw(const FeMenuState *st)
     {
         if (S.popup == 4)
             FeUi_Dialog(FeText(TX_DEX_DELETE), FeText(TX_DEX_DELETE_TEXT), FeText(TX_HINT_DELETE),
-                        FeText(TX_HINT_CANCEL), S.popupK);
+                        FeText(TX_HINT_CANCEL), true, S.popupK);
         else
-            FeUi_Dialog(FeText(TX_LINK_TITLE), FeText(TX_LINK_NO_DEX), NULL, FeText(TX_HINT_BACK), S.popupK);
+            FeUi_Dialog(FeText(TX_LINK_TITLE), FeText(TX_LINK_NO_DEX), NULL, FeText(TX_HINT_BACK), false, S.popupK);
     }
 }
