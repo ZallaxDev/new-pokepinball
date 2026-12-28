@@ -80,7 +80,7 @@ static struct
     int multiplier;   /* the end of ball bonus' (the game spends it) */
     float phaseT[8];  /* when each bonus phase started */
     int lastPhase;
-    float flyT;       /* the caught card leaves */
+    float flyT;       /* the caught banner leaves */
     uint16_t lastKeys, pressed; /* the frame's keys, and those new in it */
 
     /* the machine's backglass as the screen of the shop and the evolution
@@ -485,10 +485,11 @@ static void Scenery(const int places[PLACES], FeCol c, float darken, float alpha
 
 /* A Pokémon framed, centred on m's origin, w wide: its 3D model posed as its
  * portrait, or the portrait (a question mark in a dark frame when it is
- * unseen). live: it sways a little; since: the clock when it began to. */
-static void FramedLive(FeMat m, int species, int flag, float w, float alpha, bool live, float since)
+ * unseen). live: it sways a little; since: the clock when it began to.
+ * plain: square corners, no edge and no shadow. */
+static void FramedAs(FeMat m, int species, int flag, float w, float alpha, bool live, float since, bool plain)
 {
-    float h = w * 32 / 48, shown = 1;
+    float h = w * 32 / 48, shown = 1, radius = plain ? 0 : w * .07f;
     NxGfxTexture *tex = NULL;
     bool model = false;
     FeBox box = {0};
@@ -500,27 +501,33 @@ static void FramedLive(FeMat m, int species, int flag, float w, float alpha, boo
     if (!model && species >= 0)
         tex = Portrait(species, flag), shown = 1;
 
-    FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 12)), w, h, w * .07f, 24, FE_HEX(0x0a1a44, .3f * alpha));
+    if (!plain)
+        FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 12)), w, h, radius, 24, FE_HEX(0x0a1a44, .3f * alpha));
     if (tex == NULL && !model)
     {
-        FeUi_Box(m, w, h, w * .07f, FE_HEX(0x4a5370, 1), FE_HEX(0x141a2c, 1), FE_WHITE, 6, alpha);
+        FeUi_Box(m, w, h, radius, FE_HEX(0x4a5370, 1), FE_HEX(0x141a2c, 1), FE_WHITE, 6, alpha);
         FeUi_Text("?", m, 0, 0, h * .5f, FE_FONT_BLACK, FE_WHITE, .5f, alpha);
         return;
     }
     if (tex == NULL)
     {
         /* Being read: a few frames of white. */
-        FeUi_Box(m, w, h, w * .07f, FE_WHITE, FE_WHITE, FE_WHITE, 6, alpha);
+        FeUi_Box(m, w, h, radius, FE_WHITE, FE_WHITE, FE_WHITE, 6, alpha);
         return;
     }
     box.picture = tex;
     /* A model's picture has its first row at the bottom. */
     box.uv[0] = 0, box.uv[1] = model, box.uv[2] = 1, box.uv[3] = !model;
-    box.radius = w * .07f, box.borderWidth = 6;
+    box.radius = radius, box.borderWidth = plain ? 0 : 6;
     box.border[0] = box.border[1] = box.border[2] = box.border[3] = 1;
     FeDraw_Box(m.m, w, h, &box, alpha);
     if (shown < 1)
-        FeUi_Box(m, w, h, w * .07f, FE_WHITE, FE_WHITE, FE_WHITE, 6, alpha * (1 - shown));
+        FeUi_Box(m, w, h, radius, FE_WHITE, FE_WHITE, FE_WHITE, 6, alpha * (1 - shown));
+}
+
+static void FramedLive(FeMat m, int species, int flag, float w, float alpha, bool live, float since)
+{
+    FramedAs(m, species, flag, w, alpha, live, since, false);
 }
 
 static void Framed(FeMat m, int species, int flag, float w, float alpha)
@@ -1169,7 +1176,7 @@ static void Evo(float t, const FeBoardState *st)
  * EVOLUTION runs along it in three sizes and speeds, orange to red, lightning
  * strikes from 120, the picture turns white from 270, the screen from 300,
  * and at 360 the white lifts off what it became. */
-#define EVO_BAND 30
+#define EVO_BAND 36
 #define EVO_STRIKES 120
 #define EVO_WHITE 300
 #define EVO_REVEAL 360
@@ -1229,232 +1236,238 @@ static void Lightning(float x, float y0, float y1, int seed, float width, float 
 
 static void Rays(float x, float y, float r, float t, FeCol c, float alpha);
 
+/* The sparks around the picture (its middle at cx, cy) once the white has
+ * lifted, as the original's: a few shapes, each held some frames, white with
+ * a blue edge. */
+static void Sparks(float cx, float cy, float pw, float ph, float f)
+{
+    /* The shapes' lines, in the picture's width and height. */
+    static const float kLines[][8][2] = {
+        {{.97f, .43f}, {1.06f, .5f}, {1.14f, .72f}, {1.09f, .95f}, {1, 1.15f}, {.85f, 1.17f}, {.72f, 1.07f}, {.6f, .98f}},
+        {{.18f, .15f}, {.1f, -.05f}, {0, -.15f}, {-.08f, 0}, {-.2f, .08f}, {-.2f, .4f}, {-.1f, .55f}, {0, .55f}},
+        {{.78f, -.15f}, {.72f, .2f}, {.7f, .5f}, {.5f, .7f}, {.42f, .9f}, {.28f, 1.15f}},
+        {{.95f, .55f}, {1.12f, .75f}, {1, .95f}, {.9f, .85f}, {.72f, 1.1f}, {.6f, 1.05f}},
+        {{.78f, -.15f}, {.65f, .1f}, {.55f, .35f}, {.3f, .55f}, {.3f, 1}},
+        {{.55f, .35f}, {.65f, .65f}, {.85f, .85f}, {1, .97f}},
+        {{.25f, -.2f}, {.1f, -.08f}, {-.12f, -.02f}, {-.14f, .25f}, {-.08f, .5f}},
+        {{.65f, -.02f}, {.4f, .3f}, {.28f, .35f}, {.32f, .7f}},
+        {{.1f, .02f}, {.22f, .14f}, {.32f, .4f}, {.42f, .1f}, {.55f, .3f}, {.62f, .05f}},
+        {{-.05f, .05f}, {-.2f, .05f}, {-.2f, .4f}, {-.22f, .62f}, {-.1f, .7f}, {0, .58f}, {-.08f, .47f}, {-.2f, .52f}},
+    };
+    static const struct
+    {
+        short until; /* the evolution's frame */
+        unsigned lines;
+    } kPoses[] = {
+        {435, 1 << 0},          {439, 1 << 1}, {443, 1 << 0}, {447, 1 << 2 | 1 << 3}, {451, 1 << 4 | 1 << 5},
+        {453, 1 << 6 | 1 << 7}, {461, 1 << 1 | 1 << 8},       {465, 1 << 1},          {469, 1 << 9},
+    };
+    unsigned pose = 0;
+
+    if (f < 427 || f >= kPoses[sizeof(kPoses) / sizeof(kPoses[0]) - 1].until)
+        return;
+    while (f >= kPoses[pose].until)
+        pose++;
+    for (int pass = 0; pass < 2; pass++)
+        for (unsigned l = 0; l < sizeof(kLines) / sizeof(kLines[0]); l++)
+            if (kPoses[pose].lines >> l & 1)
+            {
+                float x = 0, y = 0;
+
+                for (int i = 0; i < 8 && (i == 0 || kLines[l][i][0] != 0 || kLines[l][i][1] != 0); i++)
+                {
+                    float nx = cx + (kLines[l][i][0] - .5f) * pw, ny = cy + (kLines[l][i][1] - .5f) * ph;
+
+                    if (i > 0)
+                    {
+                        /* Each stretch is bent, so that they crackle. */
+                        float bend = (Hash((int)l * 31 + i * 7) - .5f) * .7f;
+                        float mx = (x + nx) / 2 + (ny - y) * bend, my = (y + ny) / 2 - (nx - x) * bend;
+                        float w = pass == 0 ? pw * .055f : pw * .022f;
+                        FeCol c = pass == 0 ? FE_HEX(0x1c34c8, 1) : FE_WHITE;
+
+                        FeUi_Line(x, y, mx, my, w, c);
+                        FeUi_Line(mx, my, nx, ny, w, c);
+                    }
+                    x = nx, y = ny;
+                }
+            }
+    FeUi_Flush(FE_ID, 1);
+}
+
 static void Evolving(float t, const FeBoardState *st, bool gone)
 {
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land, f = (float)st->timer;
-    float cx = W / 2, cy = land ? H * .5f : H * .44f, bh = land ? 620 : 700, pw = land ? 460 : 520;
+    float cx = W / 2, cy = land ? H * .5f : H * .44f, pw = land ? 460 : 520, ph = pw * 32 / 48, edge = 10;
+    /* (The band where the banner's will be: Caught.) */
+    float top = cy - ph / 2 - 56, bottom = cy + ph * .75f, bh = bottom - top, mid = (top + bottom) / 2;
+    bool after = f >= EVO_REVEAL; /* the picture is of what it became */
+    float a = (Still() ? FeUi_Clamp01(f / 30) : 1) * (after && gone ? 1 - FeUi_Tw(S.clock, S.goneT, .25f) : 1);
     float leave = gone ? 1 - FeUi_Tw(S.clock, S.goneT, .25f) : 1;
     float white = f < EVO_WHITE    ? 0
                   : f < EVO_REVEAL ? FeUi_Clamp01((f - EVO_WHITE) / 16)
                                    : FeUi_Clamp01(1 - (f - EVO_REVEAL) / 56);
-    FeMat skew = SkewY(cx, Still() ? 0 : -4);
+    NxGfxTexture *early;
+    float shown;
 
-    FeUi_Rect(0, 0, W, H, FE_HEX(0x0a1430, .55f));
-    FeUi_Flush(FE_ID, FeUi_Clamp01(f / 30) * leave);
-    if (f < EVO_REVEAL)
+    (void)t;
+    /* What it becomes is read by the time the white lifts. */
+    if (gNxSettings.pokemon3d)
+        FeCardModel_Want(st->evolving.to, (int)(pw * S.unit + .5f), false, false, 0, false, 1, &early, &shown);
+    if (!after)
     {
-        NxGfxTexture *early;
-        float shown;
+        /* Over the lit table: the band goes across from left to right, a
+         * column a frame, as the original's. */
+        float to = Still() ? 1 : floorf(FeUi_Clamp(f - EVO_BAND + 1, 0, 30)) / 30;
 
-        float in = Still() ? 1 : FeUi_InOut(FeUi_Clamp01((f - EVO_BAND) / 34)), a = Still() ? FeUi_Clamp01(f / 30) : 1;
-        float x0 = -W * .05f, right = x0 + W * 1.1f * in;
-        /* Towards the change everything quickens: 0 at 150, 1 at the white. */
-        float rush = FeUi_Clamp01((f - 150) / 150);
-
-        /* What it will be is read by the time its silhouette flicks in. */
-        if (gNxSettings.pokemon3d)
-            FeCardModel_Want(st->evolving.to, (int)(pw * S.unit + .5f), false, false, 0, true, .55f, &early, &shown);
-
-        /* The band, the light of the change rising in its middle. */
-        FeUi_Rect(x0, cy - bh / 2, right - x0, bh, FE_HEX(0x08060a, .96f));
-        FeUi_Flush(skew, a);
-        if (rush > 0)
+        if (to > 0)
         {
-            FeCol mid = FE_HEX(0xff7a1c, .42f * rush), off = FE_HEX(0xff3a0c, 0);
-            FeUi_Quad4(x0, cy - bh / 2, right, cy - bh / 2, right, cy, x0, cy, off, off, mid, mid);
-            FeUi_Quad4(x0, cy, right, cy, right, cy + bh / 2, x0, cy + bh / 2, mid, mid, off, off);
-            FeUi_Flush(skew, a);
+            FeUi_Rect(0, top, W * to, bh, FE_HEX(0x000000, 1));
+            FeUi_Flush(FE_ID, a);
         }
 
-        /* The words: the far ones small, slow and dark, behind the Pokémon. */
+        /* The words run across it: the far ones small, slow and dark. */
         {
             static const struct
             {
                 float from, y, size, speed; /* y and size in the band's height */
                 unsigned c, edge;
             } kRows[] = {
-                {90, -.1f, .085f, 340, 0xb81a22, 0x4a0810}, {96, .11f, .085f, 340, 0xb81a22, 0x4a0810},
-                {80, -.25f, .14f, 560, 0xf03a1c, 0x7a1408}, {100, .25f, .14f, 560, 0xf03a1c, 0x7a1408},
-                {60, -.455f, .235f, 840, 0xff8412, 0xb83a00}, {120, .455f, .235f, 840, 0xff8412, 0xb83a00},
+                {90, 0, .1f, 270, 0xa81418, 0x4a0810},       {80, -.24f, .15f, 540, 0xf03a1c, 0x7a1408},
+                {100, .24f, .15f, 540, 0xf03a1c, 0x7a1408},  {60, -.5f, .24f, 810, 0xff8412, 0xb83a00},
+                {120, .5f, .24f, 810, 0xff8412, 0xb83a00},
             };
 
             for (unsigned i = 0; i < sizeof(kRows) / sizeof(kRows[0]); i++)
-                EvoWords(f, kRows[i].from - 25, cy + kRows[i].y * bh, kRows[i].size * bh, kRows[i].speed * (land ? 1 : .8f),
-                         FE_HEX(kRows[i].c, 1), FE_HEX(kRows[i].edge, 1), skew, a);
+                EvoWords(f, kRows[i].from, mid + kRows[i].y * bh, kRows[i].size * bh, kRows[i].speed, FE_HEX(kRows[i].c, 1),
+                         FE_HEX(kRows[i].edge, 1), FE_ID, a);
         }
 
-        /* Lightning down the band, beside the Pokémon, now and then on it. */
-        if (f > EVO_STRIKES - 20 && !Still())
-            for (int lane = 0; lane < 3; lane++)
-            {
-                int every = lane == 2 ? 46 : 31, n = (int)(f + lane * 13) / every;
-                float age = fmodf(f + lane * 13, (float)every) / 15;
-                float x = lane == 2 ? cx + (Hash(n * 5) - .5f) * pw * .8f
-                                    : cx + (lane ? 1 : -1) * (pw * .62f + Hash(n * 3 + lane) * (W * .5f - pw * .62f) * .85f);
-
-                if (age < 1 && (lane < 2 || f > 180))
-                    Lightning(x, cy - bh * .5f, cy + bh * .42f, n * 17 + lane, land ? 12 : 10,
-                              (fmodf(age * 3, 1) < .75f ? 1 : .35f) * (1 - age * age));
-            }
-
-        /* The Pokémon: its light, and its picture flicking to what it will
-         * be, faster and faster, until both are white. */
+        /* Lightning down the band, on one side of the Pokémon, then the other. */
+        if (f > EVO_STRIKES && !Still())
         {
-            float pop = Still() ? 1 : FeUi_OutBack(FeUi_Clamp01((f - 8) / 26), 1.6f), appear = FeUi_Clamp01((f - 4) / 14);
-            float pulse = Still() ? 0 : sinf(rush * rush * 60) * .5f + .5f;
-            float s = pop * (1 + .08f * rush * pulse + .25f * FeUi_Clamp01((f - 285) / 30));
-            float turns = rush * rush * 11, blank = .18f * rush * pulse;
-            bool next = !Still() && rush > 0 && rush < 1 && fmodf(turns, 1) > .5f;
-            float shake = Still() ? 0 : rush * 7;
-            FeMat m = FeUi_TRS(cx + sinf(f * 2.3f) * shake, cy + cosf(f * 3.1f) * shake, 0, s, s);
+            int n = (int)(f - EVO_STRIKES) / 35;
+            float age = fmodf(f - EVO_STRIKES, 35) / 20;
+            float x = cx + (n % 2 ? 1 : -1) * (pw * .62f + Hash(n * 3) * (W * .5f - pw * .62f) * .7f);
 
-            if (rush > 0 && !Still())
-            {
-                Glow(cx, cy, pw * (.75f + .7f * rush + .1f * pulse), FE_HEX(0xffd98a, .75f * rush));
-                FeUi_Flush(FE_ID, 1);
-                /* Sparks drawn into it. */
-                for (int i = 0; i < 26; i++)
-                {
-                    float k = fmodf(Hash(i + 11) + f / 60 * (1.1f + Hash(i) * .8f), 1), an = Hash(i + 40) * 2 * FE_PI;
-                    float r = pw * (1.5f * (1 - k * k) + .2f), r2 = r + 46 * (1 - k) + 14;
-
-                    FeUi_Line(cx + cosf(an) * r, cy + sinf(an) * r * .75f, cx + cosf(an) * r2, cy + sinf(an) * r2 * .75f, 6,
-                              FeUi_A(i % 3 ? FE_YELLOW : FE_WHITE, rush * FeUi_Clamp01(k * 4)));
-                }
-                FeUi_Flush(FE_ID, 1);
-            }
-            Framed(m, next ? st->evolving.to : st->evolving.from, next ? 1 : 4, pw, appear * a);
-            blank = fmaxf(blank, next ? .2f : 0);
-            blank = fmaxf(blank, FeUi_Clamp01((f - 262) / 36));
-            FeUi_Box(m, pw, pw * 32 / 48, pw * .07f, FE_WHITE, FE_WHITE, FE_WHITE, 0, blank * appear * a);
+            if (age < 1)
+                Lightning(x, top, bottom, n * 17, land ? 12 : 10, fmodf(age * 3, 1) < .75f ? 1 : .35f);
         }
     }
-    else
+
+    /* The Pokémon in a plain frame, which stays where it is from the first
+     * frame to the banner's last: it turns white, and behind the white screen
+     * becomes the other one. The banner's band then comes in behind it. */
+    FeUi_Rect(cx - pw / 2 - edge, cy - ph / 2 - edge, pw + 2 * edge, ph + 2 * edge, FE_HEX(0x101018, 1));
+    FeUi_Flush(FE_ID, a);
+    FramedAs(FeUi_T(cx, cy), after ? st->evolving.to : st->evolving.from, DEX_CAUGHT, pw, a, false, 0, true);
+    if (!after)
     {
-        /* What it became: out of the white, in a burst of light. */
-        float k = f - EVO_REVEAL, s = Still() ? 1 : 1.25f - .25f * FeUi_OutCubic(FeUi_Clamp01(k / 40));
-        float bob = Still() ? 0 : sinf(S.clock * 2) * 8;
-
-        Rays(cx, cy, fmaxf(W, H) * .8f, t, FE_HEX(0xffe27a, .5f), FeUi_Clamp01(k / 30) * leave);
-        Glow(cx, cy, pw * 1.15f, FE_HEX(0xfff3c4, .8f));
-        FeUi_Flush(FE_ID, leave);
-        Framed(FeUi_TRS(cx, cy + bob, 0, s, s), st->evolving.to, 4, pw, leave);
-        if (S.lastPhase < 0 && k > 18)
-        {
-            S.lastPhase = 1;
-            if (!Still())
-                Burst(cx, cy, 34, FE_YELLOW, 620), Burst(cx, cy, 18, FE_WHITE, 420);
-        }
-        DrawBursts();
+        FeUi_Rect(cx - pw / 2, cy - ph / 2, pw, ph, FE_WHITE);
+        FeUi_Flush(FE_ID, a * FeUi_Clamp01((f - 270) / 30));
     }
+    else if (!gone && !Still())
+        Sparks(cx, cy, pw, ph, f);
     if (white > 0)
     {
         FeUi_Rect(0, 0, W, H, FE_WHITE);
-        FeUi_Flush(FE_ID, white);
+        FeUi_Flush(FE_ID, white * leave);
     }
 }
 
 /* ---------- "caught!" ---------- */
 
-#define CAUGHT_FLY .7f
+#define CAUGHT_FLY 1.0f /* the last letter has left */
 
+/* s in capitals (ASCII's and Latin-1's; other letters as they are). */
+static void Capitals(const char *s, char *out, int size)
+{
+    int i = 0;
+
+    for (; s[i] && i < size - 1; i++)
+    {
+        unsigned char c = (unsigned char)s[i], before = i ? (unsigned char)s[i - 1] : 0;
+        bool latin = before == 0xc3 && c >= 0xa0 && c <= 0xbe && c != 0xb7;
+        out[i] = (char)((c >= 'a' && c <= 'z') || latin ? c - 32 : c);
+    }
+    out[i] = 0;
+}
+
+/* One row of it, as the original's: capitals that slide in from the right one
+ * after the other (the first after `first` frames) and leave to the left. in:
+ * frames since it began; out: since it leaves, below 0 before that. */
+static void CaughtRow(const char *s, float y, float size, float in, float out, int first)
+{
+    char c[48][5];
+    int n = Chars(s, c, 48);
+    float W = gFeUi.w, gap = size * .1f, w = 0, x;
+
+    for (int i = 0; i < n; i++)
+        w += FeUi_TextWidth(c[i], size, FE_FONT_BLACK) + (i ? gap : 0);
+    if (w > W * .92f)
+        size *= W * .92f / w, gap *= W * .92f / w, w = W * .92f;
+    x = (W - w) / 2;
+    for (int i = 0; i < n; i++)
+    {
+        /* The game's own pace: 12% of what is left, each frame. */
+        float wide = FeUi_TextWidth(c[i], size, FE_FONT_BLACK);
+        float k = fmaxf(0, in - (first + i) * 2), o = fmaxf(0, out - (first + i) * 2);
+        float slide = Still() ? 0 : W * powf(.88f, k) - W * 1.25f * (1 - powf(.88f, o));
+
+        if (x + slide < W && x + wide + slide > 0)
+            FeUi_Title(c[i], FE_ID, x + slide, y, size, 0, Still() ? FeUi_Clamp01(in / 18) * (1 - FeUi_Clamp01(out / 18)) : 1);
+        x += wide + gap;
+    }
+}
+
+/* Over the lit table, as the original has it: a dark see-through band, the
+ * Pokémon's picture in a plain frame, and its name in large letters. */
 static void Caught(float t, const FeBoardState *st, bool gone)
 {
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
-    float cx = W / 2, cy = land ? H * .5f : H * .44f, cw = land ? 1180 : 960, chh = land ? 520 : 760;
-    /* The game slides its banner out from frame 156: the card flies then. */
-    bool leaving = gone || st->timer > 155;
-    float open = Still() ? FeUi_Clamp01(t / .3f) : FeUi_OutCubic(FeUi_Tw(t, .15f, .7f));
-    float fly, e, counterX = W - (land ? 180 : 150), counterY = TopY();
-    int count = st->caught.caughtCount + (st->caught.evolution ? 0 : 1);
-    char buf[160];
+    float cx = W / 2, cy = land ? H * .5f : H * .44f; /* (where the evolution leaves its picture) */
+    float pw = land ? 460 : 520, ph = pw * 32 / 48, size = land ? 104 : 100, edge = 10;
+    /* The band ends a little under the picture; the letters are below it. */
+    float top = cy - ph / 2 - 56, bottom = cy + ph * .75f, y1 = bottom + size * .58f, y2 = y1 + size, y3 = y2 + size * .76f;
+    float in = t * 60, out, from, to, a;
+    char name[96], number[96];
 
-    if (st->caught.evolution && !Still())
-        t += .14f, open = FeUi_OutCubic(FeUi_Tw(t, .15f, .7f)); /* straight from the evolution's light */
-    if (leaving && S.flyT == 0)
+    /* The game slides its letters out from frame 156. */
+    if ((gone || st->timer > 155) && S.flyT == 0)
         S.flyT = S.clock;
-    fly = S.flyT > 0 ? FeUi_Clamp01((S.clock - S.flyT) / CAUGHT_FLY) : 0;
-    e = FeUi_InOut(fly);
+    out = S.flyT > 0 ? (S.clock - S.flyT) * 60 : -1;
+    /* The band goes across from left to right in the original's 30 columns,
+     * one a frame, and is taken away the same way; the picture stays until
+     * all of it has gone. */
+    to = floorf(FeUi_Clamp(in + 1, 0, 30)) / 30, from = floorf(FeUi_Clamp(out - 3, 0, 30)) / 30;
+    a = out < 34 ? 1 : 0;
+    if (Still())
+        to = 1, from = 0, a = FeUi_Clamp01(in / 18) * (1 - FeUi_Clamp01((out - 16) / 18));
+
+    if (to > from)
     {
-        /* The board darkens a little under the card. */
-        float a = .55f * (st->caught.evolution ? 1 : FeUi_Clamp01(t / .3f)) * (1 - e); /* dark already if it evolved */
-        FeUi_Rect(0, 0, W, H, FE_HEX(0x0a1430, a));
-        FeUi_Flush(FE_ID, 1);
+        FeUi_Rect(W * from, top, W * (to - from), bottom - top, FE_HEX(0x000000, .52f));
+        FeUi_Flush(FE_ID, a);
     }
-    if (!st->caught.evolution)
+    if (st->caught.evolution && out < 0)
+        a = 1; /* (Evolving has left the picture there.) */
+    FeUi_Rect(cx - pw / 2 - edge, cy - ph / 2 - edge, pw + 2 * edge, ph + 2 * edge, FE_HEX(0x101018, 1));
+    FeUi_Flush(FE_ID, a);
+    FramedAs(FeUi_T(cx, cy), st->caught.species, DEX_CAUGHT, pw, a, true, S.t0, true);
+
+    Capitals(FeDex_Name(st->caught.species), name, sizeof(name));
+    CaughtRow(name, y1, size, in, out, 0);
+    CaughtRow(st->caught.evolution ? FeText(TX_EVOLUTION_DONE) : FeText(TX_CAUGHT_TITLE), y2, size * .8f, in, out, 10);
+    /* Small, once the letters are in: what the Pokédex says of it. */
+    FeTextf(TX_CAUGHT_NUMBER, number, sizeof(number), FeDex_Number(st->caught.species));
     {
-        /* The caught count, top right: it takes the card in. */
-        float bump = fly >= 1 ? sinf(FeUi_Tw(S.clock, S.flyT + CAUGHT_FLY, .5f) * FE_PI) * .25f : 0;
-        float pop = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, .1f, .5f), 1.8f);
-        FeMat m = FeUi_Mul(FeUi_T(counterX, counterY), FeUi_TRS(0, 0, 0, pop + bump, pop + bump));
-        float a = FeUi_Clamp01(t / .3f) * (1 - FeUi_Tw(S.clock, S.flyT + CAUGHT_FLY + .9f, .4f) * (S.flyT > 0));
+        const char *line = st->caught.newInDex ? FeText(TX_CAUGHT_NEW) : number;
+        FeCol c = st->caught.newInDex ? FE_YELLOW : FE_WHITE, n = FE_NAVY;
+        FeTextStyle style = {FE_FONT_BLACK, FeUi_FitSize(line, W * .9f, 40, FE_FONT_BLACK), {c.r, c.g, c.b, 1}, {n.r, n.g, n.b, 1}, .16f,
+                             {0}, {0}, 0, .5f, 0};
 
-        FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 8)), 200, 86, 43, 20, FE_HEX(0x000000, .35f * a));
-        FeUi_Box(m, 200, 86, 43, FE_NAVY, FE_NAVY, FE_WHITE, 5, a);
-        FeUi_Pokeball(FeUi_Mul(m, FeUi_T(-50, 0)), 28, a);
-        snprintf(buf, sizeof(buf), "%d", fly >= 1 ? count : count - 1);
-        FeUi_Text(buf, m, 32, 0, 46, FE_FONT_BLACK, FE_WHITE, .5f, a);
-        if (fly >= 1 && S.clock - S.flyT - CAUGHT_FLY < 1 / 60.0f)
-            Burst(counterX, counterY, 16, FE_YELLOW, 140);
+        FeDraw_Text(line, FE_ID.m, cx, y3, &style, FeUi_Clamp01((in - 60) / 12) * (1 - FeUi_Clamp01(out / 10)));
     }
-    if (fly < 1)
-    {
-        float tx = st->caught.evolution ? cx : counterX, ty = st->caught.evolution ? cy - 300 : counterY;
-        float s = FeUi_Lerp(.2f + .8f * open, .06f, e), a = (st->caught.evolution ? 1 - e : 1 - e * .6f) * FeUi_Clamp01(t * 6);
-        FeMat m = FeUi_Mul(FeUi_T(FeUi_Lerp(cx, tx, e), FeUi_Lerp(cy, ty, e)), FeUi_TRS(0, 0, 0, s, s));
-        float px = land ? -cw * .25f : 0, py = land ? 0 : -chh * .2f, tx0 = land ? -cw * .02f : -cw * .42f, ty0 = land ? -110 : chh * .09f;
-        int sp = st->caught.species;
-
-        if (t < .65f && !Still())
-        {
-            /* The flash as it opens. */
-            float k = FeUi_Tw(t, .15f, .5f);
-            FeUi_Rect(0, 0, W, H, FE_HEX(0xffffff, .9f * sinf(k * FE_PI)));
-            FeUi_Flush(FE_ID, 1);
-        }
-        FeUi_Shadow(FeUi_Mul(m, FeUi_T(0, 24)), cw, chh, 60, 50, FE_HEX(0x000000, .5f * a));
-        FeUi_Box(m, cw, chh, 56, FE_WHITE, FE_HEX(0xe9f0fb, 1), FE_YELLOW, 8, a);
-        {
-            /* Rays turning behind the Pokémon. */
-            float rot = Still() ? 0 : S.clock * .2f;
-            for (int i = 0; i < 22; i++)
-            {
-                float a0 = rot + i * 2 * FE_PI / 22, a1 = a0 + FE_PI / 22, r = land ? 360 : 340;
-                FeUi_V(px, py, FE_HEX(0xffcf1f, .32f));
-                FeUi_V(px + cosf(a0) * r, py + sinf(a0) * r, FE_HEX(0xffcf1f, 0));
-                FeUi_V(px + cosf(a1) * r, py + sinf(a1) * r, FE_HEX(0xffcf1f, 0));
-            }
-            FeUi_Flush(m, a);
-        }
-        FramedLive(FeUi_Mul(m, FeUi_T(px, py + (Still() ? 0 : sinf(S.clock * 2) * 8))), sp, 4, land ? 420 : 480, a,
-                   true, S.t0);
-        {
-            float align = 0;
-            float x = tx0, y = ty0, room = land ? cw / 2 - tx0 - 50 : cw - 80;
-
-            if (!land)
-                x = 0, align = .5f;
-            FeUi_TextFit(st->caught.evolution ? FeText(TX_EVOLUTION_DONE) : FeText(TX_CAUGHT_TITLE), m, x, y, 34,
-                         FE_FONT_BLACK, FE_BLUE_BOTTOM, align, a, room);
-            FeUi_TextFit(FeDex_Name(sp), m, x, y + 84, 92, FE_FONT_BLACK, FE_NAVY, align, a, room);
-            FeTextf(TX_CAUGHT_NUMBER, buf, sizeof(buf), FeDex_Number(sp));
-            FeUi_TextFit(buf, m, x, y + 164, 32, FE_FONT_BOLD, FE_HEX(0x6a7593, 1), align, a, room);
-            if (st->caught.newInDex)
-            {
-                /* NEW IN THE POKÉDEX: springs in. */
-                float k = Still() ? 1 : FeUi_OutBack(FeUi_Tw(t, .75f, .5f), 1.8f);
-                const char *s = FeText(TX_CAUGHT_NEW);
-                float size = FeUi_FitSize(s, room - 60, 32, FE_FONT_BLACK), bw = FeUi_TextWidth(s, size, FE_FONT_BLACK) + 60;
-                FeMat bm = FeUi_Mul(m, FeUi_Mul(FeUi_T(x + bw * (.5f - align) - (1 - k) * 60, y + 250), FeUi_TRS(0, 0, 0, .6f + .4f * k, .6f + .4f * k)));
-
-                FeUi_Box(bm, bw, 64, 20, FE_RED, FE_RED, FE_HEX(0, 0), 0, a * FeUi_Clamp01(k * 2));
-                FeUi_Text(s, bm, 0, 0, size, FE_FONT_BLACK, FE_WHITE, .5f, a * FeUi_Clamp01(k * 2));
-            }
-        }
-        if (t > .15f && t < .15f + 1 / 60.0f)
-            Burst(cx, cy, 24, FE_YELLOW, 420);
-    }
-    DrawBursts();
 }
 
 /* ---------- the ball saved ---------- */
@@ -2866,7 +2879,7 @@ static float Outro(int screen)
     case FE_BOARD_EVOLVING:
         return .25f;
     case FE_BOARD_CAUGHT:
-        return CAUGHT_FLY + 1.3f;
+        return CAUGHT_FLY;
     case FE_BOARD_EVO:
         return .7f;
     case FE_BOARD_BANNER:

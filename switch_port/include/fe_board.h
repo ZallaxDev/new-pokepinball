@@ -109,7 +109,6 @@ typedef struct
         int species;    /* the Pokémon caught */
         bool evolution; /* it evolved, not caught */
         bool newInDex;
-        int caughtCount; /* before this one */
     } caught;
     struct
     {

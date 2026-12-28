@@ -1133,7 +1133,6 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->caught.species = Species(g->currentSpecies);
         out->caught.evolution = g->captureState != MON_CAPTURE_SPECIAL_STATE_CAPTURE_CUTSCENE;
         out->caught.newInDex = sCaughtSpecies == g->currentSpecies && sCaughtNew;
-        out->caught.caughtCount = g->caughtMonCount;
     }
     else if (g->boardState == MAIN_BOARD_STATE_TRAVEL_MODE
              && g->boardSubState == TRAVEL_SUBSTATE_CONFIRMATION_AND_TRAVEL_CUTSCENE)
