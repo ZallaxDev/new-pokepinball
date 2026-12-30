@@ -2387,7 +2387,7 @@ static void Present(const uint16_t *frame, bool dump)
             if (FeQuit_IsOpen())
                 FeQuit_Draw(sOut, sWidth, sHeight);
             NxGfx_SetTarget(sOut, NULL);
-            NxTouch_Draw(sWidth, sHeight);
+            NxTouch_Draw(sOut, sWidth, sHeight);
         }
         NxGfx_Mark(NX_TABLE_MARK_MENUS);
         {

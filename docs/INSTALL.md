@@ -120,7 +120,8 @@ any button. The first game has a short guide.
 | Pause | Start (+, Menu, Options) | Enter | the button on the screen |
 
 - The touch controls are on from the start on Android and iOS. On the Switch, in handheld mode, turn them on
-  in Options > Controls.
+  in Options > Controls. **Touch buttons**, below it, has them show on the table: faint (from the
+  start) or outlined; **Button transparency** sets how much of the table shows through the outlined ones.
 - The letters are a QWERTY keyboard's. On another layout the keys are the ones in the same places, and
   the game shows their letters.
 - On a handheld PC or Android console with A on the right, if A and B answer the wrong way round,

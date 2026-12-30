@@ -53,6 +53,8 @@ enum
 void FeGuide_Frame(const FeGuideGame *game);
 /* The game waits for the player (a step on screen). */
 bool FeGuide_Holds(void);
+/* A card of it is on the screen, with its own marks for the finger. */
+bool FeGuide_Shows(void);
 /* Each game frame after FeGuide_Frame, and each frame it holds: the inputs
  * the keys of this frame press (FE_GUIDE_*). */
 void FeGuide_Pressed(unsigned inputs);

@@ -127,6 +127,8 @@ static const Choice kRumble[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_RUMBLE_LOW, NUL
 static const Choice kBloom[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_BLOOM_LOW, NULL}, {TX_OPT_BLOOM_HIGH, NULL}, END};
 static const Choice kBlur[] = {{TX_OPTIONS_OFF, NULL}, {TX_OPT_BLUR_SOFT, NULL}, {TX_OPT_BLUR_STRONG, NULL}, END};
 #endif
+/* (NX_TOUCH_*, in its order) */
+static const Choice kTouchLook[] = {{TX_OPT_TOUCH_LOOK_FAINT, NULL}, {TX_OPT_TOUCH_LOOK_OUTLINED, NULL}, END};
 static const Choice kGrade[] = {{TX_OPT_COLOUR_NEUTRAL, NULL}, {TX_OPT_COLOUR_VIVID, NULL}, {TX_OPT_COLOUR_WARM, NULL},
                                 {TX_OPT_COLOUR_COOL, NULL}, END};
 /* (nx_classic_look.h's, in its order) */
@@ -200,6 +202,8 @@ static const Opt kControls[] = {
      TAG_NONE, ONLY_PAD},
 #endif
     TOGGLE(TX_OPT_TOUCH, TX_OPT_TOUCH_HELP, touch, TAG_NONE),
+    CHOICE(OPT_SEG, TX_OPT_TOUCH_LOOK, TX_OPT_TOUCH_LOOK_HELP, touchLook, kTouchLook, TAG_NEW),
+    SLIDER(TX_OPT_TOUCH_CLEAR, TX_OPT_TOUCH_CLEAR_HELP, touchClear, 0, NX_TOUCH_CLEAR_MAX, 10, Percent, TAG_NEW),
     CHOICE(OPT_SEG, TX_OPT_RUMBLE, TX_OPT_RUMBLE_HELP, rumble, kRumble, TAG_NEW),
 };
 
@@ -563,7 +567,8 @@ static void ResetLook(void)
     gNxSettings.resolution = keep.resolution;
     gNxSettings.screenWidth = keep.screenWidth, gNxSettings.screenHeight = keep.screenHeight;
     gNxSettings.fullscreen = keep.fullscreen, gNxSettings.orientation = keep.orientation;
-    gNxSettings.touch = keep.touch, gNxSettings.rumble = keep.rumble;
+    gNxSettings.touch = keep.touch, gNxSettings.touchLook = keep.touchLook;
+    gNxSettings.touchClear = keep.touchClear, gNxSettings.rumble = keep.rumble;
     gNxSettings.classic = keep.classic, gNxSettings.classicScale = keep.classicScale;
     gNxSettings.volume = keep.volume, gNxSettings.uiVolume = keep.uiVolume;
     gNxSettings.classicMusic = keep.classicMusic;

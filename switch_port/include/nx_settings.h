@@ -31,6 +31,8 @@ enum { NX_BG_BLACK, NX_BG_ARCADE, NX_BG_BEACH, NX_BG_NIGHT, NX_BG_NEON, NX_BG_TR
 enum { NX_BLUR_OFF, NX_BLUR_SOFT, NX_BLUR_STRONG, NX_BLUR_COUNT };
 /* The Switch in handheld: the picture turns with the console (Auto), or not. */
 enum { NX_ORIENT_AUTO, NX_ORIENT_LANDSCAPE, NX_ORIENT_PORTRAIT, NX_ORIENT_COUNT };
+enum { NX_TOUCH_FAINT, NX_TOUCH_OUTLINED, NX_TOUCH_LOOK_COUNT };
+#define NX_TOUCH_CLEAR_MAX 90 /* some of them always shows */
 enum { NX_GRADE_NEUTRAL, NX_GRADE_VIVID, NX_GRADE_WARM, NX_GRADE_COOL, NX_GRADE_COUNT };
 
 typedef struct
@@ -60,8 +62,9 @@ typedef struct
     /* Scene */
     int background, roomBlur, backbox, cabinetScreen, glass, vignette, grade;
     /* Touch controls (nx_touch.c): on by default on Android; on a PC the
-     * mouse then acts as a finger. */
-    int touch;
+     * mouse then acts as a finger. And how its buttons show on a table, and
+     * how transparent, in % (not NX_TOUCH_FAINT's). */
+    int touch, touchLook, touchClear;
     /* A controller whose A and B, X and Y come the other way round: a console
      * laid out as Nintendo's that names its buttons by their letters. */
     int swapButtons;

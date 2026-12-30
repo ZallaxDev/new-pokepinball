@@ -22,6 +22,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "nx_gfx.h"
+
 /* A board under the finger. The width has three parts: NX_TOUCH_SIDE of it at
  * each edge, and the middle. The flippers' zones are the sides below
  * NxTouch_FlipperTop, where the thumbs rest; a phone on its side is short,
@@ -79,8 +81,9 @@ uint16_t NxTouch_Keys(void);
 /* Always (0, 0): no button is in the top right corner since the pause went
  * to the bottom centre. Kept for what still asks (the HUD, the bonus clock). */
 void NxTouch_CornerSize(float *width, float *height);
-/* The buttons and pad over the picture (the current target, width x height). */
-void NxTouch_Draw(int width, int height);
+/* The buttons and pad over the picture out, the current target, width x height
+ * (as the option touchLook has them, NX_TOUCH_*). */
+void NxTouch_Draw(NxGfxTexture *out, int width, int height);
 
 /* ── The deck ─────────────────────────────────────────────────────────────
  * A screen half folded (nx_fold.h) has its lower half for the controls

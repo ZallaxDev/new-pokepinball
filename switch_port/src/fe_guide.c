@@ -221,6 +221,11 @@ bool FeGuide_Holds(void)
     return G.holding;
 }
 
+bool FeGuide_Shows(void)
+{
+    return G.inGame && (G.showing || G.clock - G.outT <= .25f);
+}
+
 void FeGuide_Pressed(unsigned inputs)
 {
     unsigned pressed = G.lastKnown ? inputs & ~G.last : 0;
