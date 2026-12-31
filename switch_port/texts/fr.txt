@@ -177,6 +177,7 @@ speed_up = Accélérer
 [over]
 final_score = SCORE FINAL
 caught = {count} attrapés
+cheats = Triches activées : pas de record
 high_score = NOUVEAU RECORD ! · N° {rank} SUR {table}
 
 [stage]
@@ -731,6 +732,49 @@ not_yet = Pas encore
 done = Fait
 hand_usual = La main habituelle
 hand_generation = Génération {number}
+
+[ereader]
+menu = EXTRAS
+title = e-Reader
+swipe = Passer
+waiting = Passez une carte
+reading = Lecture…
+card_read = Carte lue !
+ready = Active dans les nouvelles parties
+turn_off = Désactiver
+play = Jouer
+bonus_stage = Niveau bonus
+bonus_stage_help = Jouez à l'un des six niveaux bonus, à la vitesse de bille de votre choix.
+special_guests = Invités spéciaux
+special_guests_help = Le prochain Pokémon à capturer est un invité : Germignon, Héricendre, Kaiminus ou Ptéra.
+ruins = Ruines
+ruins_help = Une nouvelle partie commence dans les Ruines.
+dx_mode = Mode DX
+dx_mode_help = Commencez avec une Master Ball, neuf billes, 99 pièces, et Pikachu et Pichu chargés des deux côtés.
+rate_up = Plus de Pokémon rares
+rate_up_help = Les Pokémon rares apparaissent environ deux fois plus souvent.
+cheats = Triches
+turn_on = Activer
+all_off = Tout désactiver
+no_score = Pas de record avec les triches
+enter_code = Entrez un code
+code_on = Code activé !
+cheat_balls = Billes infinies
+cheat_balls_help = Vous ne manquez jamais de billes.
+cheat_saver = Sauve-bille permanent
+cheat_saver_help = Une bille perdue revient toujours en jeu.
+cheat_master = Toujours une Master Ball
+cheat_master_help = La bille reste une Master Ball, avec plus de points.
+cheat_charge = Pikachu toujours chargé
+cheat_charge_help = Pikachu est de nouveau prêt après chaque sauvetage. Ruby et Sapphire.
+cheat_coins = Pièces infinies
+cheat_coins_help = Toujours 99 pièces pour la boutique. Ruby et Sapphire.
+cheat_timer = Temps arrêté
+cheat_timer_help = Captures, évolutions, voyages et niveaux bonus ne manquent plus de temps, sauf celui d'Obalie. Ruby et Sapphire.
+cheat_bonus = Multiplicateur de bonus x99
+cheat_bonus_help = Le bonus à la fin de chaque bille compte 99 fois. Ruby et Sapphire.
+cheat_stage = Niveau bonus à chaque capture
+cheat_stage_help = Une capture ou une évolution ouvre le niveau bonus, au lieu de trois. Ruby et Sapphire.
 
 [unlock]
 new_background = Nouveau décor !

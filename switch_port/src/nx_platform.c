@@ -76,6 +76,7 @@
 #include "nx_profile.h"
 #include "nx_room.h"
 #include "fe_collection.h"
+#include "fe_ereader.h"
 #include "fe_update.h"
 #include "fe_unlock.h"
 #include "nx_scripts.h"
@@ -2353,6 +2354,8 @@ static void Present(const uint16_t *frame, bool dump)
             FeUpdate_Draw(sOut, sWidth, sHeight);
         else if (FeCollection_IsOpen())
             FeCollection_Draw(sOut, sWidth, sHeight);
+        else if (FeEreader_Shows())
+            FeEreader_Draw(sOut, sWidth, sHeight);
         else if (FeIntro_Active())
         {
             /* The menus' pictures, a little each frame, for their first
@@ -2891,7 +2894,7 @@ static void GoBack(bool escape)
         key = FeBoard_PauseShown() ? GBA_B : GBA_START; /* (B only cancels its question) */
     else if (FeOptions_Capturing())
         key = GBA_START;
-    else if (FeAddon_IsOpen() || FeUpdate_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
+    else if (FeAddon_IsOpen() || FeUpdate_IsOpen() || FeCollection_IsOpen() || FeEreader_IsOpen() || FeUnlock_Active())
         key = GBA_B;
     else if ((key = NxFrontend_BackKey()) == 0)
     {
@@ -4164,6 +4167,7 @@ void NxPlatform_Shutdown(void)
         FeDraw_Shutdown();
         NxClassic_Shutdown();
         FeGameBoy_Shutdown();
+        FeEreader_Shutdown();
         NxTable_Shutdown();
         NxGfx_DestroyTexture(&sOutTex);
         NxGfx_DestroyTexture(&sGbaTex);

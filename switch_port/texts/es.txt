@@ -176,6 +176,7 @@ speed_up = Acelerar
 [over]
 final_score = PUNTUACIÓN FINAL
 caught = {count} capturados
+cheats = Con trucos: sin récord
 high_score = ¡NUEVO RÉCORD! · {rank}.º EN {table}
 
 [stage]
@@ -730,6 +731,49 @@ not_yet = Aún no
 done = Hecho
 hand_usual = La mano de siempre
 hand_generation = Generación {number}
+
+[ereader]
+menu = EXTRAS
+title = e-Reader
+swipe = Pasar
+waiting = Pasa una carta
+reading = Leyendo…
+card_read = ¡Carta leída!
+ready = Activa en las partidas nuevas
+turn_off = Desactivar
+play = Jugar
+bonus_stage = Fase de bonus
+bonus_stage_help = Juega cualquiera de las seis fases de bonus, a la velocidad de bola que elijas.
+special_guests = Invitados especiales
+special_guests_help = El próximo Pokémon que captures será un invitado: Chikorita, Cyndaquil, Totodile o Aerodactyl.
+ruins = Ruinas
+ruins_help = La próxima partida nueva empieza en las Ruinas.
+dx_mode = Modo DX
+dx_mode_help = Empieza con una Master Ball, nueve bolas, 99 monedas y Pikachu y Pichu cargados a ambos lados.
+rate_up = Más Pokémon raros
+rate_up_help = Los Pokémon raros aparecen más o menos el doble de veces.
+cheats = Trucos
+turn_on = Activar
+all_off = Quitar todos
+no_score = Sin récord con trucos activos
+enter_code = Pon un código
+code_on = ¡Código activo!
+cheat_balls = Bolas infinitas
+cheat_balls_help = Nunca te quedas sin bolas.
+cheat_saver = Salvabolas siempre activo
+cheat_saver_help = La bola perdida siempre vuelve al juego.
+cheat_master = Siempre Master Ball
+cheat_master_help = La bola es siempre una Master Ball, con más puntos.
+cheat_charge = Pikachu siempre cargado
+cheat_charge_help = Pikachu vuelve a estar listo tras cada rescate. Ruby y Sapphire.
+cheat_coins = Monedas infinitas
+cheat_coins_help = Siempre 99 monedas para la tienda. Ruby y Sapphire.
+cheat_timer = Tiempo detenido
+cheat_timer_help = Capturas, evoluciones, viajes y fases de bonus no se quedan sin tiempo, salvo la de Spheal. Ruby y Sapphire.
+cheat_bonus = Multiplicador de bonus x99
+cheat_bonus_help = El bonus al final de cada bola cuenta 99 veces. Ruby y Sapphire.
+cheat_stage = Fase de bonus tras cada captura
+cheat_stage_help = Una captura o evolución abre la fase de bonus, en vez de tres. Ruby y Sapphire.
 
 [unlock]
 new_background = ¡Fondo nuevo!

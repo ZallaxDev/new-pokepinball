@@ -510,7 +510,7 @@ index f837951992ff84ff847d38d45c4ce2c11bf9ce16..a65db4f8ffcc91ae69b9cf5f6c4e85b2
  void InitSio32Hardware(void)
  {
 diff --git a/src/high_scores.c b/src/high_scores.c
-index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a0f9443a0 100644
+index 3089773c76830482dd37ba118da4b03a6da9b05b..c924911c1b2055c3ee63fa1924fbf58a49e91edd 100644
 --- a/src/high_scores.c
 +++ b/src/high_scores.c
 @@ -9,6 +9,9 @@
@@ -523,7 +523,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
  
  struct HighScoreScreenState
  {
-@@ -58,6 +61,66 @@ EWRAM_DATA u16 gLinkPacketCounter;
+@@ -58,6 +61,69 @@ EWRAM_DATA u16 gLinkPacketCounter;
  EWRAM_DATA s16 gScoreDigitBuffer[0x10];
  EWRAM_DATA struct HighScoreEntry gWorkingHighScores[MAIN_FIELD_COUNT][NUM_HIGH_SCORES];
  
@@ -531,6 +531,9 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
 +// After a game on one of the Game Boy's tables, its own scores, which are on
 +// this screen as the first table's; that one's are left alone.
 +static struct HighScoreEntry *sGbScores;
++#ifdef PLATFORM_SWITCH
++extern bool8 Platform_NoHighScore(void); // switch_port/bridge/nx_cheats_bridge.c
++#endif
 +#define SAVED_SCORES(field) (sGbScores != NULL && (field) == FIELD_RUBY ? sGbScores : gMain_saveData.highScores[field])
 +#else
 +#define SAVED_SCORES(field) gMain_saveData.highScores[field]
@@ -590,7 +593,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
  
  struct HighScoreNamePosition
  {
-@@ -165,12 +228,15 @@ void LoadHighScoreGraphics(void)
+@@ -165,12 +231,15 @@ void LoadHighScoreGraphics(void)
  void InitHighScoreData(void)
  {
      int i, j, k;
@@ -607,7 +610,18 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
          }
      }
      for(i = 0; i < MAIN_FIELD_COUNT; i++)
-@@ -222,6 +288,11 @@ void InitHighScoreData(void)
+@@ -213,6 +282,10 @@ void InitHighScoreData(void)
+             gScrollDirection = -1;
+         }
+         gHighScoreScreenState.highScoreIndex = GetNewHighScoreIndex(gHighScoreScreenState.newScoreHi, gHighScoreScreenState.newScoreLo, gHighScoreScreenState.mainField);
++#ifdef PLATFORM_SWITCH
++        if (Platform_NoHighScore()) // (it was played with cheats)
++            gHighScoreScreenState.highScoreIndex = -1;
++#endif
+         if(gHighScoreScreenState.highScoreIndex != -1)
+         {
+             InsertNewHighScore(gHighScoreScreenState.newScoreHi, gHighScoreScreenState.newScoreLo, gHighScoreScreenState.mainField, gHighScoreScreenState.highScoreIndex);
+@@ -222,6 +295,11 @@ void InitHighScoreData(void)
              }
              gHighScoreScreenState.currentNameChar = gHighScoreNameEntry[0];
          }
@@ -619,7 +633,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
          if(CheckAllPokemonCaught() == TRUE)
          {
              if(!gCompletionBannerDone)
-@@ -383,6 +454,17 @@ void HighScore_BrowseScores(void)
+@@ -383,6 +461,17 @@ void HighScore_BrowseScores(void)
          gHighScoreScreenState.flashElapsedFrames = 1 - gHighScoreScreenState.flashElapsedFrames;
          gHighScoreScreenState.pressStartBlinkToggle = 1 - gHighScoreScreenState.pressStartBlinkToggle;
      }
@@ -637,7 +651,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
      if(JOY_NEW(DPAD_LEFT))
      {
           if(gScrollDirection != -1)
-@@ -560,11 +642,15 @@ void HighScore_NameEntry(void)
+@@ -560,11 +649,15 @@ void HighScore_NameEntry(void)
                  for (j = 0; j < NUM_HIGH_SCORES; j++)
                  {
                      for (k = 0; k < 6; k++)
@@ -654,7 +668,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
              gMain.subState = HIGH_SCORE_STATE_BROWSE_SCORES;
          }
          else
-@@ -713,7 +799,7 @@ void HighScore_LinkSuccess(void)
+@@ -713,7 +806,7 @@ void HighScore_LinkSuccess(void)
              {
                  for (k = 0; k < 6; k++)
                  {
@@ -663,7 +677,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
                  }
              }
          }
-@@ -787,6 +873,9 @@ void IdleHighScore_LoadGraphics(void)
+@@ -787,6 +880,9 @@ void IdleHighScore_LoadGraphics(void)
  void InitIdleHighScoreData(void)
  {
      int i, j, k;
@@ -673,7 +687,7 @@ index 3089773c76830482dd37ba118da4b03a6da9b05b..cb8b105a725d251e9a94858eec351d7a
  
      for (i = 0; i < MAIN_FIELD_COUNT; i++)
      {
-@@ -794,7 +883,7 @@ void InitIdleHighScoreData(void)
+@@ -794,7 +890,7 @@ void InitIdleHighScoreData(void)
          {
              for (k = 0; k < 6; k++)
              {

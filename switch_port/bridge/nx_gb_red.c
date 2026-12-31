@@ -36,6 +36,7 @@
 #include "nx_gameboy.h"
 #include "nx_platform.h"
 #include "nx_gb_mons.h"
+#include "nx_ereader_bridge.h"
 #include "nx_gb_red.h"
 #include "nx_gb_species.h"
 #include "nx_gb_walls.h"
@@ -405,7 +406,11 @@ void GbTable_Choose(bool8 saved)
     gGbTable = GbTable_Next(saved);
     sAsked = GB_TABLE_NONE;
     if (!gGbTable)
+    {
+        if (!saved)
+            NxEreader_NewGame();
         return;
+    }
     GbSpecies_Load(sRom);
     memset(&gGbState, 0, sizeof(gGbState));
     gGbState.nextBonus = ON_BLUE ? GB_BONUS_MEOWTH : GB_BONUS_DIGLETT;

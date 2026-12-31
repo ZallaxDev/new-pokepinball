@@ -3,6 +3,20 @@
 All notable changes for players and for people building the project. Contributors are credited
 on the change they made.
 
+## Unreleased
+
+### Added
+
+- **Extras**, a new row on the title menu, with two pages:
+  - **e-Reader**: the original's five cards, swiped through a card reader. Special Guests, Ruins, DX Mode and
+    Encounter Rate UP are on in every new game on Ruby and Sapphire, one at a time, until turned off or the
+    game is closed; Bonus Stage opens the bonus stages' own menu. DX Mode and the Ruins set no high score, as
+    in the original.
+  - **Cheats**: endless balls, the ball saver always on, always a Master Ball, Pikachu always charged, endless
+    coins, a stopped timer, the bonus multiplier at 99 and a bonus stage after each catch. A game that had one
+    on sets no high score, also when it is saved and gone on with. The Pokémon caught still count. On Red and
+    Blue: the first three; not in their classic mode.
+
 ## 2.0.3 — December 2026
 
 ### Added

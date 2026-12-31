@@ -34,6 +34,7 @@
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
+#include "fe_ereader.h"
 #include "fe_dex_gb.h"
 #include "fe_update.h"
 #include "fe_options.h"
@@ -220,10 +221,12 @@ static u16 PauseKeys(u16 keys, int *quitFrames)
 }
 
 #include "nx_classic_keys.h"
+#include "nx_cheats_bridge.h"
 #include "nx_gb_red.h"
 #include "nx_gb_walls.h"
 
 #include "nx_gameboy_bridge.h"
+#include "nx_ereader_bridge.h"
 
 // The saved game's mode, in a byte of the save the game does not use (its
 // saves hold 0xFF there: new).
@@ -259,6 +262,7 @@ static void ChooseMode(void)
     {
         sSavedGame = sContinue || gMain.continueFromSave;
         sGameNumber++;
+        NxCheats_NewGame(sSavedGame);
         FeBoard_NewGame();
         gNxClassic = sSavedGame ? SAVED_CLASSIC == 1 : gNxSettings.classic;
         if (gGbTable && getenv("PINBALL_GB_CLASSIC") == NULL) // (its own classic mode is the emulator's; a test may ask for a plain picture of it)
@@ -304,7 +308,7 @@ static bool8 TableButtons(void)
     return gMain.mainState == STATE_GAME_MAIN && g != NULL
            && !(gMain.modeChangeFlags & (MODE_CHANGE_PAUSE | MODE_CHANGE_END_OF_BALL | MODE_CHANGE_END_OF_GAME))
            && g->portraitDisplayState != PORTRAIT_DISPLAY_MODE_SHOP && !OnQuestion(g) && !OnSphealResults(g)
-           && !FeUpdate_IsOpen() && !FeUnlock_Active() && !FeCollection_IsOpen() && !FeAddon_IsOpen();
+           && !FeUpdate_IsOpen() && !FeUnlock_Active() && !FeCollection_IsOpen() && !FeEreader_IsOpen() && !FeAddon_IsOpen();
 }
 
 static u16 GameKeys(void)
@@ -360,6 +364,13 @@ static u16 GameKeys(void)
     {
         NxPlatform_SetInputContext(NX_INPUT_SCREEN);
         if (!FeCollection_Update(pressed, keys))
+            NxFrontend_HoldBack(keys & KEYS_MASK);
+        return 0;
+    }
+    if (FeEreader_IsOpen()) // (the same)
+    {
+        NxPlatform_SetInputContext(NX_INPUT_SCREEN);
+        if (!FeEreader_Update(pressed, keys))
             NxFrontend_HoldBack(keys & KEYS_MASK);
         return 0;
     }
@@ -1430,8 +1441,12 @@ void VBlankIntrWait(void)
     if (GbaPictureWanted())
         DrawFrameLines(sFrame);
     ChooseMode(); // before the board's first frame
+    NxEreader_Frame();
     if (!sRecording)
+    {
+        NxCheats_Frame();
         NxProfileBridge_Frame();
+    }
     NxBoard_Update();
 
     REG_VCOUNT = DISPLAY_HEIGHT;

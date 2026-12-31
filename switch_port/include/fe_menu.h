@@ -74,6 +74,7 @@ typedef struct
     bool deleteWindow;
     int menuAction;
     bool onCollection;  /* on the port's COLLECTION row (after POKéDEX): the game's cursor stays where it was */
+    bool onEreader;     /* on its e-READER row, the last one: the same */
     bool collectionNew; /* something won not yet looked at there */
 
     /* Field select */
@@ -123,6 +124,8 @@ typedef struct
 
 /* The title menu's COLLECTION row, for the touch controls' FE_HIT_ITEM. */
 #define FE_ITEM_COLLECTION 100
+/* And its e-READER row (fe_ereader.h). */
+#define FE_ITEM_EREADER 101
 
 /* The bridge: false when no remastered screen is up (the GBA picture is
  * drawn then). PINBALL_MENU=original keeps the game's own screens. */
@@ -132,7 +135,8 @@ bool NxFrontend_TitleMenuOpen(void);
 /* The game's keys on the title menu (GBA bits, held and newly pressed),
  * with the COLLECTION row the port adds between POKéDEX and OPTIONS: the
  * presses that move onto it, off it towards POKéDEX, or open it are not
- * the game's (fe_collection.h). */
+ * the game's (fe_collection.h). The same for its e-READER row, after
+ * HI SCORE, the last one. */
 uint16_t NxFrontend_TitleKeys(uint16_t keys, uint16_t pressed);
 /* Back (B) pressed while a menu's screen is coming in: kept, and pressed
  * again for the game once the screen takes it. Every frame, on all the keys. */
@@ -141,7 +145,7 @@ uint16_t NxFrontend_MenuBack(uint16_t keys, uint16_t *pressed);
 void NxFrontend_HoldBack(uint16_t keys);
 /* Choices set at once by a tap, without the game's steps on the way nor
  * their sounds; the key that then chooses is the caller's. The title
- * menu's row (FE_ITEM_COLLECTION for that one), while the menu takes keys: */
+ * menu's row (FE_ITEM_COLLECTION and FE_ITEM_EREADER for the port's), while the menu takes keys: */
 void NxFrontend_TitleSelect(int item);
 /* The field card (the ball speed's drawer goes back in), and the speed. */
 void NxFrontend_SelectField(int field);
@@ -197,6 +201,9 @@ bool FeMenu_Preload(unsigned micros);
 
 /* One frame of the screen in state, into out (width x height). */
 void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *state);
+/* The pokeball wipe, over the frame being drawn (its design size): k, 0 .. 1 as
+ * it closes over a screen, or opens on the next. */
+void FeMenu_DrawWipe(float w, float h, float k, bool closing);
 void FeMenu_Shutdown(void);
 
 #endif

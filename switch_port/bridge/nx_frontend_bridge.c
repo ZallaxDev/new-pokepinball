@@ -26,6 +26,7 @@
 #include "fe_menu.h"
 #include "nx_gameboy_bridge.h"
 #include "fe_collection.h"
+#include "fe_ereader.h"
 #include "fe_dex.h"
 #include "fe_dex_gb.h"
 #include "nx_sfx.h"
@@ -51,6 +52,7 @@
 #include "constants/board/kecleon_states.h"
 #include "constants/board/spheal_states.h"
 #include "nx_shop_bridge.h"
+#include "nx_cheats_bridge.h"
 
 extern const s16 gTitleRevealJingle[][10][2];
 
@@ -211,9 +213,9 @@ bool8 FieldSelect_PortChangeMode(void)
     return TRUE;
 }
 
-/* ── The title menu's COLLECTION row ─────────────────────────────────── */
+/* ── The title menu's COLLECTION and e-READER rows ───────────────────── */
 
-static bool sOnCollection;
+static bool sOnCollection, sOnEreader; // one at most
 static u16 sHeldBack; // pressed keys kept from the game until let go
 
 void NxFrontend_HoldBack(uint16_t keys)
@@ -232,20 +234,47 @@ void NxFrontend_TitleSelect(int item)
     if (!NxFrontend_TitleMenuOpen())
         return;
     sOnCollection = item == FE_ITEM_COLLECTION;
-    if (!sOnCollection && item >= 0 && item < (gTitlescreen.hasSavedGame ? 5 : 4))
+    sOnEreader = item == FE_ITEM_EREADER;
+    if (!sOnCollection && !sOnEreader && item >= 0 && item < (gTitlescreen.hasSavedGame ? 5 : 4))
         gTitlescreen.menuCursorIndex = item;
 }
 
 uint16_t NxFrontend_TitleKeys(uint16_t keys, uint16_t pressed)
 {
-    int dex = gTitlescreen.hasSavedGame ? 2 : 1, cursor = gTitlescreen.menuCursorIndex;
+    int dex = gTitlescreen.hasSavedGame ? 2 : 1, last = gTitlescreen.hasSavedGame ? 4 : 3, cursor = gTitlescreen.menuCursorIndex;
     bool input = NxFrontend_TitleMenuOpen();
 
     sHeldBack &= keys;
     if (!input)
-        sOnCollection = false;
+        sOnCollection = sOnEreader = false;
+    else if (sOnEreader)
+    {
+        if (pressed & (A_BUTTON | START_BUTTON))
+        {
+            sHeldBack |= pressed;
+            m4aSongNumStart(SE_MENU_SELECT);
+            FeEreader_Open();
+        }
+        else if (pressed & (DPAD_UP | DPAD_DOWN))
+        {
+            // Off it, the last row: to HI SCORE, or round to the first.
+            gTitlescreen.menuCursorIndex = (pressed & DPAD_UP) ? last : 0;
+            sOnEreader = false;
+            sHeldBack |= pressed & (DPAD_UP | DPAD_DOWN);
+            m4aSongNumStart(SE_MENU_MOVE);
+        }
+        else if (pressed & B_BUTTON)
+            sOnEreader = false; // (the game closes its menu)
+    }
     else if (!sOnCollection)
     {
+        // Onto the last row: down from HI SCORE, up from the first.
+        if (((pressed & DPAD_DOWN) && cursor == last) || ((pressed & DPAD_UP) && cursor == 0))
+        {
+            sOnEreader = true;
+            sHeldBack |= pressed & (DPAD_UP | DPAD_DOWN);
+            m4aSongNumStart(SE_MENU_MOVE);
+        }
         // Onto it: down from POKéDEX, up from OPTIONS (the game's cursor stays).
         if (((pressed & DPAD_DOWN) && cursor == dex) || ((pressed & DPAD_UP) && cursor == dex + 1))
         {
@@ -543,6 +572,7 @@ bool NxFrontend_MenuState(FeMenuState *out)
         out->deleteWindow = gTitlescreen.deleteSaveWindowVisible;
         out->menuAction = gTitlescreen.menuAction;
         out->onCollection = sOnCollection;
+        out->onEreader = sOnEreader;
         out->collectionNew = FeCollection_HasNew();
     }
     else if (gMain.mainState == STATE_SCORES_MAIN || gMain.mainState == STATE_SCORES_IDLE)
@@ -1028,7 +1058,8 @@ bool NxFrontend_BoardState(FeBoardState *out)
         out->over.caught = g->caughtMonCount;
         out->over.gb = gGbTable;
         out->over.rank = -1;
-        for (int i = NUM_HIGH_SCORES - 1; i >= 0; i--)
+        out->over.cheats = NxCheats_Used();
+        for (int i = NUM_HIGH_SCORES - 1; i >= 0 && !out->over.cheats; i--)
         {
             const struct HighScoreEntry *e = &(gGbTable ? GbTable_Scores() : gMain_saveData.highScores[gMain.selectedField])[i];
 

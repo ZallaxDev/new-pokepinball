@@ -32,6 +32,8 @@ void main() {
     vec3 colour;
     if (uTint.w > 0.0)
         colour = ink;
+    else if (uKnown.z > 0.0) // a printed picture, a lit screen: as it is
+        colour = texture(uTexture, vUv).rgb;
     else
         colour = Shaded() * uKnown.y;
     fragColour = vec4(mix(colour, vec3(.17, .22, .38), uKnown.x), 1.0);

@@ -176,6 +176,7 @@ speed_up = はやおくり
 [over]
 final_score = 最終スコア
 caught = {count}ひきゲット
+cheats = チート使用：ハイスコアなし
 high_score = ハイスコアこうしん！・{table}で{rank}位
 
 [stage]
@@ -728,6 +729,49 @@ not_yet = まだ
 done = クリア
 hand_usual = いつもの手
 hand_generation = だい{number}せだい
+
+[ereader]
+menu = EXTRAS
+title = カードe
+swipe = とおす
+waiting = カードを とおしてね
+reading = よみこみ中…
+card_read = よみこみ かんりょう！
+ready = あたらしい ゲームで つかえる
+turn_off = オフにする
+play = あそぶ
+bonus_stage = ボーナスステージ
+bonus_stage_help = 6つの ボーナスステージから すきなものを すきな はやさで あそべる。
+special_guests = とくべつゲスト
+special_guests_help = 次の ポケモンが ゲストになる。チコリータ、ヒノアラシ、ワニノコ、プテラの どれか。
+ruins = いせき
+ruins_help = あたらしい ゲームが いせきから はじまる。
+dx_mode = DXモード
+dx_mode_help = マスターボール、ボール9こ、コイン99まい、ピカチュウと ピチューで スタート。
+rate_up = しゅつげんりつUP
+rate_up_help = めずらしい ポケモンが 2ばいくらい 出やすくなる。
+cheats = チート
+turn_on = オンにする
+all_off = すべてオフ
+no_score = チート中は ハイスコアなし
+enter_code = コードを いれてね
+code_on = コード オン！
+cheat_balls = ボール無限
+cheat_balls_help = ボールがなくなりません。
+cheat_saver = ボールセーバー常時オン
+cheat_saver_help = 落ちたボールはいつももどります。
+cheat_master = いつもマスターボール
+cheat_master_help = ボールはいつもマスターボールで、ポイントが高くなります。
+cheat_charge = ピカチュウ常時チャージ
+cheat_charge_help = たすけたあともピカチュウがすぐチャージされます。ルビーとサファイアのみ。
+cheat_coins = コイン無限
+cheat_coins_help = ショップのコインがいつも99まい。ルビーとサファイアのみ。
+cheat_timer = タイマー停止
+cheat_timer_help = ゲット、進化、旅、ボーナスステージの時間がへりません（タマザラシのステージを除く）。ルビーとサファイアのみ。
+cheat_bonus = ボーナスばいりつx99
+cheat_bonus_help = ボールごとのボーナスが99倍。ルビーとサファイアのみ。
+cheat_stage = ゲットごとにボーナスステージ
+cheat_stage_help = 3回ではなく1回のゲットか進化でボーナスステージが開きます。ルビーとサファイアのみ。
 
 [unlock]
 new_background = あたらしい はいけい！

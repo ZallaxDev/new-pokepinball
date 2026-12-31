@@ -12,6 +12,7 @@
 #include "fe_intro.h"
 #include "fe_menu.h"
 #include "fe_collection.h"
+#include "fe_ereader.h"
 #include "fe_dex_gb.h"
 #include "fe_unlock.h"
 #include "fe_first_run.h"
@@ -454,6 +455,8 @@ static void MenuTouch(int phase, float x, float y)
         FeUnlock_Touch(phase, x, y);
     else if (FeCollection_IsOpen())
         FeCollection_Touch(phase, x, y);
+    else if (FeEreader_IsOpen())
+        FeEreader_Touch(phase, x, y);
     else
         FeOptions_Touch(phase, x, y);
 }
@@ -469,7 +472,7 @@ static int RoleAt(Finger *f)
         return ROLE_TAP;
     if (!FeUnlock_Active() && FeAddon_Touch(NX_TOUCH_DOWN, x, y))
         return ROLE_ADDON;
-    if (FeOptions_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
+    if (FeOptions_IsOpen() || FeCollection_IsOpen() || FeEreader_IsOpen() || FeUnlock_Active())
         return ROLE_MENU;
     if ((f->button = ButtonAt(x, y)) != BUTTON_NONE)
         return ROLE_BUTTON;
@@ -945,7 +948,7 @@ static struct
 /* A board being played: the deck has the flippers. */
 static bool DeckOnBoard(void)
 {
-    return OnBoard() && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeUnlock_Active() && !FeUpdate_IsOpen()
+    return OnBoard() && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeEreader_IsOpen() && !FeUnlock_Active() && !FeUpdate_IsOpen()
            && !FeBoard_TakesTouch() && ClassicButtons() == 0;
 }
 
@@ -1124,7 +1127,7 @@ void NxTouch_Frame(void)
             f->padKeys &= ClassicButtons();
         if (f->role >= ROLE_FLIPPER_LEFT && f->role <= ROLE_CENTRE && ClassicButtons() != 0)
             f->role = ROLE_NONE;
-        if (f->role == ROLE_MENU && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeUnlock_Active())
+        if (f->role == ROLE_MENU && !FeOptions_IsOpen() && !FeCollection_IsOpen() && !FeEreader_IsOpen() && !FeUnlock_Active())
             f->role = ROLE_NONE;
         if (f->role == ROLE_BOARD_UI && !FeBoard_TakesTouch())
             f->role = ROLE_NONE;
@@ -1305,7 +1308,7 @@ static void DrawZones(void)
 
 void NxTouch_Draw(int width, int height)
 {
-    if (!NxTouch_Enabled() || FeOptions_IsOpen() || FeCollection_IsOpen() || FeUnlock_Active())
+    if (!NxTouch_Enabled() || FeOptions_IsOpen() || FeCollection_IsOpen() || FeEreader_IsOpen() || FeUnlock_Active())
         return;
     sWidth = width, sHeight = height;
     if (OnBoard())

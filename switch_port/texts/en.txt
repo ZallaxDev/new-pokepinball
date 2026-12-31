@@ -206,6 +206,8 @@ speed_up = Speed up
 [over]
 final_score = FINAL SCORE
 caught = {count:d} caught
+# In the high score's place, in a game that had a cheat on.
+cheats = Cheats were on: no high score
 high_score = NEW HIGH SCORE! · No. {rank:d} ON {table}
 
 # A bonus stage: the button that goes into it when the centre hole asks (play: short,
@@ -796,6 +798,53 @@ not_yet = Not yet
 done = Done
 hand_usual = The usual hand
 hand_generation = Generation {number:d}
+
+# The extras (src/fe_ereader.c), opened from the title menu: the e-Reader's page, its cards
+# (src/fe_ereader_cards.c), and the cheats' (src/fe_cheats.c), title and cheats their tabs.
+# swipe is the button's word; waiting, reading, card_read, enter_code and code_on are on the
+# handheld's little screen: short. Each card's name, printed on it too, and what it gives.
+[ereader]
+menu = EXTRAS
+title = e-Reader
+swipe = Swipe
+waiting = Swipe a card
+reading = Reading…
+card_read = Card read!
+ready = Active in new games
+turn_off = Turn off
+play = Play
+bonus_stage = Bonus Stage
+bonus_stage_help = Play any of the six bonus stages, at the ball speed you choose.
+special_guests = Special Guests
+special_guests_help = The next Pokémon to catch is a guest: Chikorita, Cyndaquil, Totodile or Aerodactyl.
+ruins = Ruins
+ruins_help = A new game starts in the Ruins.
+dx_mode = DX Mode
+dx_mode_help = Start with a Master Ball, nine balls, 99 coins, and Pikachu and Pichu fully charged on both sides.
+rate_up = Encounter Rate UP
+rate_up_help = Rare Pokémon appear about twice as often.
+cheats = Cheats
+turn_on = Turn on
+all_off = All off
+no_score = No high score with cheats on
+enter_code = Enter a code
+code_on = Code on!
+cheat_balls = Endless balls
+cheat_balls_help = You never run out of balls to play.
+cheat_saver = Ball saver always on
+cheat_saver_help = A lost ball always comes back into play.
+cheat_master = Always a Master Ball
+cheat_master_help = The ball stays a Master Ball, with its higher points.
+cheat_charge = Pikachu always charged
+cheat_charge_help = Pikachu is ready again after each save. Ruby and Sapphire.
+cheat_coins = Endless coins
+cheat_coins_help = Always 99 coins for the shop. Ruby and Sapphire.
+cheat_timer = Stopped timer
+cheat_timer_help = Catches, evolutions, travel and bonus stages do not run out of time, except Spheal's. Ruby and Sapphire.
+cheat_bonus = Bonus multiplier x99
+cheat_bonus_help = The bonus at the end of each ball counts 99 times. Ruby and Sapphire.
+cheat_stage = Bonus stage after each catch
+cheat_stage_help = One catch or evolution opens the bonus stage, not three. Ruby and Sapphire.
 
 # What a game has just won for the collection, shown after it (src/fe_unlock.c): the badge
 # over each new item, a line under what won it, and the button that skips the rest.

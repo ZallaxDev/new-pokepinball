@@ -177,6 +177,7 @@ speed_up = Schneller
 [over]
 final_score = ENDSTAND
 caught = {count} gefangen
+cheats = Mit Cheats gespielt: kein Highscore
 high_score = NEUER HIGHSCORE! · PLATZ {rank} AUF {table}
 
 [stage]
@@ -731,6 +732,49 @@ not_yet = Noch nicht
 done = Geschafft
 hand_usual = Die übliche Hand
 hand_generation = Generation {number}
+
+[ereader]
+menu = EXTRAS
+title = e-Reader
+swipe = Durchziehen
+waiting = Karte durchziehen
+reading = Wird gelesen…
+card_read = Karte gelesen!
+ready = Aktiv in neuen Spielen
+turn_off = Ausschalten
+play = Spielen
+bonus_stage = Bonusrunde
+bonus_stage_help = Spiele eine der sechs Bonusrunden im Balltempo deiner Wahl.
+special_guests = Besondere Gäste
+special_guests_help = Das nächste Pokémon zum Fangen ist ein Gast: Endivie, Feurigel, Karnimani oder Aerodactyl.
+ruins = Ruinen
+ruins_help = Ein neues Spiel beginnt in den Ruinen.
+dx_mode = DX-Modus
+dx_mode_help = Beginne mit einem Meisterball, neun Bällen, 99 Münzen und voll geladenem Pikachu und Pichu auf beiden Seiten.
+rate_up = Mehr seltene Pokémon
+rate_up_help = Seltene Pokémon erscheinen etwa doppelt so oft.
+cheats = Cheats
+turn_on = Einschalten
+all_off = Alle aus
+no_score = Mit Cheats kein Highscore
+enter_code = Code eingeben
+code_on = Code aktiv!
+cheat_balls = Endlose Bälle
+cheat_balls_help = Dir gehen nie die Bälle aus.
+cheat_saver = Ballretter immer an
+cheat_saver_help = Ein verlorener Ball kommt immer zurück ins Spiel.
+cheat_master = Immer ein Meisterball
+cheat_master_help = Der Ball bleibt ein Meisterball mit mehr Punkten.
+cheat_charge = Pikachu immer geladen
+cheat_charge_help = Pikachu ist nach jeder Rettung wieder bereit. Ruby und Sapphire.
+cheat_coins = Endlose Münzen
+cheat_coins_help = Immer 99 Münzen für den Shop. Ruby und Sapphire.
+cheat_timer = Angehaltene Zeit
+cheat_timer_help = Fänge, Entwicklungen, Reisen und Bonusrunden haben kein Zeitlimit, außer der von Seemops. Ruby und Sapphire.
+cheat_bonus = Bonus-Multiplikator x99
+cheat_bonus_help = Der Bonus am Ende jedes Balls zählt 99-mal. Ruby und Sapphire.
+cheat_stage = Bonusrunde nach jedem Fang
+cheat_stage_help = Ein Fang oder eine Entwicklung öffnet die Bonusrunde statt drei. Ruby und Sapphire.
 
 [unlock]
 new_background = Neuer Hintergrund!

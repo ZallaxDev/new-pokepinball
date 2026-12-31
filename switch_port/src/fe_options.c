@@ -572,6 +572,10 @@ static void ResetLook(void)
     gNxSettings.guideSeen = keep.guideSeen, gNxSettings.swapButtons = keep.swapButtons;
     gNxSettings.shoulders = keep.shoulders, gNxSettings.shoulderKeys = keep.shoulderKeys;
     memcpy(gNxSettings.bind, keep.bind, sizeof(keep.bind));
+    gNxSettings.cheatBalls = keep.cheatBalls, gNxSettings.cheatSaver = keep.cheatSaver;
+    gNxSettings.cheatCoins = keep.cheatCoins, gNxSettings.cheatMaster = keep.cheatMaster;
+    gNxSettings.cheatTimer = keep.cheatTimer, gNxSettings.cheatCharge = keep.cheatCharge;
+    gNxSettings.cheatStage = keep.cheatStage, gNxSettings.cheatBonus = keep.cheatBonus;
     gNxSettings.updates = keep.updates, gNxSettings.updateAsked = keep.updateAsked;
     gNxSettings.versionPlayed = keep.versionPlayed, gNxSettings.gameboyAsked = keep.gameboyAsked;
     NxSettings_MarkChanged();

@@ -1767,7 +1767,7 @@ static void GameOver(float t, const FeBoardState *st)
     float W = gFeUi.w, H = gFeUi.h, land = gFeUi.land;
     float size = land ? 160 : 132, x, total = 0, widths[9];
     float more = FeAddon_OverRoom();
-    float cw = land ? 1080 : 960, chh = (st->over.rank >= 0 ? 440 : 360) + more, cy = land ? 350 + chh / 2 : H * .5f;
+    float cw = land ? 1080 : 960, chh = (st->over.rank >= 0 || st->over.cheats ? 440 : 360) + more, cy = land ? 350 + chh / 2 : H * .5f;
     float card = Still() ? FeUi_Clamp01((t - .6f) / .3f) : FeUi_OutBack(FeUi_Tw(t, .6f, .7f), 1.3f);
     float a = FeUi_Clamp01(t / .3f);
     char num[40], buf[160];
@@ -1813,6 +1813,8 @@ static void GameOver(float t, const FeBoardState *st)
             FeTextf(TX_OVER_CAUGHT, buf, sizeof(buf), st->over.caught);
             FeUi_TextFit(buf, sm, -94, 0, 36, FE_FONT_BLACK, FE_WHITE, 0, ca * FeUi_Clamp01(k), 360 - 86 - 24);
         }
+        if (st->over.cheats)
+            FeUi_TextFit(FeText(TX_OVER_CHEATS), m, 0, chh / 2 - more - 70, 34, FE_FONT_BOLD, FE_HEX(0x9fb0d8, 1), .5f, ca, cw - 160);
         if (st->over.rank >= 0)
         {
             /* A new high score: the ribbon. */

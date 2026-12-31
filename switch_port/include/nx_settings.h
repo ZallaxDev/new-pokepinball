@@ -102,6 +102,9 @@ typedef struct
     /* The collection (fe_collection.c): a bit per item already looked at,
      * backgrounds and hands; -1 until it is first opened. */
     int collectionSeen[2];
+    /* Cheats (bridge/nx_cheats_bridge.c), all off by default: a game that had one
+     * on sets no high score. */
+    int cheatBalls, cheatSaver, cheatCoins, cheatMaster, cheatTimer, cheatCharge, cheatStage, cheatBonus;
     /* The game's own updates (nx_update.h): whether it looks for one as it
      * starts, and the version code last told of, which does not open the
      * screen by itself again. */

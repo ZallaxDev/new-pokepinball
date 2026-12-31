@@ -176,6 +176,7 @@ speed_up = Accelera
 [over]
 final_score = PUNTEGGIO FINALE
 caught = {count} presi
+cheats = Trucchi attivi: nessun record
 high_score = NUOVO RECORD! · N. {rank} SU {table}
 
 [stage]
@@ -729,6 +730,49 @@ not_yet = Non ancora
 done = Fatto
 hand_usual = La solita mano
 hand_generation = Generazione {number}
+
+[ereader]
+menu = EXTRA
+title = e-Reader
+swipe = Passa
+waiting = Passa una carta
+reading = Lettura…
+card_read = Carta letta!
+ready = Attiva nelle nuove partite
+turn_off = Disattiva
+play = Gioca
+bonus_stage = Fase bonus
+bonus_stage_help = Gioca una delle sei fasi bonus, alla velocità della palla che preferisci.
+special_guests = Ospiti speciali
+special_guests_help = Il prossimo Pokémon da catturare è un ospite: Chikorita, Cyndaquil, Totodile o Aerodactyl.
+ruins = Rovine
+ruins_help = Una nuova partita comincia nelle Rovine.
+dx_mode = Modalità DX
+dx_mode_help = Inizia con una Master Ball, nove palle, 99 monete e Pikachu e Pichu carichi su entrambi i lati.
+rate_up = Più Pokémon rari
+rate_up_help = I Pokémon rari appaiono circa il doppio delle volte.
+cheats = Trucchi
+turn_on = Attiva
+all_off = Disattiva tutti
+no_score = Nessun record con i trucchi
+enter_code = Scrivi un codice
+code_on = Codice attivo!
+cheat_balls = Palle infinite
+cheat_balls_help = Non resti mai senza palle.
+cheat_saver = Salvapalla sempre attivo
+cheat_saver_help = Una palla persa torna sempre in gioco.
+cheat_master = Sempre Master Ball
+cheat_master_help = La palla resta una Master Ball, con più punti.
+cheat_charge = Pikachu sempre carico
+cheat_charge_help = Pikachu è di nuovo pronto dopo ogni salvataggio. Ruby e Sapphire.
+cheat_coins = Monete infinite
+cheat_coins_help = Sempre 99 monete per il negozio. Ruby e Sapphire.
+cheat_timer = Tempo fermo
+cheat_timer_help = Catture, evoluzioni, viaggi e fasi bonus non finiscono il tempo, tranne quella di Spheal. Ruby e Sapphire.
+cheat_bonus = Moltiplicatore bonus x99
+cheat_bonus_help = Il bonus alla fine di ogni palla vale 99 volte. Ruby e Sapphire.
+cheat_stage = Fase bonus a ogni cattura
+cheat_stage_help = Una cattura o un'evoluzione apre la fase bonus, invece di tre. Ruby e Sapphire.
 
 [unlock]
 new_background = Nuovo sfondo!

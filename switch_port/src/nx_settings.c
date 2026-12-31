@@ -198,6 +198,14 @@ static const Field kFields[] = {
     {"backbox", &gNxSettings.backbox, 0, 1},
     {"cabinet_screen", &gNxSettings.cabinetScreen, 0, 1},
     {"glass", &gNxSettings.glass, 0, 1},
+    {"cheat_balls", &gNxSettings.cheatBalls, 0, 1},
+    {"cheat_saver", &gNxSettings.cheatSaver, 0, 1},
+    {"cheat_coins", &gNxSettings.cheatCoins, 0, 1},
+    {"cheat_master", &gNxSettings.cheatMaster, 0, 1},
+    {"cheat_timer", &gNxSettings.cheatTimer, 0, 1},
+    {"cheat_charge", &gNxSettings.cheatCharge, 0, 1},
+    {"cheat_stage", &gNxSettings.cheatStage, 0, 1},
+    {"cheat_bonus", &gNxSettings.cheatBonus, 0, 1},
     {"vignette", &gNxSettings.vignette, 0, 1},
     {"grade", &gNxSettings.grade, 0, NX_GRADE_COUNT - 1},
     {"touch", &gNxSettings.touch, 0, 1},
@@ -306,6 +314,8 @@ void NxSettings_Defaults(NxSettings *s)
     s->shoulderKeys = 0;
     memset(s->bind, 0, sizeof(s->bind));
     s->collectionSeen[0] = s->collectionSeen[1] = -1;
+    s->cheatBalls = s->cheatSaver = s->cheatCoins = s->cheatMaster = 0;
+    s->cheatTimer = s->cheatCharge = s->cheatStage = s->cheatBonus = 0;
     s->updates = 1;
     s->updateAsked = 0;
     s->versionPlayed = NxSettings_ThisVersion(); /* (a first start has nothing older) */

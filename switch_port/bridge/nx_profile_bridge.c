@@ -11,7 +11,9 @@
 #include "constants/board/dusclops_states.h"
 #include "constants/board/kecleon_states.h"
 #include "constants/board/spheal_states.h"
+#include "constants/ereader.h"
 #include "gb_table.h"
+#include "nx_cheats_bridge.h"
 #include "nx_classic.h"
 #include "nx_platform.h"
 #include "nx_profile.h"
@@ -141,9 +143,11 @@ void NxProfileBridge_Frame(void)
     if (playing)
     {
         struct PinballGame *game = gCurrentPinballGame;
-        int table = gMain.selectedField < MAIN_FIELD_COUNT ? gMain.selectedField : gMain.tempField, bonus;
+        int table = NxCheats_Used() ? -1 /* (its score counts for none) */
+                  : gMain.selectedField < MAIN_FIELD_COUNT ? gMain.selectedField : gMain.tempField, bonus;
 
-        if (game->fadeSubState == 1)
+        /* (Its score counts as the high scores have it: not with these cards.) */
+        if (game->fadeSubState == 1 && !gMain.eReaderBonuses[EREADER_DX_MODE_CARD] && !gMain.eReaderBonuses[EREADER_RUIN_AREA_CARD])
             NxProfile_Score(table, Score(game->scoreHi, game->scoreLo));
         if (gMain.selectedField == sField)
         {

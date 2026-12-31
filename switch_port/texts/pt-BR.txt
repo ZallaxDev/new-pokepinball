@@ -176,6 +176,7 @@ speed_up = Acelerar
 [over]
 final_score = PONTUAÇÃO FINAL
 caught = {count} capturados
+cheats = Com trapaças: sem recorde
 high_score = NOVO RECORDE! · Nº {rank} EM {table}
 
 [stage]
@@ -728,6 +729,49 @@ not_yet = Ainda não
 done = Feito
 hand_usual = A mão de sempre
 hand_generation = Geração {number}
+
+[ereader]
+menu = EXTRAS
+title = e-Reader
+swipe = Passar
+waiting = Passe um cartão
+reading = Lendo…
+card_read = Cartão lido!
+ready = Ativo nos novos jogos
+turn_off = Desativar
+play = Jogar
+bonus_stage = Fase bônus
+bonus_stage_help = Jogue qualquer uma das seis fases bônus, na velocidade da bola que escolher.
+special_guests = Convidados especiais
+special_guests_help = O próximo Pokémon a capturar é um convidado: Chikorita, Cyndaquil, Totodile ou Aerodactyl.
+ruins = Ruínas
+ruins_help = Um novo jogo começa nas Ruínas.
+dx_mode = Modo DX
+dx_mode_help = Comece com uma Master Ball, nove bolas, 99 moedas, e Pikachu e Pichu carregados dos dois lados.
+rate_up = Mais Pokémon raros
+rate_up_help = Pokémon raros aparecem cerca de duas vezes mais.
+cheats = Trapaças
+turn_on = Ativar
+all_off = Desligar todas
+no_score = Sem recorde com trapaças
+enter_code = Digite um código
+code_on = Código ativo!
+cheat_balls = Bolas infinitas
+cheat_balls_help = Você nunca fica sem bolas.
+cheat_saver = Salva-bola sempre ligado
+cheat_saver_help = A bola perdida sempre volta ao jogo.
+cheat_master = Sempre Bola Mestra
+cheat_master_help = A bola é sempre uma Bola Mestra, com mais pontos.
+cheat_charge = Pikachu sempre carregado
+cheat_charge_help = Pikachu fica pronto de novo após cada salvamento. Ruby e Sapphire.
+cheat_coins = Moedas infinitas
+cheat_coins_help = Sempre 99 moedas para a loja. Ruby e Sapphire.
+cheat_timer = Tempo parado
+cheat_timer_help = Capturas, evoluções, viagens e fases bônus não ficam sem tempo, menos a de Spheal. Ruby e Sapphire.
+cheat_bonus = Multiplicador de bônus x99
+cheat_bonus_help = O bônus no fim de cada bola conta 99 vezes. Ruby e Sapphire.
+cheat_stage = Fase bônus a cada captura
+cheat_stage_help = Uma captura ou evolução abre a fase bônus, em vez de três. Ruby e Sapphire.
 
 [unlock]
 new_background = Novo fundo!

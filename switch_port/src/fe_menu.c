@@ -24,6 +24,7 @@
 #include "fe_menu.h"
 #include "fe_options.h"
 #include "fe_dex.h"
+#include "fe_ereader.h"
 #include "fe_scores.h"
 #include "fe_ui.h"
 #include "nx_gameboy.h"
@@ -862,7 +863,7 @@ static void DrawLogo(float t, Place place)
 }
 
 /* The title menu's rows as shown: the game's, with the port's COLLECTION
- * after POKéDEX (fe_collection.h). */
+ * after POKéDEX (fe_collection.h) and its e-READER last (fe_ereader.h). */
 static int DexRow(const FeMenuState *st)
 {
     return st->hasSave ? 2 : 1;
@@ -872,12 +873,14 @@ static int MenuRow(const FeMenuState *st)
 {
     if (st->onCollection)
         return DexRow(st) + 1;
+    if (st->onEreader)
+        return st->hasSave ? 6 : 5;
     return st->cursor + (st->cursor > DexRow(st));
 }
 
 static void DrawMenu(const FeMenuState *st, float t)
 {
-    int n = (st->hasSave ? 5 : 4) + 1, dexRow = DexRow(st);
+    int n = (st->hasSave ? 5 : 4) + 2, dexRow = DexRow(st);
     float cx, y0, pw, ph, gap, chK, selY;
     float open = S.menuK;
     /* The last item is in its place when the menu is fully open, however many there are. */
@@ -920,9 +923,10 @@ static void DrawMenu(const FeMenuState *st, float t)
         float sc = 1 + .06f * selK - .05f * press;
         static const int kItems[] = {TX_TITLE_GAME_START, TX_TITLE_CONTINUE, TX_TITLE_POKEDEX, TX_TITLE_OPTIONS,
                                      TX_TITLE_HI_SCORE};
-        bool collection = i == dexRow + 1;
+        bool collection = i == dexRow + 1, ereader = i == n - 1;
         int item = i - (i > dexRow); /* the game's (its cursor's) */
         const char *word = collection ? FeText(TX_COLLECTION_MENU)
+                           : ereader  ? FeText(TX_EREADER_MENU)
                                       : FeText(kItems[st->hasSave ? item : (item == 0 ? 0 : item + 1)]); /* CONTINUE second */
         Mat m;
 
@@ -930,7 +934,7 @@ static void DrawMenu(const FeMenuState *st, float t)
             continue;
         m = MatTRS(cx + off, y + ph / 2 + offY, 0, sc, sc);
         if (k > .9f)
-            AddHit(FE_HIT_ITEM, collection ? FE_ITEM_COLLECTION : item, cx + off, y + ph / 2 + offY, pw * sc,
+            AddHit(FE_HIT_ITEM, collection ? FE_ITEM_COLLECTION : ereader ? FE_ITEM_EREADER : item, cx + off, y + ph / 2 + offY, pw * sc,
                    (ph + gap * .9f) * sc);
         Shadow(MatMul(m, MatT(0, 8)), pw, ph, ph / 2, 18, (Col){16 / 255.0f, 30 / 255.0f, 70 / 255.0f, .25f});
         Box(m, pw, ph, ph / 2, (Col){1, 1, 1, .94f}, (Col){1, 1, 1, .94f}, (Col){44 / 255.0f, 99 / 255.0f, 185 / 255.0f, .25f},
@@ -1597,6 +1601,12 @@ static void DrawWipe(float k, bool closing)
     WipeBall(MatTRS(sW / 2, sH / 2, rot, scale, scale), alpha);
 }
 
+void FeMenu_DrawWipe(float w, float h, float k, bool closing)
+{
+    sW = w, sH = h;
+    DrawWipe(k, closing);
+}
+
 /* ---------- state changes ---------- */
 
 /* The wipe's sounds (none with reduce motion: the wipe is a plain fade). */
@@ -1736,7 +1746,8 @@ void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *st
 {
     static unsigned frames;
     float unit = fminf((float)width, (float)height) / 1080.0f;
-    float t;
+    float t, k;
+    bool closing, extras;
 
     while (!FeMenu_Preload(1000000)) /* what the frames before did not read */
         ;
@@ -1767,14 +1778,16 @@ void FeMenu_Draw(NxGfxTexture *out, int width, int height, const FeMenuState *st
         else if (st->screen == FE_MENU_OPTIONS)
             FeOptions_DrawScreen();
     }
+    extras = FeEreader_TitleWipe(&k, &closing); /* (over the title, not a screen of the game's) */
     /* Reduce motion: the game's own fade alone. */
     if (S.wipe && !gNxSettings.reduceMotion)
     {
-        bool closing = st->screen == S.wipeFrom;
-
+        closing = st->screen == S.wipeFrom;
         DrawWipe(closing ? Clamp01(st->white * 1.15f) : 1 - Clamp01(st->white), closing);
     }
     else if (st->white > 0)
         FeDraw_Fill(1, 1, 1, st->white);
+    else if (extras)
+        DrawWipe(k, closing);
     FeDraw_End(out);
 }

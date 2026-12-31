@@ -128,6 +128,7 @@ typedef struct
         uint64_t score;
         int caught;
         int rank; /* the place it would take in the high scores, -1 none */
+        bool cheats; /* had one on: no high score */
         uint8_t gb; /* in those of the Game Boy's Red (1) or Blue (2), not field's */
     } over;
     struct
