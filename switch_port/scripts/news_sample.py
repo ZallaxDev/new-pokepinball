@@ -26,8 +26,9 @@ def changes(code, count):
     """That many texts of NEWS_LONGEST letters."""
     table = texts.read_table(code)
     said = ' '.join(t for k, (t, _) in table.items() if k.endswith('_help') and '{' not in t).replace('\n', ' ').replace(':', '')
-    words = re.findall(r'.', said) if code == 'ja' else said.split()
-    joint = '' if code == 'ja' else ' '
+    cjk = code in ('ja', 'zh-CN')
+    words = re.findall(r'.', said) if cjk else said.split()
+    joint = '' if cjk else ' '
     words *= 1 + count * texts.NEWS_LONGEST // len(said)
     out = []
     while len(out) < count:

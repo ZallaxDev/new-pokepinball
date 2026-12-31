@@ -34,7 +34,7 @@ from models_release import UNNAMED  # noqa: E402
 # The licence texts, by file, with the title the screen gives each (in the
 # order shown). A new file in licenses/ needs its line here.
 LICENCE_TITLES = {
-    'OFL-1.1.txt': 'SIL Open Font License 1.1: Noto Sans, Noto Sans CJK JP',
+    'OFL-1.1.txt': 'SIL Open Font License 1.1: Noto Sans, Noto Sans CJK JP and SC',
     'DejaVu-Bitstream-Vera.txt': 'Bitstream Vera Fonts licence: DejaVu Sans',
     'SDL2-zlib.txt': 'SDL2: zlib licence',
     'zlib.txt': 'zlib: zlib licence',
@@ -318,12 +318,13 @@ def main(path):
         if kind in ('SECTION', 'SAY') and (text not in known or text not in english):
             errors.append(f'credits.py: the key {text} is not in src/fe_credits.c\'s kSay and texts/en.txt\'s [credits]')
 
-    letters = texts.font_letters()
+    # Names and notices appear unchanged in every language, on both atlases.
     for kind, text in out:
-        lacking = sorted({c for c in text if ord(c) not in letters and c != ' '})
-        if lacking and kind not in ('SECTION', 'SAY'):
-            errors.append(f'credits.py: no glyph for {"".join(lacking)!r} in src/fe_font.h ({text[:60]}…): '
-                          'run switch_port/scripts/fe_font.py again with those letters')
+        if kind not in ('SECTION', 'SAY'):
+            for code in ('en', texts.ZH):
+                message = texts.font_error(code, text)
+                if message:
+                    errors.append(f'credits.py: {text[:60]}…: {message}')
     if errors:
         sys.exit('\n'.join(errors))
 

@@ -117,12 +117,13 @@ void FeDraw_BoxShadow(const float m[6], float w, float h, float radius, float bl
  * (its sheen in m's units too). */
 void FeDraw_Sprite(NxGfxTexture *texture, const float m[6], float x, float y, float w, float h, FeTint tint);
 
-/* ---- run-time text (Noto Sans, fe_font.h) ---- */
+/* ---- run-time text (Noto Sans, fe_font.h and fe_font_zh.h) ---- */
 
 enum
 {
     FE_FONT_BLACK,
     FE_FONT_BOLD,
+    FE_FONT_LANGUAGE, /* a language's own name, in Black in its own script */
 };
 
 typedef struct

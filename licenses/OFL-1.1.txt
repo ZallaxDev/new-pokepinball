@@ -1,7 +1,7 @@
 Noto Sans: Copyright 2022 The Noto Project Authors
 (https://github.com/notofonts/latin-greek-cyrillic)
 
-Noto Sans CJK JP: Copyright 2014-2021 Adobe (http://www.adobe.com/), with
+Noto Sans CJK JP and SC: Copyright 2014-2021 Adobe (http://www.adobe.com/), with
 Reserved Font Name 'Source'.
 
 This Font Software is licensed under the SIL Open Font License,

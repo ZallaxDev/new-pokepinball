@@ -73,14 +73,16 @@ characters, which stay their owners'; the three of classic mode, the originals' 
 
 The game draws its text from distance-field atlases rendered from these fonts by
 `switch_port/scripts/fe_font.py` and `gen_font.py`, run by hand when the letters change and kept
-in git (`switch_port/src/fe_font.h`, `switch_port/src/nx_font.h`); the font files themselves are not
-shipped.
+in git (`switch_port/src/fe_font.h`, `switch_port/src/fe_font_zh.h` and `switch_port/src/nx_font.h`).
+The font files themselves are not shipped.
 
 - **Noto Sans** (Black, Bold) — Copyright 2022 The Noto Project Authors
   (<https://github.com/notofonts/latin-greek-cyrillic>). SIL Open Font License 1.1.
 - **Noto Sans CJK JP** (Black, Bold), for Japanese — Copyright 2014-2021 Adobe, with Reserved
   Font Name 'Source' (<https://github.com/notofonts/noto-cjk>). SIL Open Font License 1.1.
-  Full text of the licence, with both notices: [`licenses/OFL-1.1.txt`](licenses/OFL-1.1.txt).
+- **Noto Sans CJK SC** (Black, Bold), for Simplified Chinese — Copyright 2014-2021 Adobe, with
+  Reserved Font Name 'Source' (<https://github.com/notofonts/noto-cjk>). SIL Open Font License 1.1.
+  The [full licence](licenses/OFL-1.1.txt) includes all three Noto notices.
 - **DejaVu Sans Bold** (the port's in-game menus) — Bitstream Vera Fonts Copyright (c) 2003
   Bitstream, Inc.; DejaVu changes in the public domain; glyphs from Arev © Tavmjong Bah. Bitstream
   Vera Fonts licence: [`licenses/DejaVu-Bitstream-Vera.txt`](licenses/DejaVu-Bitstream-Vera.txt).

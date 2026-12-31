@@ -4,7 +4,7 @@
 #include "fe_language.h"
 #include "nx_settings.h"
 
-/* The 1.0's languages in the order they are listed. One without a line in
+/* The languages in the order they are listed. One without a line in
  * texts/languages.txt yet is shown, but cannot be chosen. */
 static const struct
 {
@@ -12,7 +12,7 @@ static const struct
 } kRows[] = {
     {"en", "English"},  {"es", "Español"},  {"fr", "Français"},
     {"de", "Deutsch"},  {"it", "Italiano"}, {"pt-BR", "Português (Brasil)"},
-    {"ja", "日本語"},
+    {"ja", "日本語"},    {"zh-CN", "简体中文"},
 };
 #define ROWS ((int)(sizeof(kRows) / sizeof(kRows[0])))
 
@@ -101,11 +101,14 @@ static void Draw(void)
     const int buttons[] = {FE_BTN_UPDOWN, FE_BTN_B, FE_BTN_A};
     const char *words[] = {FeText(TX_HINT_CHOOSE), FeText(TX_HINT_QUIT), FeText(TX_HINT_CONTINUE)};
     FeStepCard c = FeStep_Card(FeText(TX_LANGUAGE_BADGE), 1, FeText(TX_LANGUAGE_STEP), 780, 1080);
-    /* (On a 4:3 tablet the card, and so its rows, are lower.) */
+    /* Keep the rows and their touch targets between the title and the note,
+     * even on a 4:3 tablet where the portrait card is shorter. */
     float cx = c.cx, w = gFeUi.land ? 800 : c.cw - 120;
-    float h = gFeUi.land ? 70 : 100 - (1080 - c.ch) / ROWS, step = h + (gFeUi.land ? 10 : 14);
+    float scale = c.ch / 1080, gap = gFeUi.land ? 8 : 12 * scale;
+    float top = c.top + (gFeUi.land ? 112 : 160 * scale), bottom = c.bottom - (gFeUi.land ? 92 : 120 * scale);
+    float step = (bottom - top + gap) / ROWS, h = step - gap;
     float size = gFeUi.land ? 34 : fminf(40, h * .6f), left = cx - w / 2 + 40, right = cx + w / 2 - 30;
-    float title = c.top + (gFeUi.land ? 64 : 90), first = title + (gFeUi.land ? 48 : 70) + h / 2;
+    float title = c.top + (gFeUi.land ? 64 : 90 * scale), first = top + h / 2;
     int chosen = Chosen();
 
     S.at = gNxSettings.reduceMotion ? (float)chosen : FeUi_Approach(S.at, (float)chosen, .06f);
@@ -120,7 +123,7 @@ static void Draw(void)
         float y = first + row * step, on = FeUi_Clamp01(1 - fabsf(S.at - row));
         int language = Language(row);
 
-        FeUi_Text(kRows[row].name, FE_ID, left, y, size, FE_FONT_BLACK,
+        FeUi_Text(language < 0 ? kRows[row].name : kFeLanguages[language].name, FE_ID, left, y, size, FE_FONT_LANGUAGE,
                   FeUi_Mix(language < 0 ? FE_HEX(0xa3aec4, 1) : FE_NAVY, FE_WHITE, on), 0, 1);
         if (language < 0)
             Tag(FeText(TX_LANGUAGE_SOON), right, y, FE_HEX(0xeef2f9, 1), FE_HEX(0x8592ad, 1));
@@ -128,7 +131,7 @@ static void Draw(void)
             Tag(FeText(TX_LANGUAGE_SYSTEM), right, y, FeUi_Mix(FE_HEX(0xe3ebf9, 1), FE_WHITE, on), FE_BLUE_BOTTOM);
         FeUi_Hit(FE_HIT_ROW, row, cx, y, w, step);
     }
-    FeStep_Line(FeText(TX_LANGUAGE_LATER), cx, c.bottom - (gFeUi.land ? 44 : 56), 28, FE_FONT_BOLD, FE_STEP_PALE,
+    FeStep_Line(FeText(TX_LANGUAGE_LATER), cx, c.bottom - (gFeUi.land ? 44 : 56 * scale), 28, FE_FONT_BOLD, FE_STEP_PALE,
                 c.cw - 100);
     FeUi_Prompts(buttons, words, 3, 1);
 }

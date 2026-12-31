@@ -22,12 +22,13 @@ it, or FeTextf() if the text has {values}. English is the reference. What a
 table lacks shows in English and is reported (REPORT is printed at the end of
 every build); anything else wrong stops the build: a key English does not
 have, a key twice, values or line breaks that are not the English ones, a key
-nobody uses, a letter the frontend's font lacks (src/fe_font.h: run
-scripts/fe_font.py again).
+nobody uses, a letter the language's font lacks (src/fe_font.h or
+src/fe_font_zh.h: run scripts/fe_font.py again).
 """
 import os
 import re
 import sys
+from functools import cache
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # (TEXTS_DIR: another copy of them, scripts/text_sample.py's.)
@@ -38,6 +39,8 @@ ROOT = os.environ.get('TEXTS_DIR') or OWN
 SET = os.environ.get('TEXTS_SET')
 PREFIX = SET or 'TX'
 FONT = os.path.join(HERE, '..', 'src', 'fe_font.h')
+FONT_ZH = os.path.join(HERE, '..', 'src', 'fe_font_zh.h')
+ZH = 'zh-CN'
 NAME = r'[a-z][a-z0-9_]*'
 # {coins:d}, {number:03d} or {name}; only the English table says which kind.
 VALUE = re.compile(r'\{(' + NAME + r')(?::(0?\d*d))?\}')
@@ -198,38 +201,60 @@ def read_all():
             if file.endswith('.txt') and file != 'ORDER.txt' and file[:-4] not in tables:
                 error(os.path.join(path, file), 1, 'its language is not in languages.txt')
     dex = {folder: {code: read_dex(code, folder) for code in tables if code != 'en'} for folder in DEX}
-    font = font_letters()
+    for code, _, name in languages:
+        message = font_error(code, name, label=True)
+        if message:
+            errors.append(f'texts/languages.txt: {code}: error: {message}')
     every = [(code, os.path.join(ROOT, code + '.txt'), table) for code, table in tables.items()]
     every += [(code, os.path.join(ROOT, folder, code + '.txt'), {'.'.join(k): v for k, v in table.items()})
               for folder in DEX for code, table in dex[folder].items()]
     for code, path, table in every:
         for key, (text, number) in table.items():
-            lacks = sorted({c for c in text if c != '\n' and ord(c) not in font})
-            if lacks:
-                error(path, number, f'{key}: the font has no ' + ' '.join(f'{c} (U+{ord(c):04X})' for c in lacks)
-                      + ': run switch_port/scripts/fe_font.py again (it says how)')
+            message = font_error(code, text)
+            if message:
+                error(path, number, f'{key}: {message}')
     stop_if_wrong()
     return languages, tables, dex
 
 
-def font_letters():
-    """The codes src/fe_font.h has a glyph for (in both weights)."""
-    with open(FONT, encoding='utf-8') as file:
+@cache
+def font_glyphs(path):
+    """Glyphs by face. Read the small index of each weight, never the texture bytes as glyphs."""
+    with open(path, 'rb') as file:
         text = file.read()
-    weights = re.findall(r'Glyphs\[\d+\] = \{(.*?)\};', text, re.S)
-    sets = [{int(c) for c in re.findall(r'\{(\d+),', w)} for w in weights]
-    return set.intersection(*sets) if sets else set()
+    faces = re.findall(rb'static const FeGlyph kFe(\w+)Glyphs\[\d+\] = \{(.*?)\};', text, re.S)
+    return {name.decode(): frozenset(map(int, re.findall(rb'\{(\d+),', body))) for name, body in faces}
+
+
+@cache
+def font_letters(code='en'):
+    """The glyphs in both weights of the atlas used for this language."""
+    faces = font_glyphs(FONT_ZH if code == ZH else FONT)
+    prefix = 'Zh' if code == ZH else ''
+    return faces.get(prefix + 'Black', set()) & faces.get(prefix + 'Bold', set())
+
+
+def font_error(code, text, label=False):
+    letters = font_letters(code)
+    if label and code == ZH:
+        letters = letters & font_glyphs(FONT_ZH).get('ZhName', set())
+    lacks = sorted({c for c in text if c != '\n' and ord(c) not in letters})
+    if lacks:
+        font = os.path.basename(FONT_ZH if code == ZH else FONT)
+        command = 'fe_font.py --zh-cn SC_DIR' if code == ZH else 'fe_font.py'
+        return 'the font has no ' + ' '.join(f'{c} (U+{ord(c):04X})' for c in lacks) + \
+               f' in src/{font}: run switch_port/scripts/{command} again (it says how)'
 
 
 NEWS_MOST = 40     # lines of a version on one platform (the window scrolls: only against a mistake)
-NEWS_LONGEST = 130  # letters of a line, a Japanese one counted twice
+NEWS_LONGEST = 130  # letters of a line, a CJK one counted twice
 NEWS_PLATFORMS = {'pc': 1, 'switch': 2, 'android': 4}
 
 
 def read_news(version):
     """[(numbers, version, [(platforms, {code: text})])], the newest first; it has to have VERSION."""
     folder = os.environ.get('NEWS_DIR') or os.path.join(OWN, 'news')
-    codes, font, found = [code for code, _, _ in read_languages()], font_letters(), []
+    codes, found = [code for code, _, _ in read_languages()], []
     for file in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
         if file.startswith('.') or file.endswith('~'):  # (an editor's)
             continue
@@ -263,11 +288,10 @@ def read_news(version):
             if not text or '\\' in text or any(ord(c) < 32 for c in text):
                 wrong(number, 'no text, a \\ or a control character')
             if sum(2 if ord(c) >= 0x2e80 else 1 for c in text) > NEWS_LONGEST:
-                wrong(number, f'too long: {NEWS_LONGEST} letters at most (Japanese, half)')
-            lacks = sorted({c for c in text if ord(c) not in font})
-            if lacks:
-                wrong(number, 'the font has no ' + ' '.join(f'{c} (U+{ord(c):04X})' for c in lacks)
-                      + ': run switch_port/scripts/fe_font.py again (it says how)')
+                wrong(number, f'too long: {NEWS_LONGEST} letters at most (CJK, half)')
+            message = font_error(code, text)
+            if message:
+                wrong(number, message)
             table[code].append((platforms, text))
         for code in codes:
             if not table.get(code):
@@ -331,6 +355,7 @@ def header(out):
     guard, fill = (f'{SET}_TEXT_IDS_H', f'{SET}_Fill') if SET else ('FE_TEXT_IDS_H', 'FeText_Fill')
     text = ['/* Made by scripts/texts.py from texts/: see include/fe_text.h. */', f'#ifndef {guard}', f'#define {guard}', '#include <stdio.h>', '']
     if not SET:
+        text += [f'#define FE_LANGUAGE_{code.upper().replace("-", "_")} {i}' for i, (code, _, _) in enumerate(languages)]
         text += [f'#define FE_LANGUAGE_COUNT {len(languages)}',
                  f'#define FE_DEX_TEXTS {DEX_COUNT} /* species with a name, a category and a text */',
                  f'#define FE_DEX_GB_TEXTS {len(dex_gb_species())} /* the same, of the Game Boy game */', '']

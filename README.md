@@ -118,8 +118,9 @@ Click a picture to see it full size.
   sensor.
 - **Rumble.** The cartridge's Rumble Pak, on controllers that have it; on a phone played with the
   finger, its vibration.
-- **Seven languages.** English, Spanish, French, German, Italian, Brazilian Portuguese and Japanese,
-  both Pokédex included. Classic mode's tables keep the original's English.
+- **Eight languages.** English, Spanish, French, German, Italian, Brazilian Portuguese, Japanese and
+  [Simplified Chinese (简体中文)](docs/BUILDING.md#maintaining-simplified-chinese), including both Pokédex collections.
+  Classic mode's tables keep the original's English.
 - **New menus.** Title screen, options, Pokédex, scores and a short guide in the first game.
 
 ## Download and install
@@ -155,7 +156,7 @@ problems.
 
 ## First run
 
-1. **Your language**, out of seven. It can be changed later in the options.
+1. **Your language**, out of eight. The game suggests your system language. You can change it later in the options.
 2. **Your ROM.** The game asks for a `.gba` file: an exact copy of the American cartridge
    (code `BPPE`, 8 MB, SHA-1 `9fec81ce2c5df589e0371a0bf2f92a5fe8db730b`), by itself or in a `.zip`.
    Other regions, patched ROMs and other archives are refused, each with its reason. The game copies

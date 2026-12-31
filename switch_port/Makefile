@@ -580,11 +580,12 @@ $(BUILD)/nx_gl_aliases.h: include/nx_gl.h
 # The texts of the game, a table per language (texts/, scripts/texts.py). What
 # a language lacks shows in English, and every build ends saying it.
 TEXT_TABLES := $(wildcard texts/*.txt texts/dex/*.txt texts/dex_gb/*.txt) ../include/constants/species.h
-$(BUILD)/fe_text_ids.h: scripts/texts.py $(TEXT_TABLES)
+TEXT_FONTS := src/fe_font.h src/fe_font_zh.h
+$(BUILD)/fe_text_ids.h: scripts/texts.py $(TEXT_TABLES) $(TEXT_FONTS)
 	@mkdir -p $(dir $@)
 	python3 scripts/texts.py header $@
 
-$(BUILD)/fe_text_tables.c $(BUILD)/texts_missing.txt &: scripts/texts.py $(TEXT_TABLES) $(BUILD)/fe_text_ids.h src/fe_font.h
+$(BUILD)/fe_text_tables.c $(BUILD)/texts_missing.txt &: scripts/texts.py $(TEXT_TABLES) $(BUILD)/fe_text_ids.h $(TEXT_FONTS)
 	@mkdir -p $(dir $@)
 	python3 scripts/texts.py tables $(BUILD)/fe_text_tables.c $(BUILD)/texts_missing.txt
 
@@ -594,7 +595,7 @@ $(BUILD)/fe_text_tables.c $(BUILD)/texts_missing.txt &: scripts/texts.py $(TEXT_
 .PHONY: text-sample-long text-sample-ja
 text-sample-long text-sample-ja: text-sample-%: $(BUILD)/pinballnx-sample-%
 .PRECIOUS: $(BUILD)/sample-%/fe_text_tables.c
-$(BUILD)/sample-%/fe_text_tables.c: scripts/text_sample.py scripts/texts.py $(TEXT_TABLES) src/fe_font.h
+$(BUILD)/sample-%/fe_text_tables.c: scripts/text_sample.py scripts/texts.py $(TEXT_TABLES) $(TEXT_FONTS)
 	@mkdir -p $(dir $@)
 	python3 scripts/text_sample.py $* $(BUILD)/sample-$*/texts
 	TEXTS_DIR=$(BUILD)/sample-$*/texts python3 scripts/texts.py tables $@ $(BUILD)/sample-$*/missing.txt
@@ -604,6 +605,14 @@ $(BUILD)/sample-%/fe_text_tables.o: $(BUILD)/sample-%/fe_text_tables.c $(BUILD)/
 
 $(BUILD)/pinballnx-sample-%: $(filter-out $(TEXT_OBJ),$(OBJS)) $(BUILD)/sample-%/fe_text_tables.o
 	$(CC) $(LDFLAGS) -Wl,--gc-sections $^ $(LIBS) -o $@
+
+# Exercise the actual line breaker and font metrics without a window or a ROM.
+.PHONY: check-wrap
+check-wrap: $(BUILD)/check-wrap
+	$<
+
+$(BUILD)/check-wrap: tools/check_wrap.c $(BUILD)/platform/fe_ui.o $(BUILD)/platform/fe_draw.o $(TEXT_OBJ)
+	$(CC) $(PLATFORM_CPPFLAGS) $(CFLAGS) $(WARN) -Wl,--gc-sections $^ -lm -o $@
 
 # The version for the C code and the Windows resources, the game's page and where
 # its updates come from, from product.mk (or the command line: the tests of the updates
@@ -632,7 +641,7 @@ $(TEXT_OBJ): $(BUILD)/fe_text_tables.c $(BUILD)/fe_text_ids.h include/fe_text.h 
 # built has to have its own, in every language. NEWS_DIR: other ones (the updates'
 # test builds versions of its own).
 NEWS_DIR ?= texts/news
-$(BUILD)/fe_news_data.c: scripts/texts.py texts/languages.txt $(NEWS_DIR) $(wildcard $(NEWS_DIR)/*.txt) src/fe_font.h include/fe_news_data.h \
+$(BUILD)/fe_news_data.c: scripts/texts.py texts/languages.txt $(NEWS_DIR) $(wildcard $(NEWS_DIR)/*.txt) $(TEXT_FONTS) include/fe_news_data.h \
 		$(BUILD)/nx_version.h
 	@mkdir -p $(dir $@)
 	NEWS_DIR=$(NEWS_DIR) python3 scripts/texts.py news $(GAME_VERSION) $@
@@ -647,7 +656,7 @@ $(NEWS_OBJ): $(BUILD)/fe_news_data.c $(BUILD)/fe_text_ids.h include/fe_news_data
 .PHONY: news-sample-short news-sample-long news-sample-several
 news-sample-short news-sample-long news-sample-several: news-sample-%: $(BUILD)/pinballnx-news-%
 .PRECIOUS: $(BUILD)/news-%/fe_news_data.c
-$(BUILD)/news-%/fe_news_data.c: scripts/news_sample.py scripts/texts.py $(TEXT_TABLES) src/fe_font.h $(BUILD)/nx_version.h
+$(BUILD)/news-%/fe_news_data.c: scripts/news_sample.py scripts/texts.py $(TEXT_TABLES) $(TEXT_FONTS) $(BUILD)/nx_version.h
 	@mkdir -p $(dir $@)
 	python3 scripts/news_sample.py $* $(GAME_VERSION) $(BUILD)/news-$*/texts
 	NEWS_DIR=$(BUILD)/news-$*/texts python3 scripts/texts.py news $(GAME_VERSION) $@
@@ -662,7 +671,7 @@ $(BUILD)/pinballnx-news-%: $(filter-out $(NEWS_OBJ),$(OBJS)) $(BUILD)/news-%/fe_
 # (licenses/ itself too: a file taken out changes it.)
 CREDITS_SOURCES := $(addprefix $(ROOT)/,NOTICE.md MODELS.md LICENSE-PORT.md upstream.lock licenses) $(wildcard $(ROOT)/licenses/*) \
 	assets/music/CREDITS.md
-$(BUILD)/fe_credits_data.c: scripts/credits.py scripts/models_release.py scripts/texts.py src/fe_font.h src/fe_credits.c texts/en.txt $(CREDITS_SOURCES)
+$(BUILD)/fe_credits_data.c: scripts/credits.py scripts/models_release.py scripts/texts.py $(TEXT_FONTS) src/fe_credits.c texts/en.txt $(CREDITS_SOURCES)
 	@mkdir -p $(dir $@)
 	python3 scripts/credits.py $@
 

@@ -1242,12 +1242,13 @@ static void RoundButton(float x, float y, float r, FeCol fill, int dir, FeCol ma
 static void Stepper(int row, const Opt *o, float rx, float cy, float room, float alpha)
 {
     bool play = o->special == SPECIAL_BGM || o->special == SPECIAL_SE;
+    int font = o->special == SPECIAL_LANGUAGE ? FE_FONT_LANGUAGE : FE_FONT_BLACK;
     float r = 36, vw = 220, x;
     char buf[32];
     int n = ChoiceCount(o);
 
     for (int j = 0; j < n && o->format == NULL; j++)
-        vw = fmaxf(vw, FeUi_TextWidth(ChoiceText(o, j), 28, FE_FONT_BLACK) + 30);
+        vw = fmaxf(vw, FeUi_TextWidth(ChoiceText(o, j), 28, font) + 30);
     vw = fminf(vw, room - 2 * (2 * r + 10) - (play ? 2 * r + 10 : 0));
     x = rx;
     if (play)
@@ -1265,9 +1266,9 @@ static void Stepper(int row, const Opt *o, float rx, float cy, float room, float
         float k = FeUi_OutCubic(FeUi_Tw(gFeUi.t, S.stepT[row], .28f));
         float cx = x - vw / 2, dy = (1 - k) * 34 * S.stepDir;
         const char *s = StepText(o, buf, sizeof(buf));
-        float size = fminf(28, 28 * (vw - 10) / fmaxf(1, FeUi_TextWidth(s, 28, FE_FONT_BLACK)));
+        float size = fminf(28, 28 * (vw - 10) / fmaxf(1, FeUi_TextWidth(s, 28, font)));
 
-        FeUi_Text(s, FE_ID, cx, cy + dy, size, FE_FONT_BLACK, FE_NAVY, .5f, alpha * (gNxSettings.reduceMotion ? 1 : k));
+        FeUi_Text(s, FE_ID, cx, cy + dy, size, font, FE_NAVY, .5f, alpha * (gNxSettings.reduceMotion ? 1 : k));
         x -= vw;
     }
     RoundButton(x - 10 - r, cy, r, C_TRACK, -1, FE_NAVY, alpha);

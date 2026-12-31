@@ -236,8 +236,9 @@ static void Draw(void)
     float k = gNxSettings.reduceMotion ? 1 : FeUi_Clamp01(S.held / 16.0f), alpha = FeUi_Clamp01(k * 2);
     float high = List(0, 0, room, NULL, 0), shown = fminf(high, most), h = shown + above + below;
     float cy = gFeUi.h / 2 + 24 + (1 - FeUi_OutCubic(k)) * 40, top = cy - h / 2, y = top + above;
-    /* (The first line is whole at the top, and the last one at the end.) */
-    const View view = {y, y + shown - 44};
+    /* Let descenders fade before the lower arrow. The final line rests
+     * 1.85 em above the bottom, still fully visible. */
+    const View view = {y, y + shown - 48};
 
     S.most = fmaxf(0, high - most);
     S.scroll = FeUi_Clamp(S.scroll, 0, S.most), S.goal = FeUi_Clamp(S.goal, 0, S.most);

@@ -12,6 +12,7 @@
 # half way and at the end (NAME.bmp).
 # JOBS: games at once (4). RUN: a command to start each one with.
 # NOBUILD=1: the build that there is.
+# MODELS_PACK: the published pack pinned in models.lock, as in check_language.sh.
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
 ROM="$(realpath "${ROM:-$PORT/../pokepinballrs.gba}")"
@@ -19,7 +20,8 @@ BUILD="${1:-host-import}"
 JOBS="${JOBS:-4}"
 IMPORT= NOWHERE=
 [ "$BUILD" != host-import ] || IMPORT=1
-[ -n "${NOBUILD:-}" ] || make -s -C "$PORT" PLATFORM=host ${IMPORT:+ROM_DATA=import} -j"$(nproc)" all news-sample-short news-sample-long news-sample-several ${IMPORT:+models} >/dev/null \
+[ -n "${NOBUILD:-}" ] || make -s -C "$PORT" PLATFORM=host ${IMPORT:+ROM_DATA=import} -j"$(nproc)" all news-sample-short news-sample-long news-sample-several \
+    $([ -z "$IMPORT" ] || [ -n "${MODELS_PACK:-}" ] || echo models) >/dev/null \
     || { echo "the build fails"; exit 1; }
 GAME="$PORT/build/$BUILD/pinballnx"
 VERSION="$(sed -n 's/^#define NX_GAME_VERSION "\(.*\)"/\1/p' "$PORT/build/$BUILD/nx_version.h")"
@@ -32,7 +34,7 @@ export PINBALL_HEADLESS=1 LANG=en_US.UTF-8
 if [ -n "$IMPORT" ]; then
     mkdir "$WORK/game"
     ln "$GAME"* "$PORT/build/$BUILD"/*.pack "$WORK/game/"
-    cp "${MODELS_PACK:-$PORT/build/models/models.pack}" "$WORK/game/models.pack"
+    cp --remove-destination "${MODELS_PACK:-$PORT/build/models/models.pack}" "$WORK/game/models.pack"
     # (No download from here, whatever goes wrong; and the question of the Game Boy tables answered.)
     NOWHERE="models_url=http://127.0.0.1:1/models.pack gameboy_asked=1"
     GAME="$WORK/game/pinballnx"
@@ -118,7 +120,7 @@ for code in $(sed -n 's/^\([a-z][a-zA-Z-]*\) .*/\1/p' "$PORT/texts/languages.txt
     start "$code-land" "language $n\nremastered 1\n" '' PINBALL_SIZE=1280x720 PINBALL_EXIT_FRAME=940
     start "$code-port" "language $n\nremastered 1\n" '' PINBALL_SIZE=720x1280 PINBALL_EXIT_FRAME=940
     start "$code-end" "language $n\nremastered 1\n" "$SHORTER" PINBALL_SIZE=1280x720 PINBALL_EXIT_FRAME=2110 dump=930,1010,1550,2100
-    case $code in de | fr | pt-BR | ja)
+    case $code in de | fr | pt-BR | ja | zh-CN)
         for size in 1280x720 1024x768 720x1280 720x1600; do
             for kind in long several; do
                 PROGRAM=-news-$kind start "scroll-$kind-$code-$size" "language $n\nremastered 1\n" "$THROUGH" PINBALL_SIZE=$size \

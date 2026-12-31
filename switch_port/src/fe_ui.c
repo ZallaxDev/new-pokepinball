@@ -336,11 +336,11 @@ static bool Ideographic(unsigned c)
     return (c >= 0x2e80 && c < 0xa000) || (c >= 0xf900 && c < 0xfb00) || (c >= 0xff00 && c < 0xffa0);
 }
 
-/* What Japanese does not start a line with (kinsoku): closing marks, ー,
- * small kana; nor end one with: opening marks. */
+/* CJK line breaking: keep closing marks with the previous character and
+ * opening marks with the next. Keep middle dots inside names. */
 static bool NoLineStart(unsigned c)
 {
-    static const char kNo[] = "、。，．・：；？！ー～〜）」』】〕〉》］｝"
+    static const char kNo[] = "、。，．・：；？！ー～〜）」』】〕〉》］｝〗〙〛”’…·％‰℃°"
                               "ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々ゝゞヽヾ"
                               ",.:;?!)]}%";
     const char *s = kNo;
@@ -354,35 +354,26 @@ static bool NoLineStart(unsigned c)
 static bool NoLineEnd(unsigned c)
 {
     return c == 0xff08 || c == 0x300c || c == 0x300e || c == 0x3010 || c == 0x3014 || c == 0x3008 ||
-           c == 0x300a || c == 0xff3b || c == 0xff5b || c == '(' || c == '[' || c == '{';
+           c == 0x300a || c == 0xff3b || c == 0xff5b || c == 0x3016 || c == 0x3018 || c == 0x301a ||
+           c == 0x201c || c == 0x2018 || c == 0xb7 || c == '(' || c == '[' || c == '{';
 }
 
 #define SOFT_HYPHEN 0xad
 
-/* Whether a line may break between a and b. */
-static bool Breaks(unsigned a, unsigned b)
+/* Copy whole UTF-8 characters, returning the number of source bytes used. */
+static size_t Copy(char *line, int lineSize, const char *s, size_t n, bool hyphen)
 {
-    if (b == ' ' || NoLineStart(b) || NoLineEnd(a))
-        return false;
-    /* (Not after a hyphen: English broke only at spaces, and a word that
-     * needs a break gets a soft hyphen.) */
-    if (a == ' ' || a == SOFT_HYPHEN)
-        return true;
-    return Ideographic(a) || Ideographic(b);
-}
-
-static void Copy(char *line, int lineSize, const char *s, size_t n, bool hyphen)
-{
-    size_t at = 0;
+    size_t at, room;
 
     if (lineSize < 2)
     {
         if (lineSize == 1)
             line[0] = 0;
-        return;
+        return 0;
     }
-    if (n > (size_t)lineSize - 2)
-        for (n = (size_t)lineSize - 2; n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80;)
+    room = (size_t)lineSize - 1 - hyphen;
+    if (n > room)
+        for (n = room; n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80;)
             n--;
     memcpy(line, s, n);
     at = n;
@@ -390,11 +381,12 @@ static void Copy(char *line, int lineSize, const char *s, size_t n, bool hyphen)
     if (hyphen)
         line[at++] = '-';
     line[at] = 0;
+    return n;
 }
 
 const char *FeUi_BreakLine(const char *text, float width, float size, int font, char *line, int lineSize)
 {
-    const char *s = text, *cut = NULL;
+    const char *s = text, *cut = NULL, *forced = NULL;
     unsigned prev = 0;
     bool hyphen = false, spaces = (font & FE_BREAK_SPACES) != 0;
     float w = 0, dash;
@@ -408,18 +400,27 @@ const char *FeUi_BreakLine(const char *text, float width, float size, int font, 
         unsigned c = Letter(&s);
         char one[8];
 
-        /* (At a soft hyphen only if the - it becomes fits too.) */
-        if (at != text && Breaks(prev, c) && (prev != SOFT_HYPHEN || w + dash <= width))
-            cut = at, hyphen = prev == SOFT_HYPHEN;
+        if (at != text && !NoLineStart(c) && !NoLineEnd(prev))
+        {
+            /* Even a word longer than a whole line (e.g. a filename)
+             * should keep its closing punctuation. */
+            forced = at;
+            /* At a soft hyphen only if the - it becomes fits too. */
+            if (c != ' ' && (prev == SOFT_HYPHEN ? w + dash <= width && at - text + 1 < lineSize
+                                                : prev == ' ' || Ideographic(prev) || Ideographic(c)))
+                cut = at, hyphen = prev == SOFT_HYPHEN;
+        }
         memcpy(one, at, (size_t)(s - at));
         one[s - at] = 0;
         w += FeUi_TextWidth(one, size, font);
-        if (w > width && (c != ' ' || spaces) && at != text)
+        /* The byte limit is also a break, so a short buffer cannot silently
+         * drop the characters between the copy and the next line. */
+        if (at != text && ((w > width && (c != ' ' || spaces)) || (lineSize > 0 && s - text >= lineSize)))
         {
             const char *end;
 
             if (cut == NULL) /* one word, longer than the line */
-                cut = at, hyphen = false;
+                cut = forced ? forced : at;
             for (end = cut; end > text && end[-1] == ' ';)
                 end--;
             Copy(line, lineSize, text, (size_t)(end - text), hyphen);
@@ -501,8 +502,7 @@ void FeUi_Text(const char *s, FeMat m, float x, float y, float size, int font, F
         char piece[512];
         size_t n = icon != NULL ? (size_t)(icon - s) : strlen(s);
 
-        n = n < sizeof(piece) - 1 ? n : sizeof(piece) - 1;
-        memcpy(piece, s, n), piece[n] = 0;
+        n = Copy(piece, sizeof(piece), s, n, false);
         if (n > 0)
             FeDraw_Text(piece, m.m, x, y, &st, alpha), x += FeUi_TextWidth(piece, size, font);
         s += n;
@@ -535,11 +535,13 @@ float FeUi_TextWidth(const char *s, float size, int font)
     for (; icon != NULL; icon = FeUi_FindIcon(s))
     {
         char piece[512];
-        size_t n = (size_t)(icon - s) < sizeof(piece) - 1 ? (size_t)(icon - s) : sizeof(piece) - 1;
+        size_t n = Copy(piece, sizeof(piece), s, (size_t)(icon - s), false);
 
-        memcpy(piece, s, n), piece[n] = 0;
-        w += (n > 0 ? FeDraw_TextWidth(piece, &st) : 0) + FeUi_IconWidth(icon, size);
-        s = icon + 3;
+        if (n > 0)
+            w += FeDraw_TextWidth(piece, &st);
+        s += n;
+        if (s == icon)
+            w += FeUi_IconWidth(icon, size), s += 3;
     }
     return w + (*s != 0 ? FeDraw_TextWidth(s, &st) : 0);
 }

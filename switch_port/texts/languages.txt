@@ -18,3 +18,4 @@ de metric Deutsch
 it metric Italiano
 pt-BR metric Português (Brasil)
 ja metric 日本語
+zh-CN metric 简体中文

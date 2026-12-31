@@ -217,6 +217,26 @@ on both tables and in portrait. The other `check_*.sh` scripts in `switch_port/s
 build or one part each (the AppImage, the Windows ZIP under Proton, the ROM import, the models'
 download); give them the same `MODELS_PACK`, and their headers say what else they need.
 
+## Maintaining Simplified Chinese
+
+We independently translated and reviewed both Pokédex collections from this project's Japanese
+text with AI assistance. We checked names and categories against PokéAPI's Simplified Chinese data
+and used [RSC's Ruby and Sapphire translation](https://github.com/UWorldGX/pkmn_rs_chn_rsc) and
+[TomJinW's Red and Blue translation](https://github.com/TomJinW/pokeredCHS) only to check terminology
+and version differences.
+
+Keep `zh-CN` at index 7 in `switch_port/texts/languages.txt` for saved settings. Builds use the
+checked-in atlases. To add characters, put `NotoSansCJKsc-Black.otf` and `NotoSansCJKsc-Bold.otf` from
+[Noto Sans CJK SC 2.004](https://github.com/notofonts/noto-cjk/tree/Sans2.004/Sans/OTF/SimplifiedChinese)
+in a local directory outside git. Keep the [SIL Open Font License](../licenses/OFL-1.1.txt).
+From the repository root, run these commands with Pillow and NumPy installed. SciPy is optional.
+
+```bash
+python3 switch_port/scripts/fe_font.py --zh-cn /path/to/SimplifiedChinese -o switch_port/src/fe_font_zh.h
+python3 switch_port/scripts/upstream_bootstrap.py
+python3 build/upstream/switch_port/scripts/check_zh_cn.py
+```
+
 ## Checking a package
 
 Before giving a package to anyone, make sure nothing of the game is in it. From `build/upstream`,

@@ -175,9 +175,9 @@ void FeUi_TextFit(const char *s, FeMat m, float x, float y, float size, int font
 /* The first line of text no wider than width, into line (lineSize bytes);
  * returns where the next starts (at the 0 after the last). Lines break at
  * \n, after a space, at a soft hyphen (U+00AD, shown as - there and nowhere
- * else) and between Japanese letters but where Japanese does not (before
- * 、。ー or a small kana, after 「); a word longer than the line, at the last
- * letter that fits. font | FE_BREAK_SPACES: a word's line has room for the
+ * else) and between CJK characters except before closing marks or small
+ * kana and after opening marks. A word longer than the line breaks at the last
+ * allowed letter that fits. font | FE_BREAK_SPACES: a word's line has room for the
  * space after it too (as the options' texts always had). */
 #define FE_BREAK_SPACES 0x100
 const char *FeUi_BreakLine(const char *text, float width, float size, int font, char *line, int lineSize);

@@ -10,6 +10,8 @@
 #include "fe_art.h"
 #include "fe_draw.h"
 #include "fe_font.h"
+#include "fe_font_zh.h"
+#include "fe_text.h"
 #include "nx_platform.h"
 
 #define SAMPLES 4
@@ -22,7 +24,9 @@ typedef struct
 
 static NxGfxBuffer *sArt;
 static NxGfxTexture *sWhite; /* bound where a program samples but draws no picture */
-static NxGfxTexture *sFontTex[2]; /* FE_FONT_BLACK, FE_FONT_BOLD */
+enum { FONT_BLACK, FONT_BOLD, FONT_ZH_BLACK, FONT_ZH_BOLD, FONT_ZH_NAME, FONT_COUNT };
+static const FeFontData *const kFonts[FONT_COUNT] = {&kFeBlack, &kFeBold, &kFeZhBlack, &kFeZhBold, &kFeZhName};
+static NxGfxTexture *sFontTex[FONT_COUNT];
 static NxGfxTexture *sTarget;
 /* The frame's picture: sTarget, or the caller's (FeDraw_BeginOn). */
 static NxGfxTexture *sFrame;
@@ -99,26 +103,6 @@ bool FeDraw_Init(void)
     if (sWhite == NULL)
         return false;
     NxGfx_Upload(sWhite, 0, 0, 0, 1, 1, &kWhitePixel, 4);
-    for (int i = 0; i < 2; i++)
-    {
-        const FeFontData *f = i == FE_FONT_BLACK ? &kFeBlack : &kFeBold;
-        uLongf size = (uLongf)f->atlasW * f->atlasH;
-        unsigned char *atlas = malloc(size);
-
-        /* (Deflated in fe_font.h: scripts/fe_font.py.) */
-        if (atlas == NULL || uncompress(atlas, &size, f->atlas, f->packed) != Z_OK ||
-            size != (uLongf)f->atlasW * f->atlasH)
-        {
-            free(atlas);
-            return false;
-        }
-        sFontTex[i] = NxGfx_CreateTexture(f->atlasW, f->atlasH, NXG_R8, 1, 0, NXG_SAMPLE_LINEAR, 0);
-        if (sFontTex[i] != NULL)
-            NxGfx_Upload(sFontTex[i], 0, 0, 0, f->atlasW, f->atlasH, atlas, f->atlasW);
-        free(atlas);
-        if (sFontTex[i] == NULL)
-            return false;
-    }
     if (gFeArtVertexCount == 0) /* no art drawn yet */
         return true;
     sArt = NxGfx_CreateBuffer(gFeArtVertices, (size_t)gFeArtVertexCount * FE_ART_VERTEX_SIZE);
@@ -129,8 +113,8 @@ void FeDraw_Shutdown(void)
 {
     NxGfx_DestroyBuffer(&sArt);
     NxGfx_DestroyTexture(&sWhite);
-    NxGfx_DestroyTexture(&sFontTex[0]);
-    NxGfx_DestroyTexture(&sFontTex[1]);
+    for (int i = 0; i < FONT_COUNT; i++)
+        NxGfx_DestroyTexture(&sFontTex[i]);
     NxGfx_DestroyTexture(&sTarget);
     NxGfx_DestroyTexture(&sGroup);
     NxGfx_DestroyTexture(&sGroupFlat);
@@ -641,9 +625,38 @@ void FeDraw_Sprite(NxGfxTexture *texture, const float m[6], float x, float y, fl
 
 /* ---------- run-time text ---------- */
 
-static const FeFontData *Font(int font)
+/* Measure and draw with the same face, also when the language changes
+ * while the picker is open. A shared code point can have different shapes
+ * in Japanese and Simplified Chinese. */
+static int Font(const char *text, int font)
 {
-    return font == FE_FONT_BOLD ? &kFeBold : &kFeBlack;
+    if (font == FE_FONT_LANGUAGE)
+        return strcmp(text, kFeLanguages[FE_LANGUAGE_ZH_CN].name) == 0 ? FONT_ZH_NAME : FONT_BLACK;
+    if (gNxSettings.language == FE_LANGUAGE_ZH_CN)
+        return font == FE_FONT_BOLD ? FONT_ZH_BOLD : FONT_ZH_BLACK;
+    return font == FE_FONT_BOLD ? FONT_BOLD : FONT_BLACK;
+}
+
+/* Upload once on first draw, never when measuring. The language list needs
+ * just the small name atlas to show Chinese before it has been chosen. */
+static NxGfxTexture *FontTexture(int index)
+{
+    const FeFontData *f = kFonts[index];
+    uLongf size = (uLongf)f->atlasW * f->atlasH;
+    unsigned char *atlas;
+
+    if (sFontTex[index] != NULL)
+        return sFontTex[index];
+    atlas = malloc(size);
+    if (atlas == NULL || uncompress(atlas, &size, f->atlas, f->packed) != Z_OK ||
+        size != (uLongf)f->atlasW * f->atlasH)
+        NxPlatform_Fatal("frontend: cannot unpack font");
+    sFontTex[index] = NxGfx_CreateTexture(f->atlasW, f->atlasH, NXG_R8, 1, 0, NXG_SAMPLE_LINEAR, 0);
+    if (sFontTex[index] == NULL)
+        NxPlatform_Fatal("frontend: no font texture");
+    NxGfx_Upload(sFontTex[index], 0, 0, 0, f->atlasW, f->atlasH, atlas, f->atlasW);
+    free(atlas);
+    return sFontTex[index];
 }
 
 static unsigned NextCode(const char **text)
@@ -663,10 +676,11 @@ static unsigned NextCode(const char **text)
 
 static const FeGlyph *Glyph(const FeFontData *f, unsigned code)
 {
-    /* ASCII first, in order; the rest after it, by code. */
-    int lo = 95, hi = f->count - 1;
+    /* The full atlases start with ASCII. The small label has only its
+     * letters and a question mark, also sorted by code. */
+    int lo = f == &kFeZhName ? 0 : 95, hi = f->count - 1;
 
-    if (code >= 32 && code < 127)
+    if (lo != 0 && code >= 32 && code < 127)
         return &f->glyphs[code - 32];
     while (lo <= hi)
     {
@@ -679,12 +693,12 @@ static const FeGlyph *Glyph(const FeFontData *f, unsigned code)
         else
             hi = mid - 1;
     }
-    return &f->glyphs['?' - 32];
+    return &f->glyphs[f == &kFeZhName ? 0 : '?' - 32];
 }
 
 float FeDraw_TextWidth(const char *text, const FeTextStyle *style)
 {
-    const FeFontData *f = Font(style->font);
+    const FeFontData *f = kFonts[Font(text, style->font)];
     float w = 0;
 
     while (*text)
@@ -698,7 +712,9 @@ static void TextPass(const char *text, const float m[6], float x, float y, const
 {
     enum { MAX_GLYPHS = 160 };
     static float v[MAX_GLYPHS * 24];
-    const FeFontData *f = Font(style->font);
+    int index = Font(text, style->font);
+    const FeFontData *f = kFonts[index];
+    NxGfxTexture *texture = FontTexture(index);
     float s = style->size / FE_FONT_EM; /* m's units per atlas texel */
     float top = y + f->cap * s / 2 - f->ascent * s, h = f->cellH * s;
     int n = 0;
@@ -714,7 +730,7 @@ static void TextPass(const char *text, const float m[6], float x, float y, const
     NxGfxData stream;
 
     x -= FeDraw_TextWidth(text, style) * style->align;
-    while (*text && n < MAX_GLYPHS)
+    while (*text)
     {
         const FeGlyph *g = Glyph(f, NextCode(&text));
         float x0 = x + g->bearing * s, x1 = x0 + g->w * s, y1 = top + h;
@@ -726,15 +742,17 @@ static void TextPass(const char *text, const float m[6], float x, float y, const
         if (g->w > 1) /* (not a space) */
             memcpy(&v[n++ * 24], q, sizeof(q));
         x += g->advance * s + style->tracking * style->size;
+        if (n == MAX_GLYPHS || (n > 0 && !*text))
+        {
+            stream = NxGfx_Transient(v, (size_t)n * 24 * sizeof(float), NULL);
+            NxGfx_SetProgram(NXG_PROG_FE_TEXT);
+            NxGfx_SetState(&state);
+            NxGfx_SetUniforms(&u, sizeof(u));
+            NxGfx_BindTexture(0, texture);
+            NxGfx_Draw(&kImageLayout, &stream, NXG_TRIANGLES, 0, n * 6, 1);
+            n = 0;
+        }
     }
-    if (n == 0)
-        return;
-    stream = NxGfx_Transient(v, (size_t)n * 24 * sizeof(float), NULL);
-    NxGfx_SetProgram(NXG_PROG_FE_TEXT);
-    NxGfx_SetState(&state);
-    NxGfx_SetUniforms(&u, sizeof(u));
-    NxGfx_BindTexture(0, sFontTex[style->font == FE_FONT_BOLD]);
-    NxGfx_Draw(&kImageLayout, &stream, NXG_TRIANGLES, 0, n * 6, 1);
 }
 
 void FeDraw_Text(const char *text, const float m[6], float x, float y, const FeTextStyle *style, float alpha)

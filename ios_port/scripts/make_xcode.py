@@ -317,6 +317,10 @@ PLIST = '''<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+@LANGUAGES@
+	</array>
 	<key>CFBundleDisplayName</key><string>Poké Pinball</string>
 	<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
@@ -360,7 +364,11 @@ PLIST = '''<?xml version="1.0" encoding="UTF-8"?>
 
 
 def project():
-    write(f'{OUT}/Info.plist', PLIST)
+    # The game provides its own translations, without .lproj folders.
+    codes = re.findall(r'^([a-zA-Z-]+)\s+(?:metric|imperial)\s', read(f'{SP}/texts/languages.txt'), re.M)
+    languages = ['zh-Hans' if code == 'zh-CN' else code for code in codes]
+    regions = ', '.join(f'"{code}"' for code in languages)
+    write(f'{OUT}/Info.plist', PLIST.replace('@LANGUAGES@', '\n'.join(f'\t\t<string>{c}</string>' for c in languages)))
     # What was chosen in Xcode, in a project that is made again: who signs, and the app's identifier.
     old = next((read(p) for p in (f'{d}/{NAME}.xcodeproj/project.pbxproj' for d in (OUT, FROM)) if os.path.exists(p)), '') if FROM else ''
     team, bundle = (re.search(rf'\b{n} = ("[^"]*"|[^;"]+);', old) for n in ('DEVELOPMENT_TEAM', 'PRODUCT_BUNDLE_IDENTIFIER'))
@@ -426,7 +434,7 @@ def project():
           f'buildRules = ( ); dependencies = ( ); fileSystemSynchronizedGroups = ({U["gs"]}, {U["gr"]}, ); name = PokePinball; '
           f'productName = PokePinball; productReference = {U["app"]}; productType = "com.apple.product-type.application"; }};\n')
     t += (f'\t\t{U["project"]} = {{isa = PBXProject; attributes = {{BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2730; }}; '
-          f'buildConfigurationList = {U["pconf"]}; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); '
+          f'buildConfigurationList = {U["pconf"]}; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = ({regions}, Base, ); '
           f'mainGroup = {U["main"]}; minimizedProjectReferenceProxies = 1; preferredProjectObjectVersion = 77; productRefGroup = {U["products"]}; projectDirPath = ""; projectRoot = ""; targets = ({U["target"]}, ); }};\n')
     t += conf(U['pdebug'], 'Debug', dict(common, ONLY_ACTIVE_ARCH='YES'))
     t += conf(U['prelease'], 'Release', dict(common, VALIDATE_PRODUCT='YES', SWIFT_COMPILATION_MODE='wholemodule'))

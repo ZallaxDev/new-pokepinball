@@ -20,3 +20,6 @@ O jogo volta a abrir nos celulares Android em que a 2.0.0 não abria.
 
 [ja]
 2.0.0が ひらかなかった Androidの スマホでも、ゲームが はじまるように なりました。
+
+[zh-CN]
+修复了部分 Android 手机无法启动 2.0.0 版的问题。

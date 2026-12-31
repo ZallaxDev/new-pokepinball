@@ -36,6 +36,7 @@
         <string>it</string>
         <string>pt-BR</string>
         <string>ja</string>
+        <string>zh-Hans</string>
     </array>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.games</string>

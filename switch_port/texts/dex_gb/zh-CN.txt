@@ -1,0 +1,758 @@
+# Red and Blue (Game Boy Color) Pokédex in Simplified Chinese, keyed by species.
+# Names and categories (without 宝可梦) checked against PokéAPI's zh-Hans fields.
+# Sources: docs/BUILDING.md#maintaining-simplified-chinese.
+
+[bulbasaur]
+name = 妙蛙种子
+category = 种子
+text = 刚出生时，背上就种下了一颗神奇的种子。种子会慢慢发芽，和它一起长大。
+
+[ivysaur]
+name = 妙蛙草
+category = 种子
+text = 据说当背上的花苞长大后，单靠两条后腿就再也站不稳了。
+
+[venusaur]
+name = 妙蛙花
+category = 种子
+text = 吸收太阳的能量时，背上的植物会开出鲜花。为了寻找阳光，它总是四处走动。
+
+[charmander]
+name = 小火龙
+category = 蜥蜴
+text = 一看就知道它喜欢炎热的地方。据说下雨的时候，尾巴尖上还会冒出水蒸气。
+
+[charmeleon]
+name = 火恐龙
+category = 火焰
+text = 一旦挥舞起燃烧的尾巴，四周的温度就会升高，热得让人难以忍受。
+
+[charizard]
+name = 喷火龙
+category = 火焰
+text = 喷出的火焰温度极高，连巨石也能熔化。有时还会在无意间引发森林大火。
+
+[squirtle]
+name = 杰尼龟
+category = 小龟
+text = 出生后，背部会慢慢隆起，变硬，长成龟壳。能从口中猛地喷出泡沫。
+
+[wartortle]
+name = 卡咪龟
+category = 龟
+text = 常潜伏在水里，等着猎物放松警惕。快速游泳时会摆动耳朵保持平衡。
+
+[blastoise]
+name = 水箭龟
+category = 甲壳
+text = 性情凶猛，能从甲壳中喷出高压水柱，借着反冲力高速撞向对手。
+
+[caterpie]
+name = 绿毛虫
+category = 虫宝宝
+text = 它的脚很短，脚尖长着吸盘。靠着这些吸盘，爬坡、爬墙都毫不费力。
+
+[metapod]
+name = 铁甲蛹
+category = 蛹
+text = 外壳还很软时，里面柔弱的身体就暴露在敌人面前，经不起攻击。
+
+[butterfree]
+name = 巴大蝶
+category = 蝴蝶
+text = 战斗时会飞快地拍打双翅，让带有剧毒的粉末弥漫在空中。
+
+[weedle]
+name = 独角虫
+category = 毛毛虫
+text = 常能在森林里看到它吃树叶。头顶上长着一根尖锐的毒针。
+
+[kakuna]
+name = 铁壳蛹
+category = 蛹
+text = 身体几乎动弹不得。面对敌人，唯一的自保办法就是让外壳变硬。
+
+[beedrill]
+name = 大针蜂
+category = 毒蜂
+text = 在空中高速飞行，用前肢和尾端粗大的毒针攻击对手。
+
+[pidgey]
+name = 波波
+category = 小鸟
+text = 常见于树林和枝叶繁茂的地方。会贴近地面拍动翅膀，扬起沙尘迷住对手的眼睛。
+
+[pidgeotto]
+name = 比比鸟
+category = 鸟
+text = 严密守护着自己广阔的领地。不管谁闯进来，它都会毫不留情地猛啄。
+
+[pidgeot]
+name = 大比鸟
+category = 鸟
+text = 捕猎时紧贴水面疾飞，趁鲤鱼王等猎物不留神，一把将其抓走。
+
+[rattata]
+name = 小拉达
+category = 鼠
+text = 个头虽小，动作却十分敏捷。攻击时逮着什么就咬什么，各种地方都能见到它。
+
+[raticate]
+name = 拉达
+category = 鼠
+text = 靠胡须维持身体的平衡。据说一旦被剪掉胡须，动作就会慢下来。
+
+[spearow]
+name = 烈雀
+category = 小鸟
+text = 在草丛里捕食小虫。由于翅膀短小，必须不停地快速振翅才能留在空中。
+
+[fearow]
+name = 大嘴雀
+category = 鸟嘴
+text = 翅膀宽大有力，能长时间在空中飞行，无需落地休息。
+
+[ekans]
+name = 阿柏蛇
+category = 蛇
+text = 总是悄无声息地爬行。会把波波、烈雀等鸟宝可梦的蛋整颗吞下。
+
+[arbok]
+name = 阿柏怪
+category = 眼镜蛇
+text = 腹部可怕的花纹能吓退敌人。据说栖息的地区不同，花纹也会有所不同。
+
+[pikachu]
+name = 皮卡丘
+category = 鼠
+text = 许多皮卡丘聚在一起时，电力不断累积，有时竟会引发一场雷暴。
+
+[raichu]
+name = 雷丘
+category = 鼠
+text = 把长长的尾巴当作地线，将电流导入地下，保护自己免受高压电的伤害。
+
+[sandshrew]
+name = 穿山鼠
+category = 鼠
+text = 远离水源，在干燥的土地深处挖洞生活。只有寻找猎物时才会钻出地面。
+
+[sandslash]
+name = 穿山王
+category = 鼠
+text = 遇到危险就蜷成一个浑身带刺的球，既能滚向敌人发动攻击，也能就势滚走逃命。
+
+[nidoran_f]
+name = 尼多兰
+category = 毒针
+text = 别看个头小，身上的毒刺可危险了。雌性的角比雄性的小。
+
+[nidorina]
+name = 尼多娜
+category = 毒针
+text = 雌性的角长得很慢。喜欢扑到对手跟前，又抓又咬地发动攻击。
+
+[nidoqueen]
+name = 尼多后
+category = 钻锥
+text = 坚硬的鳞片将全身护得严严实实。能利用庞大而沉重的身躯，使出威力十足的招式。
+
+[nidoran_m]
+name = 尼多朗
+category = 毒针
+text = 会把耳朵竖得笔直，留意周围的危险。头上的角越大，分泌的毒液就越厉害。
+
+[nidorino]
+name = 尼多力诺
+category = 毒针
+text = 脾气暴躁，动不动就发动攻击。头上的角能分泌出毒性极强的毒液。
+
+[nidoking]
+name = 尼多王
+category = 钻锥
+text = 战斗时先用有力的尾巴把猎物击倒，再将它紧紧缠住，直至勒碎骨头。
+
+[clefairy]
+name = 皮皮
+category = 妖精
+text = 既可爱又有种神秘的魅力，深受人们喜爱。数量稀少，只有在少数地方才能找到。
+
+[clefable]
+name = 皮可西
+category = 妖精
+text = 胆小怕生的妖精宝可梦，平时很少露面。一察觉有人靠近，马上就会跑去躲起来。
+
+[vulpix]
+name = 六尾
+category = 狐狸
+text = 刚出生时只有一条尾巴。随着身体长大，尾巴会从末端开始分叉。
+
+[ninetales]
+name = 九尾
+category = 狐狸
+text = 十分聪明，也很记仇。哪怕只抓住它的一条尾巴，也可能遭到长达千年的诅咒。
+
+[jigglypuff]
+name = 胖丁
+category = 气球
+text = 大眼睛闪闪发光时，就会唱起令人心情平静的奇妙旋律，让对手渐渐入睡。
+
+[wigglytuff]
+name = 胖可丁
+category = 气球
+text = 身体柔软，像橡胶一样富有弹性。生气时会大口吸气，把身体撑得出奇地大。
+
+[zubat]
+name = 超音蝠
+category = 蝙蝠
+text = 总是成群地生活在阴暗的地方。会用超声波辨认目标，再朝目标靠近。
+
+[golbat]
+name = 大嘴蝠
+category = 蝙蝠
+text = 一旦扑上去就不停吸取对手的能量，哪怕身体重得飞不起来也不肯罢休。
+
+[oddish]
+name = 走路草
+category = 杂草
+text = 白天把脸埋在土里。到了夜里就四处走动，沿途撒下种子。
+
+[gloom]
+name = 臭臭花
+category = 杂草
+text = 嘴角滴下的液体可不是口水，而是用来引诱猎物靠近的花蜜。
+
+[vileplume]
+name = 霸王花
+category = 花
+text = 花瓣越大，携带的有毒花粉就越多。大脑袋沉甸甸的，光是抬着就很费劲。
+
+[paras]
+name = 派拉斯
+category = 蘑菇
+text = 钻进土里吸取树根的汁液。背上的蘑菇则靠吸取派拉斯体内的养分长大。
+
+[parasect]
+name = 派拉斯特
+category = 蘑菇
+text = 由虫子和寄生在它身上的蘑菇组成。如今蘑菇已完全控制了虫子的身体。喜欢潮湿的地方。
+
+[venonat]
+name = 毛球
+category = 昆虫
+text = 住在高大树木的阴影里，以小虫为食。一到夜晚就会被亮光吸引。
+
+[venomoth]
+name = 摩鲁蛾
+category = 毒蛾
+text = 翅膀上覆盖着细如粉末的鳞粉。从鳞粉的颜色就能分辨出它带的是哪种毒。
+
+[diglett]
+name = 地鼠
+category = 鼹鼠
+text = 住在地下约1米深的地方，以植物的根为食。偶尔也会探出地面看一看。
+
+[dugtrio]
+name = 三地鼠
+category = 鼹鼠
+text = 由三胞胎地鼠组成。能一路挖到地下100公里深处，引发剧烈的地震。
+
+[meowth]
+name = 喵喵
+category = 妖怪猫
+text = 最喜欢圆滚滚的东西。几乎每晚都会在城里转悠，寻找掉在地上的零钱。
+
+[persian]
+name = 猫老大
+category = 暹罗猫
+text = 一身漂亮的皮毛很讨人喜欢。可它喜怒无常，又爱捉弄人，当宠物养可不容易。
+
+[psyduck]
+name = 可达鸭
+category = 鸭
+text = 十分狡猾，会用呆滞的眼神让敌人放松警惕，再趁机使出念力。
+
+[golduck]
+name = 哥达鸭
+category = 鸭
+text = 常能在湖边看到它优雅的泳姿。人们时常把它误认成日本传说中的妖怪河童。
+
+[mankey]
+name = 猴怪
+category = 猪猴
+text = 脾气特别急。前一刻还安安静静的，下一刻说不定就大发雷霆，闹个天翻地覆。
+
+[primeape]
+name = 火暴猴
+category = 猪猴
+text = 总是怒气冲冲，而且十分执着。一旦盯上哪个对手，不追到手绝不罢休。
+
+[growlithe]
+name = 卡蒂狗
+category = 小狗
+text = 把自己的领地守得严严实实。有谁闯进来，就会又吼又咬地把对方赶走。
+
+[arcanine]
+name = 风速狗
+category = 传说
+text = 自古以来就以美丽的姿态吸引着人们。奔跑时脚步轻盈，仿佛生了一双翅膀。
+
+[poliwag]
+name = 蚊香蝌蚪
+category = 蝌蚪
+text = 两条腿刚长出来，还不能奔跑。比起费力地站起来，它似乎更愿意在水里游。
+
+[poliwhirl]
+name = 蚊香君
+category = 蝌蚪
+text = 在水里和陆地上都能生活。离开水后，会靠出汗让身体保持湿滑。
+
+[poliwrath]
+name = 蚊香泳士
+category = 蝌蚪
+text = 自由泳和蛙泳都很拿手。就算是人类中游得最快的选手，它也能轻松超越。
+
+[abra]
+name = 凯西
+category = 念力
+text = 能够读懂人心，一旦察觉危险正在逼近，就会用瞬间移动逃到安全的地方。
+
+[kadabra]
+name = 勇基拉
+category = 念力
+text = 身体会发出特殊的阿尔法波。哪怕只是在它身边待着，也会让人头痛起来。
+
+[alakazam]
+name = 胡地
+category = 念力
+text = 大脑的运算能力甚至超过了超级计算机。据说它的智商高达5000。
+
+[machop]
+name = 腕力
+category = 怪力
+text = 最喜欢锻炼肌肉。一心想变得更强，什么样的格斗技巧都要学一学。
+
+[machoke]
+name = 豪力
+category = 怪力
+text = 一身肌肉，力气大得惊人。如果不戴上抑制力量的腰带，就很难把握动作的轻重。
+
+[machamp]
+name = 怪力
+category = 怪力
+text = 靠着厚实的肌肉挥出威力十足的重拳，有时一拳就能把对手打到地平线的另一头。
+
+[bellsprout]
+name = 喇叭芽
+category = 花
+text = 捕食小虫的肉食性宝可梦。会用形似树根的双脚吸取所需的水分。
+
+[weepinbell]
+name = 口呆花
+category = 捕蝇
+text = 先喷出毒粉让敌人动弹不得，再泼上溶解液，给对手最后一击。
+
+[victreebel]
+name = 大食花
+category = 捕蝇
+text = 据说在丛林深处，有一大群大食花聚居在一起。可去过那里的人，至今没有一个回来。
+
+[tentacool]
+name = 玛瑙水母
+category = 水母
+text = 漂浮在浅海里。不小心把它钓上来的人，常会被它的溶解液蜇得火辣辣地疼。
+
+[tentacruel]
+name = 毒刺水母
+category = 水母
+text = 平时会把触手缩得很短，捕猎时才伸得长长的，把猎物缠得动弹不得。
+
+[geodude]
+name = 小拳石
+category = 岩石
+text = 栖息在原野和山上。许多人误以为它是块普通的石头，不是踩到它，就是被它绊倒。
+
+[graveler]
+name = 隆隆石
+category = 岩石
+text = 沿山坡滚动前进。遇到挡路的东西，既不减速也不转弯，直接从上面碾过去。
+
+[golem]
+name = 隆隆岩
+category = 重量级
+text = 巨石般的身体坚硬无比。哪怕炸药就在身边爆炸，也能毫发无伤。
+
+[ponyta]
+name = 小火马
+category = 火马
+text = 蹄子的硬度是钻石的10倍。不管什么东西，转眼间就能一脚踩扁。
+
+[rapidash]
+name = 烈焰马
+category = 火马
+text = 非常不服输。只要看到移动得快的东西，就想追上去和对方比一比速度。
+
+[slowpoke]
+name = 呆呆兽
+category = 憨憨
+text = 迟钝得叫人难以置信。即使遭到攻击，也要过上5秒钟才会觉得疼。
+
+[slowbro]
+name = 呆壳兽
+category = 寄居蟹
+text = 据说咬住呆呆兽尾巴的大舌贝，以呆呆兽吃剩的食物为生。
+
+[magnemite]
+name = 小磁怪
+category = 磁铁
+text = 能抵消重力，让自己浮在空中。常常毫无预兆地出现，使出电磁波等招式。
+
+[magneton]
+name = 三合一磁怪
+category = 磁铁
+text = 由几只小磁怪连接而成。太阳黑子活动频繁时，常能见到它的身影。
+
+[farfetchd]
+name = 大葱鸭
+category = 黄嘴鸭
+text = 翅膀里夹着的大葱就是它的武器。用起来得心应手，仿佛握着一把钢刀。
+
+[doduo]
+name = 嘟嘟
+category = 两头鸟
+text = 虽然不擅长飞行，跑起来却快得很。走过的地方会留下特别大的脚印。
+
+[dodrio]
+name = 嘟嘟利
+category = 三头鸟
+text = 3个大脑相互配合，能执行复杂的作战计划。即使有两个脑袋睡着了，也还有一个醒着。
+
+[seel]
+name = 小海狮
+category = 海狮
+text = 头顶突出的角极其坚硬，能用它撞穿厚厚的冰层。
+
+[dewgong]
+name = 白海狮
+category = 海狮
+text = 会在体内储存热量。即便身处冰冷刺骨的水中，也能以每小时15公里的速度一直游下去。
+
+[grimer]
+name = 臭泥
+category = 污泥
+text = 出没于肮脏的地方。吸收工厂排出的污泥后，反倒长得格外茁壮。
+
+[muk]
+name = 臭臭泥
+category = 污泥
+text = 全身覆盖着一层又厚又脏的污泥。毒性强得惊人，就连走过后留下的脚印都带毒。
+
+[shellder]
+name = 大舌贝
+category = 双壳贝
+text = 坚硬的外壳能挡下任何攻击，只有张开贝壳时才会露出破绽。
+
+[cloyster]
+name = 刺甲贝
+category = 双壳贝
+text = 受到攻击就会接连射出尖刺。至今还没有人见过它藏在壳里的真面目。
+
+[gastly]
+name = 鬼斯
+category = 气体状
+text = 由气体构成，几乎看不见身影。会悄悄包住对手，让对方不知不觉地睡着。
+
+[haunter]
+name = 鬼斯通
+category = 气体状
+text = 连砖墙都能轻易穿过。因此有人说，它来自另一个次元。
+
+[gengar]
+name = 耿鬼
+category = 影子
+text = 在月圆之夜，喜欢装成人的影子吓人，看到对方害怕的样子就会偷笑。
+
+[onix]
+name = 大岩蛇
+category = 岩蛇
+text = 随着身体长大，身上的岩石会越来越硬，最终变得像钻石一样，只不过颜色是黑的。
+
+[drowzee]
+name = 催眠貘
+category = 催眠
+text = 让对手睡着后，就把对方的梦吃掉。偶尔也会因为吃了噩梦而闹肚子。
+
+[hypno]
+name = 引梦貘人
+category = 催眠
+text = 一与敌人对视，就会搭配使用催眠术、念力等超能力属性的招式。
+
+[krabby]
+name = 大钳蟹
+category = 清水蟹
+text = 双钳是威力强大的武器。横着走路时，它还会用钳子来保持平衡。
+
+[kingler]
+name = 巨钳蟹
+category = 钳子
+text = 巨钳能爆发出1万马力的力量，把东西夹得粉碎。可惜钳子太大，操纵起来很不灵便。
+
+[voltorb]
+name = 霹雳电球
+category = 球
+text = 多半在发电厂里发现。很多人把它错当成精灵球，伸手一摸，结果被电得浑身发麻。
+
+[electrode]
+name = 顽皮雷弹
+category = 球
+text = 体内储存着极高压的电能。稍受刺激就容易爆炸，有时甚至无缘无故就炸开了。
+
+[exeggcute]
+name = 蛋蛋
+category = 蛋
+text = 经常被误认成一堆蛋。一受打扰，就会迅速聚在一起，成群地向对方发起攻击。
+
+[exeggutor]
+name = 椰蛋树
+category = 椰子
+text = 传说在极少数情况下，椰蛋树的一个脑袋会掉下来，变成蛋蛋继续生活。
+
+[cubone]
+name = 卡拉卡拉
+category = 孤独
+text = 从不摘下戴在头上的骨头，所以谁也没有见过它真正的模样。
+
+[marowak]
+name = 嘎啦嘎啦
+category = 爱骨
+text = 手里的骨头是最趁手的武器。能像扔回旋镖一样巧妙地掷出骨头，击倒瞄准的对手。
+
+[hitmonlee]
+name = 飞腿郎
+category = 踢腿
+text = 赶路时双腿会越伸越长。它迈着惊人的大步，跑起来却十分平稳。
+
+[hitmonchan]
+name = 快拳郎
+category = 拳击
+text = 看起来一动不动，其实早已接连打出了好几拳。只因出拳快如闪电，肉眼根本看不清。
+
+[lickitung]
+name = 大舌头
+category = 舔舔
+text = 像变色龙一样，能把舌头伸得很长。对手被它舔过之后，会一直觉得麻酥酥的。
+
+[koffing]
+name = 瓦斯弹
+category = 毒气
+text = 体内积蓄着好几种毒气，常常毫无预兆地爆炸。
+
+[weezing]
+name = 双弹瓦斯
+category = 毒气
+text = 在两种毒气混合的地方，经过漫长的岁月，两只瓦斯弹有时会合成一只双弹瓦斯。
+
+[rhyhorn]
+name = 独角犀牛
+category = 尖尖
+text = 粗壮的骨骼硬度是人类骨骼的1000倍。就连大型拖车也能轻松撞飞。
+
+[rhydon]
+name = 钻角犀兽
+category = 钻锥
+text = 有铠甲般的皮肤保护，就算置身于高达2000摄氏度的熔岩中也能生存。
+
+[chansey]
+name = 吉利蛋
+category = 蛋
+text = 数量稀少，难得一见。据说有幸捉到它的人，都会得到它带来的幸福。
+
+[tangela]
+name = 蔓藤怪
+category = 藤蔓状
+text = 全身缠满了海草般宽大的藤蔓。每走一步，藤蔓就跟着摇动。
+
+[kangaskhan]
+name = 袋兽
+category = 亲子
+text = 宝宝在长到3岁以前，一直待在妈妈腹部的育儿袋里，很少跑到外面来。
+
+[horsea]
+name = 墨海马
+category = 龙
+text = 能从水面瞄准空中的小虫，准确地喷出墨汁，把小虫击落。
+
+[seadra]
+name = 海刺龙
+category = 龙
+text = 快速摆动翅膀般的胸鳍和强壮的尾巴，就能倒着游泳。
+
+[goldeen]
+name = 角金鱼
+category = 金鱼
+text = 尾鳍轻轻舒展开来，宛如一件华丽的舞裙，因而得名“水中女王”。
+
+[seaking]
+name = 金鱼王
+category = 金鱼
+text = 秋天一到，就迎来了产卵期。常能在大小河流里看到它奋力逆流而上的身影。
+
+[staryu]
+name = 海星星
+category = 星形
+text = 身上有许多未解之谜。哪怕在战斗中失去一部分身体，也能轻易地重新长出来。
+
+[starmie]
+name = 宝石海星
+category = 谜
+text = 身体中央的核心闪耀着彩虹般的七色光芒，有人把这枚核心当作宝石珍藏。
+
+[mr_mime]
+name = 魔墙人偶
+category = 屏障
+text = 表演哑剧时如果受到打扰，就会挥起大手掌，一连扇对方好几个耳光。
+
+[scyther]
+name = 飞天螳螂
+category = 螳螂
+text = 动作像忍者一样轻巧迅捷，能快到让人误以为眼前有好几只飞天螳螂。
+
+[jynx]
+name = 迷唇姐
+category = 人形
+text = 走路时腰肢轻摆，姿态迷人。有时旁观的人看着看着，也会情不自禁地起舞。
+
+[electabuzz]
+name = 电击兽
+category = 电击
+text = 平时待在发电厂附近。偶尔会四处游荡，闯进城里，引发大规模停电。
+
+[magmar]
+name = 鸭嘴火兽
+category = 吐火
+text = 全身时刻燃烧着，发出橙色的光芒。只要置身火焰之中，就能把身影完全藏起来。
+
+[pinsir]
+name = 凯罗斯
+category = 锹形虫
+text = 碰到用大角也夹不扁的对手，就会夹住对方抡上几圈，再使出全力扔出去。
+
+[tauros]
+name = 肯泰罗
+category = 暴牛
+text = 一旦瞄准敌人，就会一边用长尾巴抽打自己的身体，一边气势汹汹地冲过去。
+
+[magikarp]
+name = 鲤鱼王
+category = 鱼
+text = 远古时代的鲤鱼王，比起如今弱得可怜的后代，多少还要强一些。
+
+[gyarados]
+name = 暴鲤龙
+category = 凶恶
+text = 野外极为罕见。体型巨大，性情凶暴，一旦动怒，足以摧毁整座城镇。
+
+[lapras]
+name = 拉普拉斯
+category = 乘载
+text = 因人类过度捕捉而濒临灭绝。它会载着人们在水上前行。
+
+[ditto]
+name = 百变怪
+category = 变身
+text = 能复制对手的基因，转眼间就变得和对手一模一样。
+
+[eevee]
+name = 伊布
+category = 进化
+text = 基因很不稳定。受到不同属性的石头所释放的射线照射后，有时会发生突变。
+
+[vaporeon]
+name = 水伊布
+category = 吐泡
+text = 住在水边。长长的尾巴上长着鳍，常被人误认成美人鱼的尾巴。
+
+[jolteon]
+name = 雷伊布
+category = 雷
+text = 将空气中的负离子聚集到体内，释放出电压高达1万伏特的雷电。
+
+[flareon]
+name = 火伊布
+category = 火
+text = 在体内积蓄热能时，体温有时会升到870摄氏度以上。
+
+[porygon]
+name = 多边兽
+category = 虚拟
+text = 全身上下都由程序代码构成，能够在电子空间里自由穿梭。
+
+[omanyte]
+name = 菊石兽
+category = 漩涡
+text = 很久以前就已灭绝。极少数情况下，人们能利用化石中留下的基因将它复活。
+
+[omastar]
+name = 多刺菊石兽
+category = 漩涡
+text = 远古时代的宝可梦。后来贝壳变得过于沉重，再也捉不到猎物，最终走向灭绝。
+
+[kabuto]
+name = 化石盔
+category = 甲壳
+text = 从化石中复活的宝可梦。发现这块化石的地方，很久以前曾是海底。
+
+[kabutops]
+name = 镰刀盔
+category = 甲壳
+text = 修长的身躯非常适合游泳。捕猎时会用利爪划开猎物的身体，吸取里面的体液。
+
+[aerodactyl]
+name = 化石翼龙
+category = 化石
+text = 来自远古时代的凶猛宝可梦。会用锯齿般的尖牙直取敌人的喉咙。
+
+[snorlax]
+name = 卡比兽
+category = 瞌睡
+text = 懒得出奇，整天除了吃就是睡。圆滚滚的身子越来越大，它也越来越懒得动弹。
+
+[articuno]
+name = 急冻鸟
+category = 冰冻
+text = 传说中的鸟宝可梦。据说有人在冰雪覆盖的山中迷路、陷入生命危险时，它就会出现在那人面前。
+
+[zapdos]
+name = 闪电鸟
+category = 电击
+text = 传说中的鸟宝可梦。据说它从云层中现身的同时，会有威力惊人的雷电落下。
+
+[moltres]
+name = 火焰鸟
+category = 火焰
+text = 被誉为传说中的火鸟。每次拍打翅膀，火焰都会迸发出耀眼的光芒。
+
+[dratini]
+name = 迷你龙
+category = 龙
+text = 一度被认为只存在于传说中，直到最近，人们才发现了一小群生活在水下的迷你龙。
+
+[dragonair]
+name = 哈克龙
+category = 龙
+text = 周身散发着柔和的气场。是拥有改变天气之力的神秘宝可梦。
+
+[dragonite]
+name = 快龙
+category = 龙
+text = 栖息在大海里，极少在人前现身。据说它和人类一样聪明。
+
+[mewtwo]
+name = 超梦
+category = 基因
+text = 一位科学家花了多年时间，反复进行改造基因和 DNA 的可怕实验，最终创造出了超梦。
+
+[mew]
+name = 梦幻
+category = 新种
+text = 世上只有极少数人见过它。由于太过罕见，至今仍有许多学者认为它只存在于传说中。
