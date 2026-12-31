@@ -144,7 +144,7 @@ static struct
     } pause;
 } S;
 
-/* Smoothed portraits, a few kept. */
+/* The portraits made larger, a few kept. */
 #define PORTRAIT_SLOTS 16 /* (the area paintings behind them too) */
 #define SMOOTH 8
 #define SWAY .105f /* radians each way, the card's model that moves */
@@ -152,6 +152,7 @@ enum { DEX_SEEN = 1, DEX_CAUGHT = 4 }; /* the Pokédex's flags (fe_dex.c) */
 static struct
 {
     int key;
+    bool sharp;
     unsigned used;
     NxGfxTexture *tex;
 } sPortraits[PORTRAIT_SLOTS];
@@ -352,13 +353,16 @@ static void Coin(float x, float y, float r, float alpha)
 
 /* ---------- portraits ---------- */
 
-/* A 48 x 32 picture of the game's, smoothed, kept under key. NULL: not kept
- * yet; Smoothed() then makes it. */
+/* A 48 x 32 picture of the game's, made larger as the option Pixel art says
+ * (Sharp: its own pixels; else smoothed), kept under key and that. NULL: not
+ * kept yet; Enlarged() then makes it. */
 static NxGfxTexture *Kept(int key)
 {
+    bool sharp = NxSettings_Art() == NX_ART_SHARP;
+
     sPortraitClock++;
     for (int i = 0; i < PORTRAIT_SLOTS; i++)
-        if (sPortraits[i].tex != NULL && sPortraits[i].key == key)
+        if (sPortraits[i].tex != NULL && sPortraits[i].key == key && sPortraits[i].sharp == sharp)
         {
             sPortraits[i].used = sPortraitClock;
             return sPortraits[i].tex;
@@ -366,8 +370,9 @@ static NxGfxTexture *Kept(int key)
     return NULL;
 }
 
-static NxGfxTexture *Smoothed(int key, const uint8_t *rgba)
+static NxGfxTexture *Enlarged(int key, const uint8_t *rgba)
 {
+    bool sharp = NxSettings_Art() == NX_ART_SHARP;
     int slot = 0, n = 48 * SMOOTH * 32 * SMOOTH, colours;
     uint8_t *big, *pixels;
     uint32_t palette[256];
@@ -376,9 +381,10 @@ static NxGfxTexture *Smoothed(int key, const uint8_t *rgba)
         if (sPortraits[i].used < sPortraits[slot].used)
             slot = i;
     NxGfx_DestroyTexture(&sPortraits[slot].tex);
-    sPortraits[slot].key = key, sPortraits[slot].used = sPortraitClock;
+    sPortraits[slot].key = key, sPortraits[slot].sharp = sharp, sPortraits[slot].used = sPortraitClock;
     memset(palette, 0, sizeof(palette));
-    big = FeSmooth_Upscale(rgba, 48, 32, SMOOTH, false, palette, &colours);
+    big = sharp ? FeSmooth_Enlarge(rgba, 48, 32, SMOOTH, palette, &colours)
+                : FeSmooth_Upscale(rgba, 48, 32, SMOOTH, false, palette, &colours);
     pixels = malloc((size_t)n * 4);
     if (big != NULL && pixels != NULL)
     {
@@ -405,14 +411,14 @@ static NxGfxTexture *Smoothed(int key, const uint8_t *rgba)
     return sPortraits[slot].tex;
 }
 
-/* The species' portrait, smoothed, as the Pokédex shows it. NULL: unseen. */
+/* The species' portrait, as the Pokédex shows it. NULL: unseen. */
 static NxGfxTexture *Portrait(int species, int flag)
 {
     int key = species * 8 + flag;
     uint8_t rgba[48 * 32 * 4];
     NxGfxTexture *tex = Kept(key);
 
-    return tex != NULL ? tex : NxFrontend_MonPortrait(species, flag, rgba) ? Smoothed(key, rgba) : NULL;
+    return tex != NULL ? tex : NxFrontend_MonPortrait(species, flag, rgba) ? Enlarged(key, rgba) : NULL;
 }
 
 /* ---------- the areas' paintings ---------- */
@@ -423,7 +429,7 @@ static NxGfxTexture *Area(int picture)
     uint8_t rgba[48 * 32 * 4];
     NxGfxTexture *tex = Kept(key);
 
-    return tex != NULL ? tex : NxFrontend_AreaPicture(picture, rgba) ? Smoothed(key, rgba) : NULL;
+    return tex != NULL ? tex : NxFrontend_AreaPicture(picture, rgba) ? Enlarged(key, rgba) : NULL;
 }
 
 /* The places that go with what is shown: three each, one after the other. */

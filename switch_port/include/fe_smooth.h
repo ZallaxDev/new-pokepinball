@@ -19,4 +19,7 @@
  * repeats (a background map), else it is clear past its edges. */
 uint8_t *FeSmooth_Upscale(const uint8_t *rgba, int w, int h, int factor, bool wrap, uint32_t palette[256], int *count);
 
+/* The same with nothing smoothed: every pixel a square of factor x factor. */
+uint8_t *FeSmooth_Enlarge(const uint8_t *rgba, int w, int h, int factor, uint32_t palette[256], int *count);
+
 #endif

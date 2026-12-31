@@ -26,17 +26,14 @@ static float BSpline(float t)
     return 0;
 }
 
-uint8_t *FeSmooth_Upscale(const uint8_t *rgba, int w, int h, int factor, bool wrap, uint32_t palette[256], int *count)
+/* The picture as indices into its palette (0 clear): how many colours, or 0
+ * when they are more than 256. */
+static int Indices(const uint8_t *rgba, int pixels, uint8_t *out, uint32_t palette[256])
 {
-    int W = w * factor, H = h * factor, n = 1;
-    uint8_t *src = malloc((size_t)w * h), *dst = malloc((size_t)W * H);
-    float (*weights)[4] = malloc(sizeof(float[4]) * factor);
-    int *first = malloc(sizeof(int) * factor);
+    int n = 1;
 
-    if (src == NULL || dst == NULL || weights == NULL || first == NULL)
-        goto fail;
     palette[0] = 0; /* clear */
-    for (int i = 0; i < w * h; i++)
+    for (int i = 0; i < pixels; i++)
     {
         uint32_t c;
         int k;
@@ -48,11 +45,45 @@ uint8_t *FeSmooth_Upscale(const uint8_t *rgba, int w, int h, int factor, bool wr
         if (k == n)
         {
             if (n == 256)
-                goto fail;
+                return 0;
             palette[n++] = c;
         }
-        src[i] = (uint8_t)k;
+        out[i] = (uint8_t)k;
     }
+    return n;
+}
+
+uint8_t *FeSmooth_Enlarge(const uint8_t *rgba, int w, int h, int factor, uint32_t palette[256], int *count)
+{
+    int W = w * factor, H = h * factor;
+    uint8_t *src = malloc((size_t)w * h), *dst = malloc((size_t)W * H);
+    int n = src != NULL && dst != NULL ? Indices(rgba, w * h, src, palette) : 0;
+
+    if (n == 0)
+    {
+        free(src), free(dst);
+        return NULL;
+    }
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++)
+            dst[(size_t)y * W + x] = src[y / factor * w + x / factor];
+    free(src);
+    *count = n;
+    return dst;
+}
+
+uint8_t *FeSmooth_Upscale(const uint8_t *rgba, int w, int h, int factor, bool wrap, uint32_t palette[256], int *count)
+{
+    int W = w * factor, H = h * factor, n;
+    uint8_t *src = malloc((size_t)w * h), *dst = malloc((size_t)W * H);
+    float (*weights)[4] = malloc(sizeof(float[4]) * factor);
+    int *first = malloc(sizeof(int) * factor);
+
+    if (src == NULL || dst == NULL || weights == NULL || first == NULL)
+        goto fail;
+    n = Indices(rgba, w * h, src, palette);
+    if (n == 0)
+        goto fail;
     /* Per sub-pixel position: the first of the 4 taps and their weights. */
     for (int s = 0; s < factor; s++)
     {

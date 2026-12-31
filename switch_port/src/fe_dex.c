@@ -8,8 +8,8 @@
  * centred on the selection as it scrolls. On the stage the species' 3D model
  * (fe_dex_model.h) stands turning: in colour when caught, darkened when known
  * by link, a silhouette when only seen, a question mark when unseen. With the
- * 3D Pokémon off, or without its model, the game's portrait, edge-smoothed
- * (fe_smooth) and floating, in the same four ways.
+ * 3D Pokémon off, or without its model, the game's portrait, its edges as
+ * the option Pixel art says (fe_smooth) and floating, in the same four ways.
  *
  * With the Game Boy's ROM there is a second collection (fe_dex_gb.h): a
  * selector chooses the one the list and the viewer show, FeMenuState holding
@@ -102,7 +102,7 @@ static struct
     float listT, side;
     /* (Of the species: + GB_KEY in the second collection.) */
     int selected, popup;
-    /* The portrait shown (and the one leaving, for the swap), smoothed. */
+    /* The portrait shown (and the one leaving, for the swap). */
     NxGfxTexture *picture[2];
     int portrait[2];
     /* The model: the species on the stage, since when, the one its pack has
@@ -119,15 +119,16 @@ static void FreePortrait(int i)
     S.portrait[i] = -1;
 }
 
-/* Slot 0 holds the species' portrait, smoothed (the old one moves to 1); in
- * the second collection, that ROM's picture of it. Keyed by what is known of
- * it too: the game colours it by that. */
+/* Slot 0 holds the species' portrait, made larger as the option Pixel art
+ * says (the old one moves to 1); in the second collection, that ROM's picture
+ * of it. Keyed by what is known of it too: the game colours it by that. */
 static void LoadPortrait(int species, int flag)
 {
     uint8_t rgba[48 * 32 * 4];
     uint32_t palette[256];
     uint8_t *big, *pixels;
-    int colours, key = (species + (S.gb ? GB_KEY : 0)) * 8 + flag, n = 48 * SMOOTH * 32 * SMOOTH;
+    bool sharp = NxSettings_Art() == NX_ART_SHARP;
+    int colours, key = ((species + (S.gb ? GB_KEY : 0)) * 8 + flag) * 2 + sharp, n = 48 * SMOOTH * 32 * SMOOTH;
 
     if (S.portrait[0] == key)
         return;
@@ -139,7 +140,8 @@ static void LoadPortrait(int species, int flag)
     else if (!NxFrontend_DexPortrait(species, rgba))
         return;
     memset(palette, 0, sizeof(palette));
-    big = FeSmooth_Upscale(rgba, 48, 32, SMOOTH, false, palette, &colours);
+    big = sharp ? FeSmooth_Enlarge(rgba, 48, 32, SMOOTH, palette, &colours)
+                : FeSmooth_Upscale(rgba, 48, 32, SMOOTH, false, palette, &colours);
     pixels = malloc((size_t)n * 4);
     if (big != NULL && pixels != NULL)
     {

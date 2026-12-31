@@ -3,6 +3,14 @@
 All notable changes for players and for people building the project. Contributors are credited
 on the change they made.
 
+## Unreleased
+
+### Fixed
+
+- **Pixel art: Sharp** is for the Pokémon's portraits too: on the card that says one is caught, the evolution,
+  the shop and the Pokédex, and for the paintings behind them. They were always smoothed, whatever the option
+  said. By @AvgBlue.
+
 ## 2.0.3 — December 2026
 
 ### Added
