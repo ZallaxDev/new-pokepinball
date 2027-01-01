@@ -122,6 +122,12 @@ if [ ! -f $ROM ] || ! git diff --quiet "$(git merge-base HEAD main)" -- "${GBA_P
     fi
 fi
 
+echo "== Screen rotation geometry"
+if ! "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -I switch_port/include \
+    switch_port/scripts/screen_rotation_test.c -lm -o "$TMP/screen_rotation_test" || ! "$TMP/screen_rotation_test"; then
+    fail "screen rotation geometry"
+fi
+
 echo "== Linux build${IMPORT:+ (ROM_DATA=import)}"
 if make -C switch_port PLATFORM=host ${IMPORT:+ROM_DATA=import} "-j$(nproc)" >"$TMP/build.log" 2>&1; then
     if [ -n "$IMPORT" ] && ! import_rom; then

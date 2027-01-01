@@ -98,6 +98,7 @@
 #include "nx_table.h"
 #include "nx_classic.h"
 #include "nx_orient.h"
+#include "nx_screen_rotation.h"
 #include "nx_touch.h"
 #include "nx_fold.h"
 #ifdef NX_PHONE
@@ -255,25 +256,17 @@ static int sInputContext;
 static float sShownX, sShownY, sShownScale = 1;
 static int sScreenW = 1, sScreenH = 1;
 /* The picture's turn on the screen, quarter turns clockwise (nx_orient.h):
- * 0, or 1 or 3 for the Switch held upright in handheld. Drawn upright at
- * the screen's size turned (sWidth x sHeight), then turned onto it. Linux
- * can try it: PINBALL_TURN=1 or 3. */
+ * 0 through 3 on desktop; 0, 1 or 3 for a handheld Switch. Drawn upright
+ * at the logical picture size, then turned onto the display. */
 static int sTurns;
 #ifndef __SWITCH__
-static int sHostTurns;
+static int sHostTurns = -1; /* PINBALL_TURN test override, otherwise use desktop settings */
 #endif
 
 /* A point on the screen (its pixels) in the picture's. */
 static void ScreenToPicture(float sx, float sy, float *px, float *py)
 {
-    float bx = (sx - sShownX) / sShownScale, by = (sy - sShownY) / sShownScale;
-
-    if (sTurns == 1) /* the picture's top on the screen's right */
-        *px = by, *py = sHeight - bx;
-    else if (sTurns == 3)
-        *px = sWidth - by, *py = bx;
-    else
-        *px = bx, *py = by;
+    NxScreenRotation_ToPicture(sTurns, sWidth, sHeight, sShownX, sShownY, sShownScale, sx, sy, px, py);
 }
 static float sScreenPpi = 96;
 /* The Back key (Android) and Escape: GoBack says what they are where. Gesture
@@ -1825,7 +1818,7 @@ static bool sFixedSize; /* PINBALL_SIZE, or headless: the picture's size never c
 static int sFullscreenShown;
 
 /* The picture's size and the window's full screen, as the options ask. */
-static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
+static void FollowDisplaySettings(int drawableWidth, int drawableHeight, int turns)
 {
     if (sHeadless)
         return;
@@ -1861,9 +1854,9 @@ static void FollowDisplaySettings(int drawableWidth, int drawableHeight)
     if (sFixedSize)
         return;
     if (gNxSettings.screenWidth > 0 && gNxSettings.screenHeight > 0)
-        sWidth = gNxSettings.screenWidth, sHeight = gNxSettings.screenHeight;
+        NxScreenRotation_Size(turns, gNxSettings.screenWidth, gNxSettings.screenHeight, &sWidth, &sHeight);
     else if (drawableWidth >= 64 && drawableHeight >= 64)
-        sWidth = drawableWidth, sHeight = drawableHeight;
+        NxScreenRotation_Size(turns, drawableWidth, drawableHeight, &sWidth, &sHeight);
     gNxBigScreen = true;
 }
 #endif
@@ -1878,8 +1871,11 @@ static bool VideoInit(void)
     if (size != NULL)
         sscanf(size, "%dx%d", &sWidth, &sHeight);
     sFixedSize = size != NULL || sHeadless;
-    if (getenv("PINBALL_TURN") != NULL) /* the Switch held upright, to try here */
-        sHostTurns = atoi(getenv("PINBALL_TURN")) == 1 ? 1 : atoi(getenv("PINBALL_TURN")) == 3 ? 3 : 0;
+    if (getenv("PINBALL_TURN") != NULL) /* test override; do not save it */
+    {
+        const char *turn = getenv("PINBALL_TURN");
+        sHostTurns = turn[0] >= '0' && turn[0] <= '3' && turn[1] == '\0' ? turn[0] - '0' : 0;
+    }
     int windowWidth = sWidth, windowHeight = sHeight; /* 1280x720 unless PINBALL_SIZE */
     if (!sFixedSize && gNxSettings.screenWidth > 0 && gNxSettings.screenHeight > 0)
         sWidth = gNxSettings.screenWidth, sHeight = gNxSettings.screenHeight;
@@ -2282,23 +2278,33 @@ static void Present(const uint16_t *frame, bool dump)
             /* Docked or handheld: the picture follows the screen's size,
              * turned when the console is held upright. */
             turns = SwitchTurns();
-            sWidth = turns ? h : w, sHeight = turns ? w : h;
+            NxScreenRotation_Size(turns, w, h, &sWidth, &sHeight);
             gNxBigScreen = h > 720;
 #else
             NxFold_Frame(w, h, !FeFirstRun_Active());
+            turns = sHostTurns >= 0 ? sHostTurns : 0;
+#ifndef NX_FIXED_SCREEN
+            if (sHostTurns < 0)
+                turns = gNxSettings.screenRotation;
+#endif
+            if (sHeadless)
+                turns = 0;
             {
                 NxFoldRect part = NxFold_Picture();
-                FollowDisplaySettings(part.width, part.height);
+                FollowDisplaySettings(part.width, part.height, turns);
 #ifdef NX_PHONE_HOST
-                sWidth = part.width, sHeight = part.height;
+                NxScreenRotation_Size(turns, part.width, part.height, &sWidth, &sHeight);
 #endif
             }
-            turns = sHeadless ? 0 : sHostTurns;
-            if (turns != 0)
-                sWidth = h, sHeight = w;
+            /* Keep the existing debug override's full-screen-sized picture. */
+            if (sHostTurns >= 0 && turns != 0)
+                NxScreenRotation_Size(turns, w, h, &sWidth, &sHeight);
 #endif
             if (turns != sTurns)
+            {
+                NxTouch_Reset(); /* a finger held in the old coordinate space */
                 NxLog_Write(NX_LOG_VIDEO, "picture turned %d (%dx%d on a %dx%d screen)", turns, sWidth, sHeight, w, h);
+            }
             sTurns = turns;
         }
         PickOutput(w, h);
@@ -2392,7 +2398,8 @@ static void Present(const uint16_t *frame, bool dump)
         NxGfx_Mark(NX_TABLE_MARK_MENUS);
         {
             /* The picture kept whole and in proportion on the screen. */
-            int tw = sTurns ? sHeight : sWidth, th = sTurns ? sWidth : sHeight;
+            int tw, th;
+            NxScreenRotation_Size(sTurns, sWidth, sHeight, &tw, &th);
 #ifdef __SWITCH__
             NxFoldRect part = {0, 0, w, h};
 #else

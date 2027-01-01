@@ -73,7 +73,7 @@ void FeDraw_EndGroup(float alpha);
 void FeDraw_End(NxGfxTexture *out);
 
 /* The finished picture (width x height) onto the screen target (screenW x
- * screenH, cleared around it), turned by quarter turns clockwise (1 or 3)
+ * screenH, cleared around it), turned by quarter turns clockwise (1, 2 or 3)
  * and scaled by scale, its turned box's corner at x, y: the Switch held
  * upright (nx_orient.h). Leaves the frontend's frame state as it was. */
 void FeDraw_TurnedToScreen(NxGfxTexture *picture, int width, int height, int turns, int screenW, int screenH,

@@ -129,6 +129,12 @@ any button. The first game has a short guide.
   menus, opens and closes the pause in a game, and asks before closing the program. To keep a game, use
   **Save and quit** in the pause menu.
 
+- On desktop, **Options > Picture > Screen rotation** turns the entire game clockwise by 0°, 90°, 180° or 270°.
+  This includes menus, classic and 3D tables, and touch/mouse coordinates. For a virtual pinball cabinet,
+  use 90° or 270° on a sideways-mounted landscape display; if the operating system already presents a
+  portrait desktop, leave it at 0°. Works in a window or full screen. The setting is saved automatically.
+  To reset it outside the game, close the game and set `screen_rotation 0` in `settings.txt` in its data folder.
+
 ## Updates
 
 Once at each start the game asks the [releases page](../../../releases) whether there is a newer

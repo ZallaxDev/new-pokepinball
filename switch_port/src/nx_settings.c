@@ -165,6 +165,7 @@ static const Field kFields[] = {
     {"screen_width", &gNxSettings.screenWidth, 0, 16384},
     {"screen_height", &gNxSettings.screenHeight, 0, 16384},
     {"fullscreen", &gNxSettings.fullscreen, 0, 1},
+    {"screen_rotation", &gNxSettings.screenRotation, 0, 3},
 #endif
 #ifdef __SWITCH__
     {"orientation", &gNxSettings.orientation, 0, NX_ORIENT_COUNT - 1},
@@ -249,6 +250,7 @@ void NxSettings_Defaults(NxSettings *s)
     s->pokemon3d = 1;
     s->screenWidth = s->screenHeight = 0;
     s->fullscreen = 0;
+    s->screenRotation = 0;
     s->orientation = NX_ORIENT_AUTO;
     s->rumble = NX_RUMBLE_LOW;
 #if defined(__SWITCH__)

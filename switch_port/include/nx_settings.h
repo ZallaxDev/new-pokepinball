@@ -41,6 +41,7 @@ typedef struct
     /* PC: the picture's size (0 by 0: the window's, whatever it is; else
      * one of the screen's modes, scaled to the window) and full screen. */
     int screenWidth, screenHeight, fullscreen;
+    int screenRotation; /* desktop: clockwise quarter turns (0, 1, 2, 3) */
     /* The Switch in handheld: portrait, landscape or following the motion
      * sensor (NX_ORIENT_*); docked, always landscape. */
     int orientation;
