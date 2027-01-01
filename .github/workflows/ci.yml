@@ -39,10 +39,10 @@ jobs:
             os: macos-15
             cc: clang
             flags: ""
-          - label: Windows MinGW GCC
+          - label: Windows UCRT64 GCC + ZIP
             os: windows-2025
             cc: gcc
-            flags: --without-zip
+            flags: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,7 +61,23 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Compile and run shared native modules
+      - name: Set up Windows compiler and zlib
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          release: false
+          update: false
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib
+      - name: Compile and run shared native modules (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          gcc --version
+          "$(cygpath -u "$pythonLocation")/python.exe" switch_port/tests/ci_native.py --cc gcc
+      - name: Compile and run shared native modules (Linux/macOS)
+        if: runner.os != 'Windows'
         env:
           CC: ${{ matrix.cc }}
           TEST_FLAGS: ${{ matrix.flags }}
@@ -73,7 +89,7 @@ jobs:
           python switch_port/tests/ci_native.py --cc "$CC" $TEST_FLAGS
 
   save:
-    name: Save recovery and fault injection
+    name: Save and profile recovery
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -86,8 +102,16 @@ jobs:
             /switch_port/src/nx_file.c
             /switch_port/scripts/save_test.c
             /switch_port/scripts/check_save.sh
+            /switch_port/src/nx_profile.c
+            /switch_port/tests/ci_io.py
+            /switch_port/tests/ci_profile.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
       - name: Simulate interrupted saves, failed writes and legacy behavior
         run: bash switch_port/scripts/check_save.sh --unit-only
+      - name: Profile high scores, unlocks, damaged and newer-file recovery
+        run: python switch_port/tests/ci_io.py --profile-only
 
   localization:
     name: Localization, glyphs and settings
@@ -133,6 +157,8 @@ jobs:
           sparse-checkout: |
             /macos_port/scripts/
             /macos_port/tests/test_macho.py
+            /ios_port/scripts/elf2macho.py
+            /ios_port/tests/
             /switch_port/product.mk
             /switch_port/scripts/rom_split.py
             /switch_port/scripts/release_audit.py
@@ -145,8 +171,90 @@ jobs:
         run: |
           clang --version
           CLANG="$(command -v clang)" python macos_port/tests/test_macho.py -v
+      - name: iOS ELF conversion and Apple assembly (synthetic fixtures)
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r ios_port/tests/requirements.txt
+          python ios_port/tests/test_elf2macho.py --assemble
       - name: Signed update manifests and release audit positive/negative tests
         run: python switch_port/tests/ci_tools.py
+
+  network-update:
+    name: HTTP/TLS, updater and rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/product.mk
+            /switch_port/tests/
+            /switch_port/src/nx_fetch.c
+            /switch_port/src/nx_http.c
+            /switch_port/src/nx_sha256.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_update_install.c
+            /switch_port/scripts/update_manifest.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure libcurl development headers
+        run: |
+          if ! pkg-config --exists libcurl; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
+          fi
+      - name: Real local transfers, certificate trust, update states and install recovery
+        run: python switch_port/tests/ci_io.py --io-only
+
+  static-analysis:
+    name: GCC static analyzer and workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/
+            /.github/actionlint.yaml
+            /switch_port/include/
+            /switch_port/tests/
+            /switch_port/src/nx_sha1.c
+            /switch_port/src/nx_sha256.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_orient.c
+            /switch_port/src/nx_fold.c
+            /switch_port/src/fe_smooth.c
+            /switch_port/src/nx_zip.c
+            /switch_port/src/nx_file.c
+            /switch_port/src/nx_profile.c
+            /switch_port/src/nx_fetch.c
+            /switch_port/src/nx_http.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_update_install.c
+      - name: Ensure libcurl and zlib development headers
+        run: |
+          if ! pkg-config --exists libcurl zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev zlib1g-dev
+          fi
+      - name: Path-sensitive analysis of portable and update C modules
+        run: bash switch_port/tests/ci_analyze.sh
+      - name: Validate GitHub Actions workflows (pinned actionlint v1.7.12)
+        run: |
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$temp/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $temp/actionlint.tar.gz" | sha256sum --check -
+          tar -xzf "$temp/actionlint.tar.gz" -C "$temp" actionlint
+          "$temp/actionlint" -shellcheck= -pyflakes= .github/workflows/*.yml
 
   repository:
     name: Source syntax, release metadata and public safety
@@ -170,7 +278,7 @@ jobs:
   ci:
     name: PR checks
     if: ${{ always() }}
-    needs: [native, save, localization, tools, repository]
+    needs: [native, save, localization, tools, network-update, static-analysis, repository]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -180,10 +288,12 @@ jobs:
           SAVE: ${{ needs.save.result }}
           LOCALIZATION: ${{ needs.localization.result }}
           TOOLS: ${{ needs.tools.result }}
+          NETWORK_UPDATE: ${{ needs.network-update.result }}
+          STATIC_ANALYSIS: ${{ needs.static-analysis.result }}
           REPOSITORY: ${{ needs.repository.result }}
         run: |
-          printf 'Native: %s\nSave: %s\nLocalization: %s\nTools: %s\nRepository: %s\n' \
-            "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$REPOSITORY"
-          for result in "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$REPOSITORY"; do
+          printf 'Native: %s\nSave/profile: %s\nLocalization: %s\nTools: %s\nNetwork/update: %s\nStatic analysis: %s\nRepository: %s\n' \
+            "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$REPOSITORY"
+          for result in "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$REPOSITORY"; do
             test "$result" = success || exit 1
           done

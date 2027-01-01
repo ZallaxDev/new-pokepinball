@@ -33,7 +33,7 @@ The public repository runs a ROM-free regression workflow on pull requests to `d
 the combined result. Maintainers can make that check required in branch protection if desired.
 Superseded runs are cancelled. No release credentials, game ROM, models download or generated
 game data is required. The workflow uses current pinned official actions (checkout 7.0.1 and
-setup-python 7.1.0 at introduction).
+setup-python 7.1.0, and MSYS2 2.35.0 for Windows at introduction).
 
 The same focused checks can be run locally from the public checkout:
 
@@ -43,16 +43,25 @@ bash switch_port/scripts/check_save.sh --unit-only
 python3 switch_port/scripts/texts.py check-public "$(sed -n 's/^GAME_VERSION := //p' switch_port/product.mk)"
 python3 switch_port/tests/ci_settings.py
 python3 macos_port/tests/test_macho.py
+python3 -m pip install --require-hashes --only-binary=:all: -r ios_port/tests/requirements.txt
+python3 ios_port/tests/test_elf2macho.py --assemble
 python3 switch_port/tests/ci_tools.py
+python3 switch_port/tests/ci_io.py
+bash switch_port/tests/ci_analyze.sh
 python3 switch_port/tests/ci_sources.py
 python3 switch_port/scripts/check_names.py
 python3 switch_port/scripts/release_audit.py --repo . --strict
 ```
 
-The native tests require GCC or Clang and zlib development headers; the Windows MinGW
-job runs the portable core without zlib to use the runner's stock toolchain. Save fault
-injection uses GNU linker wrapping on Linux; the Apple conversion tests use Clang for
-synthetic AArch64 objects, and update-manifest tests use OpenSSL with a temporary test key.
+The native tests require GCC or Clang and zlib development headers, including on Windows
+(MSYS2 UCRT64). Save fault injection uses GNU linker wrapping on Linux. Profile tests
+exercise the production serializer in a fresh process; the Apple conversion tests use Clang
+for synthetic AArch64 objects and pyelftools for the iOS converter. Update/manifest tests
+use libcurl, OpenSSL and a local fixture server with temporary certificates and test keys.
+The updater tests use a synchronous SDL boundary and disposable synthetic packages:
+they cover download, verification, staging, swap and rollback, not a GUI or actual app relaunch.
+GCC's path-sensitive analyzer checks thirteen shared C modules, and actionlint validates
+all workflow definitions.
 Localization checks the public UI, glyphs, release notes and both Pokédex tables, but exact
 GBA species IDs require the decompilation's header and remain checked by the full build.
 
