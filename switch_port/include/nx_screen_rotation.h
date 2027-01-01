@@ -51,4 +51,27 @@ static inline void NxScreenRotation_ToPicture(int turns, int width, int height, 
     }
 }
 
+/* Only the first controller on a handheld Switch is attached to the screen.
+ * Desktop rotation changes presentation and pointer coordinates, never the
+ * independent controller's D-pad or analog sticks. A docked Switch has zero
+ * turns; preserve the existing handheld quarter-turn behavior. */
+static inline void NxScreenRotation_PadDirection(int turns, int index, int *x, int *y)
+{
+#ifdef __SWITCH__
+    if (index == 0)
+    {
+        int sx = *x, sy = *y;
+        if (turns == 1)
+            *x = sy, *y = -sx;
+        else if (turns == 3)
+            *x = -sy, *y = sx;
+    }
+#else
+    (void)turns;
+    (void)index;
+    (void)x;
+    (void)y;
+#endif
+}
+
 #endif

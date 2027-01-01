@@ -48,12 +48,40 @@ static void Check(int w, int h, float x, float y, float scale)
     }
 }
 
+/* D-pad and both analog sticks use this production transform. Exercise
+ * controller index, each angle, diagonal directions and the full SDL range. */
+static void CheckControllers(void)
+{
+    const int axes[][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+                           {12345, -23456}, {-32768, 32767}, {32767, -32768}};
+    for (int turn = 0; turn < 4; ++turn)
+        for (int index = 0; index < 4; ++index)
+            for (unsigned i = 0; i < sizeof(axes) / sizeof(axes[0]); ++i)
+            {
+                int x = axes[i][0], y = axes[i][1];
+                int expectedX = x, expectedY = y;
+#ifdef __SWITCH__
+                if (index == 0 && turn == 1)
+                    expectedX = y, expectedY = -x;
+                else if (index == 0 && turn == 3)
+                    expectedX = -y, expectedY = x;
+#endif
+                NxScreenRotation_PadDirection(turn, index, &x, &y);
+                assert(x == expectedX && y == expectedY);
+            }
+}
+
 int main(void)
 {
     Check(1920, 1080, 0, 0, 1);
     Check(1080, 1920, 0, 0, 1);
     Check(2560, 1440, 43.5f, 17.25f, .75f);
     Check(721, 1281, 22.5f, 31.5f, 1.5f);
-    puts("Screen rotation dimensions, corners and input round trips passed.");
+    CheckControllers();
+#ifdef __SWITCH__
+    puts("Switch handheld rotation and controller regression passed.");
+#else
+    puts("Desktop geometry, pointer and independent controller regression passed.");
+#endif
     return 0;
 }

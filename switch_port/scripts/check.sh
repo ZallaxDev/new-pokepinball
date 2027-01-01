@@ -127,6 +127,11 @@ if ! "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -I switch_port/include \
     switch_port/scripts/screen_rotation_test.c -lm -o "$TMP/screen_rotation_test" || ! "$TMP/screen_rotation_test"; then
     fail "screen rotation geometry"
 fi
+# Exercise the handheld controller branch without requiring the Switch SDK.
+if ! "${CC:-cc}" -std=c99 -Wall -Wextra -Werror -D__SWITCH__ -I switch_port/include \
+    switch_port/scripts/screen_rotation_test.c -lm -o "$TMP/screen_rotation_switch_test" || ! "$TMP/screen_rotation_switch_test"; then
+    fail "Switch handheld controller rotation"
+fi
 
 echo "== Linux build${IMPORT:+ (ROM_DATA=import)}"
 if make -C switch_port PLATFORM=host ${IMPORT:+ROM_DATA=import} "-j$(nproc)" >"$TMP/build.log" 2>&1; then

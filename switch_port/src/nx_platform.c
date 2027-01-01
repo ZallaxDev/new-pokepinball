@@ -924,18 +924,6 @@ static float StickAxis(Sint16 v)
     return f > 1 ? 1 : f < -1 ? -1 : f;
 }
 
-/* A direction (x right, y down) on a controller fixed to the screen, in the
- * picture's terms: turned with it. */
-static void TurnDirection(int *x, int *y)
-{
-    int sx = *x, sy = *y;
-
-    if (sTurns == 1) /* the screen's right edge is the picture's top */
-        *x = sy, *y = -sx;
-    else if (sTurns == 3)
-        *x = -sy, *y = sx;
-}
-
 int NxPlatform_SticksIn(void)
 {
     return sScriptZoomHeld != 0 ? sScriptZoomHeld : sSticksIn;
@@ -1031,9 +1019,9 @@ static bool sTableButtons;
  * bottom one accepts and the right one goes back.
  * Shoulders are the GBA's L and R, the triggers the port's ZL and ZR
  * (the bridge makes the triggers the flippers on a board).
- * The D-pad and the sticks turn with the picture on the first controller
- * (SDL's first on the Switch is the handheld's Joy-Cons with player 1's; the
- * picture turns only in handheld). */
+ * The D-pad and sticks turn with the picture only for the first controller
+ * on the Switch (the handheld's Joy-Cons); independent controllers keep
+ * their directions regardless of presentation rotation. */
 static uint16_t PadButtonKey(int index, int button, bool table)
 {
     int dx = 0, dy = 0;
@@ -1078,8 +1066,7 @@ static uint16_t PadButtonKey(int index, int button, bool table)
     default:
         return 0;
     }
-    if (index == 0)
-        TurnDirection(&dx, &dy);
+    NxScreenRotation_PadDirection(sTurns, index, &dx, &dy);
     return dx > 0 ? GBA_RIGHT : dx < 0 ? GBA_LEFT : dy > 0 ? GBA_DOWN : GBA_UP;
 }
 
@@ -1112,8 +1099,7 @@ static uint16_t PadKeys(bool table)
             keys |= NX_KEY_ZL;
         x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTX);
         y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_RIGHTY);
-        if (i == 0)
-            TurnDirection(&x, &y);
+        NxScreenRotation_PadDirection(sTurns, (int)i, &x, &y);
         y = y > 32767 ? 32767 : y; /* (-32768 turned) */
         x = x > 32767 ? 32767 : x;
         dirs = x > 16000 ? NX_KEY_STICK_RIGHT : x < -16000 ? NX_KEY_STICK_LEFT : 0;
@@ -1125,8 +1111,7 @@ static uint16_t PadKeys(bool table)
         keys |= dirs;
         x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
         y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-        if (i == 0)
-            TurnDirection(&x, &y);
+        NxScreenRotation_PadDirection(sTurns, (int)i, &x, &y);
         dirs = (x > 16000 ? GBA_RIGHT : x < -16000 ? GBA_LEFT : 0) | (y > 16000 ? GBA_DOWN : y < -16000 ? GBA_UP : 0);
         if (StickLeans(&sStickPress[i][0], leftIn, x, y))
             dirs &= sStickPress[i][0].held;
