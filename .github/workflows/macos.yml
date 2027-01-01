@@ -54,6 +54,9 @@ jobs:
         run: |
           [ "${#TREE_KEY}" -ge 32 ] || { echo "::error::Set the secret TREE_KEY (32 characters or more)"; exit 1; }
 
+      - name: ROM-free macOS updater regression
+        run: bash macos_port/tests/check_update.sh
+
       - name: What the build needs
         run: |
           sudo apt-get update -qq

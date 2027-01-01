@@ -137,4 +137,7 @@ Full screen: the option in the game, the window's green button or Ctrl+Cmd+F.
 - Apple Silicon only, not Intel Macs.
 - OpenGL 4.1, the newest that Apple has (and deprecated by Apple).
 - The official disk image is made on a Mac, apart from the others: `release.sh` only takes it (`APPLE=DIR`).
-- It does not update itself: it says that there is a new version and opens the releases page.
+- In-app updates use the existing Ed25519-signed release manifest and the verified macOS DMG. The app must be installed on a writable local APFS volume; an older release without a macOS manifest entry, an app running from a disk image, or an unsupported install opens the releases page instead. The old app remains in a private sibling update directory until the replacement confirms a successful launch. If a restart is interrupted, keep the backup and reinstall manually if necessary. No elevation or Gatekeeper changes are performed.
+
+
+For a ROM-free updater regression on macOS, run `bash macos_port/tests/check_update.sh`. It creates and signs disposable app bundles and disk images, verifies in-place exchange and restart, verifies rollback after a failed launch, rejects corrupted or incompatible packages, and checks interrupted staging and foreign-directory protection.

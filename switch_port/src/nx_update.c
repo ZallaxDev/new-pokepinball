@@ -17,9 +17,9 @@
 #endif
 
 #if defined(NX_IOS)
-#define PACKAGE "ios" /* (this and the next are not in update.txt: its version is enough, see LookWork) */
+#define PACKAGE "ios" /* not in update.txt: its version is enough, see LookWork */
 #elif defined(NX_MACOS)
-#define PACKAGE "macos"
+#define PACKAGE "macos" /* signed DMG, installed only on a supported writable volume */
 #elif defined(NX_PHONE)
 #define PACKAGE "android"
 #elif defined(__SWITCH__)
@@ -245,7 +245,7 @@ static int LookWork(void *unused)
         return 0;
     }
     U.how = NX_UPDATE_BY_HAND;
-#if !defined(NX_IOS) && !defined(NX_MACOS) /* (an app does not replace itself there: it only says so) */
+#if !defined(NX_IOS) /* iOS continues to open the release page */
     if (HasKey() && U.release.size > 0)
     {
 #ifdef NX_PHONE
