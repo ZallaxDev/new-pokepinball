@@ -263,13 +263,19 @@ static int OthersUnlocked(int kind, int item)
     int count = 0;
 
     for (int i = 0; i < NxProfile_Items(kind); i++)
-        if (i != item && RuleOf(kind, i)->type != NX_OBJ_OTHERS)
-            count += Unlocked(RuleOf(kind, i));
+    {
+        const Rule *other = RuleOf(kind, i);
+
+        if (i != item && other != NULL && other->type != NX_OBJ_OTHERS)
+            count += Unlocked(other);
+    }
     return count;
 }
 
 static bool Unlocked(const Rule *rule)
 {
+    if (rule == NULL)
+        return false;
     switch (rule->type)
     {
     case NX_OBJ_START:
@@ -282,10 +288,12 @@ static bool Unlocked(const Rule *rule)
         return NxProfile_BonusCleared((int)rule->target);
     case NX_OBJ_OTHERS:
     {
-        int kind = rule >= kHands && rule < kHands + NX_HAND_COUNT ? NX_COLL_HAND : NX_COLL_BACKGROUND;
-        int item = (int)(rule - (kind == NX_COLL_HAND ? kHands : kBackgrounds));
-
-        return OthersUnlocked(kind, item) == NxProfile_Items(kind) - 1;
+        /* Compare identities, not the relative addresses of different arrays. */
+        for (int kind = 0; kind < NX_COLL_KIND_COUNT; kind++)
+            for (int item = 0; item < NxProfile_Items(kind); item++)
+                if (RuleOf(kind, item) == rule)
+                    return OthersUnlocked(kind, item) == NxProfile_Items(kind) - 1;
+        return false;
     }
     }
     return false;

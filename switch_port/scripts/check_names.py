@@ -29,6 +29,9 @@ def product():
 
 
 def read(rel):
+    # The source export publishes public/ at its root.
+    if rel.startswith('public/') and not (ROOT / 'public').is_dir():
+        rel = rel[len('public/'):]
     path = ROOT / rel
     if not path.is_file():
         PROBLEMS.append(f'{rel}: missing')

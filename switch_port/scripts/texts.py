@@ -2,6 +2,7 @@
 """The game's texts: one table per language (texts/CODE.txt, the languages in
 texts/languages.txt), turned into C and checked.
 
+    texts.py check-public VERSION   validate public texts without the GBA source tree
     texts.py header OUT.h          the keys and the languages, for the code
     texts.py tables OUT.c REPORT   the texts; what a language lacks, in REPORT
     texts.py unused FILE...        keys no source file uses, as an error
@@ -131,18 +132,18 @@ def dex_gb_species():
 DEX = {'dex': dex_species, 'dex_gb': dex_gb_species}
 
 
-def read_dex(code, folder='dex'):
+def read_dex(code, folder='dex', check_species=True):
     """{(species, field): (text, line)}, from texts/FOLDER/CODE.txt if there is one."""
     path, table, species = os.path.join(ROOT, folder, code + '.txt'), {}, None
     if not os.path.exists(path):
         return table
-    known = set(DEX[folder]())
+    known = set(DEX[folder]()) if check_species else None
     for number, line in lines(path):
         head = re.fullmatch(r'\[(' + NAME + r')\]', line)
         entry = re.fullmatch(r'(' + NAME + r')[ \t]*=[ \t]*(.*)', line)
         if head:
             species = head[1]
-            if species not in known:
+            if known is not None and species not in known:
                 error(path, number, f'{species} is not one of the Pokédex\'s species (include/constants/species.h; dex_gb: ORDER.txt)')
         elif not entry or species is None:
             error(path, number, 'not "[species]", nor "name|category|text = text" inside one')
@@ -162,7 +163,7 @@ def values(text):
     return {m[1]: m[2] for m in VALUE.finditer(text)}
 
 
-def read_all():
+def read_all(public_only=False):
     """The languages, and each one's table, checked against the English."""
     languages = read_languages()
     tables = {code: read_table(code) for code, _, _ in languages}
@@ -197,7 +198,12 @@ def read_all():
         for file in sorted(os.listdir(path)) if os.path.isdir(path) else []:
             if file.endswith('.txt') and file != 'ORDER.txt' and file[:-4] not in tables:
                 error(os.path.join(path, file), 1, 'its language is not in languages.txt')
-    dex = {folder: {code: read_dex(code, folder) for code in tables if code != 'en'} for folder in DEX}
+    # The public export does not contain the GBA decompilation's exact species
+    # header. Validate syntax, duplicate keys and font coverage even there;
+    # keep the Game Boy ORDER.txt check and the full build's exact GBA check.
+    gba_species = not public_only or os.path.isfile(SPECIES_H)
+    dex = {folder: {code: read_dex(code, folder, folder != 'dex' or gba_species)
+                   for code in tables if code != 'en'} for folder in DEX}
     font = font_letters()
     every = [(code, os.path.join(ROOT, code + '.txt'), table) for code, table in tables.items()]
     every += [(code, os.path.join(ROOT, folder, code + '.txt'), {'.'.join(k): v for k, v in table.items()})
@@ -323,8 +329,8 @@ def write(path, text):
     os.replace(path + '.tmp', path)
 
 
-def header(out):
-    languages, tables, _ = read_all()
+def header(out, public_only=False):
+    languages, tables, _ = read_all(public_only=public_only)
     english = tables['en']
     plain = [k for k, (text, _) in english.items() if not values(text)]
     filled = [k for k, (text, _) in english.items() if values(text)]
@@ -447,6 +453,13 @@ if __name__ == '__main__':
     command = sys.argv[1:]
     if len(command) == 2 and command[0] == 'header':
         header(command[1])
+    elif len(command) == 2 and command[0] == 'check-public':
+        languages, tables, _ = read_all(public_only=True)
+        read_news(command[1])
+        for code, _, _ in languages:
+            print(f'{code}: {len(tables[code])}/{len(tables["en"])} UI texts (missing fall back to English)')
+        if not os.path.isfile(SPECIES_H):
+            print('Exact GBA species IDs require the full source tree; all other text checks passed.')
     elif len(command) == 3 and command[0] == 'tables':
         tables_c(*command[1:])
     elif len(command) > 1 and command[0] == 'unused':

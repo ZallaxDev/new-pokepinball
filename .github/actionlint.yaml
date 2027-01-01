@@ -1,0 +1,5 @@
+# Existing iOS packaging workflow uses the maintainer's Xcode runner label.
+# This only teaches actionlint about that label; it does not change the runner.
+self-hosted-runner:
+  labels:
+    - xcode-27

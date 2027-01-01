@@ -1,0 +1,431 @@
+name: PR regression checks
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-regression-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  native:
+    name: Native modules (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux GCC + ASan/UBSan
+            os: ubuntu-24.04
+            cc: gcc
+            flags: --sanitize
+          - label: Linux Clang + ASan/UBSan
+            os: ubuntu-24.04
+            cc: clang
+            flags: --sanitize
+          - label: macOS Clang
+            os: macos-15
+            cc: clang
+            flags: ""
+          - label: Windows UCRT64 GCC + ZIP
+            os: windows-2025
+            cc: gcc
+            flags: ""
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/tests/
+            /switch_port/src/nx_sha1.c
+            /switch_port/src/nx_sha256.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_zip.c
+            /switch_port/src/nx_orient.c
+            /switch_port/src/nx_fold.c
+            /switch_port/src/fe_smooth.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Set up Windows compiler and zlib
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: UCRT64
+          release: false
+          update: false
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-zlib
+      - name: Compile and run shared native modules (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          gcc --version
+          "$(cygpath -u "$pythonLocation")/python.exe" switch_port/tests/ci_native.py --cc gcc
+      - name: Ensure Linux zlib development headers
+        if: runner.os == 'Linux'
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
+      - name: Compile and run shared native modules (Linux/macOS)
+        if: runner.os != 'Windows'
+        env:
+          CC: ${{ matrix.cc }}
+          TEST_FLAGS: ${{ matrix.flags }}
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          ASAN_OPTIONS: halt_on_error=1
+        run: |
+          "$CC" --version
+          # Matrix values above are fixed; intentionally split the optional flags.
+          python switch_port/tests/ci_native.py --cc "$CC" $TEST_FLAGS
+
+  save:
+    name: Save and profile recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/src/nx_file.c
+            /switch_port/scripts/save_test.c
+            /switch_port/scripts/check_save.sh
+            /switch_port/src/nx_profile.c
+            /switch_port/tests/ci_io.py
+            /switch_port/tests/ci_profile.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Simulate interrupted saves, failed writes and legacy behavior
+        run: bash switch_port/scripts/check_save.sh --unit-only
+      - name: Profile high scores, unlocks, damaged and newer-file recovery
+        run: python switch_port/tests/ci_io.py --profile-only
+
+  localization:
+    name: Localization, glyphs and settings
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/product.mk
+            /switch_port/texts/
+            /switch_port/src/fe_font.h
+            /switch_port/src/nx_settings.c
+            /switch_port/scripts/texts.py
+            /switch_port/tests/ci_settings.c
+            /switch_port/tests/ci_settings.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Validate UI, both Pokédex tables, glyphs and release notes
+        run: |
+          version="$(sed -n 's/^GAME_VERSION := //p' switch_port/product.mk)"
+          python switch_port/scripts/texts.py check-public "$version"
+      - name: Production settings across desktop, Switch, Android and iOS
+        run: python switch_port/tests/ci_settings.py
+
+  tools:
+    name: Packaging and tool tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /macos_port/scripts/
+            /macos_port/tests/test_macho.py
+            /ios_port/scripts/elf2macho.py
+            /ios_port/tests/
+            /switch_port/product.mk
+            /switch_port/scripts/rom_split.py
+            /switch_port/scripts/release_audit.py
+            /switch_port/scripts/update_manifest.py
+            /switch_port/tests/ci_tools.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Apple object conversion tests (including AArch64 fixtures)
+        run: |
+          clang --version
+          CLANG="$(command -v clang)" python macos_port/tests/test_macho.py -v
+      - name: iOS ELF conversion and Apple assembly (synthetic fixtures)
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r ios_port/tests/requirements.txt
+          python ios_port/tests/test_elf2macho.py --assemble
+      - name: Signed update manifests and release audit positive/negative tests
+        run: python switch_port/tests/ci_tools.py
+
+  network-update:
+    name: HTTP/TLS, updater and rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/product.mk
+            /switch_port/tests/
+            /switch_port/src/nx_fetch.c
+            /switch_port/src/nx_http.c
+            /switch_port/src/nx_sha256.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_update_install.c
+            /switch_port/scripts/update_manifest.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure libcurl development headers
+        run: |
+          if ! pkg-config --exists libcurl; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev
+          fi
+      - name: Real local transfers, certificate trust, update states and install recovery
+        run: python switch_port/tests/ci_io.py --io-only
+
+  static-analysis:
+    name: GCC static analyzer and workflow lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/
+            /.github/actionlint.yaml
+            /switch_port/include/
+            /switch_port/tests/
+            /switch_port/src/nx_sha1.c
+            /switch_port/src/nx_sha256.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_orient.c
+            /switch_port/src/nx_fold.c
+            /switch_port/src/fe_smooth.c
+            /switch_port/src/nx_zip.c
+            /switch_port/src/nx_file.c
+            /switch_port/src/nx_profile.c
+            /switch_port/src/nx_fetch.c
+            /switch_port/src/nx_http.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_update_install.c
+      - name: Ensure libcurl and zlib development headers
+        run: |
+          if ! pkg-config --exists libcurl zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libcurl4-openssl-dev zlib1g-dev
+          fi
+      - name: Path-sensitive analysis of portable and update C modules
+        run: bash switch_port/tests/ci_analyze.sh
+      - name: Validate GitHub Actions workflows (pinned actionlint v1.7.12)
+        run: |
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          curl --fail --silent --show-error --location --retry 2 --max-time 60 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            -o "$temp/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $temp/actionlint.tar.gz" | sha256sum --check -
+          tar -xzf "$temp/actionlint.tar.gz" -C "$temp" actionlint
+          "$temp/actionlint" -shellcheck= -pyflakes= .github/workflows/*.yml
+
+  graphics:
+    name: Shader compile/link and render (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [gl, gl41, gles, gles30]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/shaders/
+            /switch_port/scripts/shaders.py
+            /switch_port/tests/ci_shaders.py
+            /switch_port/tests/ci_graphics.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure headless software graphics runtime
+        run: |
+          if ! dpkg -s libegl1 libegl-mesa0 libgl1-mesa-dri >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          fi
+      - name: Compile and link every declared production shader program
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python switch_port/tests/ci_shaders.py --profile "$PROFILE"
+      - name: Render synthetic texture and verify exact RGBA pixels
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python switch_port/tests/ci_shaders.py --profile "$PROFILE" --smoke
+
+  rom-import:
+    name: ROM rejection and pack recovery (ASan/UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/tests/ci_rom.py
+            /switch_port/tests/ci_rom.c
+            /switch_port/src/nx_rom.c
+            /switch_port/src/nx_sha1.c
+            /switch_port/src/nx_zip.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure zlib development headers
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
+      - name: Real import and pack rejection with synthetic invalid data
+        env:
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' '#!/usr/bin/env bash' 'exec gcc -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -g "$@"' > "$temp/cc"
+          chmod +x "$temp/cc"
+          CC="$temp/cc" python switch_port/tests/ci_rom.py
+
+  fuzz:
+    name: Parser fuzzing (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [zip, manifest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/tests/ci_fuzz.c
+            /switch_port/tests/ci_fuzz.py
+            /switch_port/tests/shim/SDL.h
+            /switch_port/src/nx_zip.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_sha256.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure zlib development headers
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
+      - name: Bounded coverage-guided Clang fuzzing (10 seconds per target)
+        env:
+          TARGET: ${{ matrix.target }}
+          ARTIFACTS: ${{ runner.temp }}/pinball-fuzz-${{ matrix.target }}
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          clang --version
+          python switch_port/tests/ci_fuzz.py "$TARGET" --seconds 10 --artifacts "$ARTIFACTS"
+      - name: Preserve a synthetic crash reproducer if found
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-reproducer-${{ matrix.target }}
+          path: ${{ runner.temp }}/pinball-fuzz-${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  repository:
+    name: Source syntax, release metadata and public safety
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Only this job needs the entire tracked source tree for the release audit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+      - name: Syntax of first-party Python and shell scripts
+        run: python switch_port/tests/ci_sources.py
+      - name: Version, product names and package metadata agree
+        run: python switch_port/scripts/check_names.py
+      - name: Public repository release safety
+        run: python switch_port/scripts/release_audit.py --repo . --strict
+
+  ci:
+    name: PR checks
+    if: ${{ always() }}
+    needs: [native, save, localization, tools, network-update, static-analysis, graphics, rom-import, fuzz, repository]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every parallel job to pass
+        env:
+          NATIVE: ${{ needs.native.result }}
+          SAVE: ${{ needs.save.result }}
+          LOCALIZATION: ${{ needs.localization.result }}
+          TOOLS: ${{ needs.tools.result }}
+          NETWORK_UPDATE: ${{ needs.network-update.result }}
+          STATIC_ANALYSIS: ${{ needs.static-analysis.result }}
+          GRAPHICS: ${{ needs.graphics.result }}
+          ROM_IMPORT: ${{ needs.rom-import.result }}
+          FUZZ: ${{ needs.fuzz.result }}
+          REPOSITORY: ${{ needs.repository.result }}
+        run: |
+          printf 'Native: %s\nSave/profile: %s\nLocalization: %s\nTools: %s\nNetwork/update: %s\nStatic analysis: %s\nGraphics: %s\nROM import: %s\nFuzz: %s\nRepository: %s\n' \
+            "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$GRAPHICS" "$ROM_IMPORT" "$FUZZ" "$REPOSITORY"
+          for result in "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$GRAPHICS" "$ROM_IMPORT" "$FUZZ" "$REPOSITORY"; do
+            test "$result" = success || exit 1
+          done

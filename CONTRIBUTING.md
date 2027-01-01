@@ -26,6 +26,65 @@ welcome. A few rules keep this repository publishable, and keep the game the gam
 
 Keep a pull request to one subject: two fixes are two pull requests.
 
+### Automatic pull request checks
+
+The public repository runs a ROM-free regression workflow on pull requests to `dev` or
+`main`, and pushes to either branch. Independent jobs run in parallel; **PR checks** reports
+the combined result. Maintainers can make that check required in branch protection if desired.
+Superseded runs are cancelled. No release credentials, game ROM, models download or generated
+game data is required. The workflow uses current pinned official actions (checkout 7.0.1 and
+setup-python 7.1.0, upload-artifact 7.0.2, and MSYS2 2.35.0 for Windows at introduction).
+
+The same focused checks can be run locally from the public checkout:
+
+```sh
+python3 switch_port/tests/ci_native.py --cc gcc --sanitize
+bash switch_port/scripts/check_save.sh --unit-only
+python3 switch_port/scripts/texts.py check-public "$(sed -n 's/^GAME_VERSION := //p' switch_port/product.mk)"
+python3 switch_port/tests/ci_settings.py
+python3 macos_port/tests/test_macho.py
+python3 -m pip install --require-hashes --only-binary=:all: -r ios_port/tests/requirements.txt
+python3 ios_port/tests/test_elf2macho.py --assemble
+python3 switch_port/tests/ci_tools.py
+python3 switch_port/tests/ci_io.py
+bash switch_port/tests/ci_analyze.sh
+for profile in gl gl41 gles gles30; do
+    python3 switch_port/tests/ci_shaders.py --profile "$profile"
+    python3 switch_port/tests/ci_shaders.py --profile "$profile" --smoke
+done
+python3 switch_port/tests/ci_rom.py
+python3 switch_port/tests/ci_fuzz.py zip --seconds 10
+python3 switch_port/tests/ci_fuzz.py manifest --seconds 10
+python3 switch_port/tests/ci_sources.py
+python3 switch_port/scripts/check_names.py
+python3 switch_port/scripts/release_audit.py --repo . --strict
+```
+
+The native tests require GCC or Clang and zlib development headers, including on Windows
+(MSYS2 UCRT64). Save fault injection uses GNU linker wrapping on Linux. Profile tests
+exercise the production serializer in a fresh process; the Apple conversion tests use Clang
+for synthetic AArch64 objects and pyelftools for the iOS converter. Update/manifest tests
+use libcurl, OpenSSL and a local fixture server with temporary certificates and test keys.
+The updater tests use a synchronous SDL boundary and disposable synthetic packages:
+they cover download, verification, staging, swap and rollback, not a GUI or actual app relaunch.
+GCC's path-sensitive analyzer checks thirteen shared C modules, and actionlint validates
+all workflow definitions. Mesa EGL with a software renderer compiles/links all generated
+shader programs at desktop GL 4.3 and 4.1 and GLES 3.1 and 3.0, and verifies synthetic
+rendered pixels. That is a shader/driver smoke test, not a physical GPU or full game test.
+The ROM import and pack loader are exercised with invalid synthetic fixtures and aborting
+asset-extraction stubs; a legitimate cartridge is never needed or extracted.
+The two short Clang libFuzzer jobs run concurrently, under ASan/UBSan with bounded
+input sizes/time. The manifest fuzz target uses the existing no-key test configuration
+to exercise parsing; independent signed-update tests cover the real signature gate.
+A synthetic crash reproducer is uploaded only on failure.
+Localization checks the public UI, glyphs, release notes and both Pokédex tables, but exact
+GBA species IDs require the decompilation's header and remain checked by the full build.
+
+These checks exercise shared modules and tooling, **not a complete native game build or
+playthrough**. The existing `check.sh`, recorded gameplay, platform builds and in-game
+visual/hardware tests remain necessary. Manual Apple packaging workflows are unchanged.
+
+
 ## How your change reaches the game
 
 The project is developed in a private repository, together with files that cannot be published.
