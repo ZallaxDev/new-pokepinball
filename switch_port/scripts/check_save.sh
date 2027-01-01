@@ -6,12 +6,19 @@
 #   switch_port/scripts/check_save.sh [PROGRAM]
 #
 # PROGRAM: build/host/pinballnx by default (one with the game's data inside).
+# --unit-only: only the native fault-injection tests, no game or ROM required.
 # OLD=PROGRAM: another version's, 1.0.0's: the same game has to leave the same
 # bytes in both, and each has to go on with the other's saved game.
 # Its folders are its own; the full disk is a small one in memory (unshare).
 set -uo pipefail
 PORT="$(cd "$(dirname "$0")/.." && pwd)"
-GAME="$(realpath "${1:-$PORT/build/host/pinballnx}")"
+UNIT_ONLY=0
+if [ "${1:-}" = --unit-only ]; then
+    UNIT_ONLY=1
+    shift
+else
+    GAME="$(realpath "${1:-$PORT/build/host/pinballnx}")" || exit 1
+fi
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/check-save.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 FAILED=0
@@ -34,6 +41,10 @@ is "cut and refused at each step (Linux, Windows, Android)" steps
 is "cut and refused at each step (Switch)" steps -DNX_FILE_AS_SWITCH
 steps -DAS_1_0_0 >/dev/null
 [ $? = 1 ] && say ok "1.0.0's way fails it" || say WRONG "1.0.0's way passes it: the test sees nothing"
+
+if [ "$UNIT_ONLY" = 1 ]; then
+    exit "$FAILED"
+fi
 
 # ── The game ─────────────────────────────────────────────────────────────────
 # A new game of Ruby, saved and left from the pause at 2500.

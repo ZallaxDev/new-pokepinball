@@ -26,6 +26,41 @@ welcome. A few rules keep this repository publishable, and keep the game the gam
 
 Keep a pull request to one subject: two fixes are two pull requests.
 
+### Automatic pull request checks
+
+The public repository runs a ROM-free regression workflow on pull requests to `dev` or
+`main`, and pushes to either branch. Independent jobs run in parallel; **PR checks** reports
+the combined result. Maintainers can make that check required in branch protection if desired.
+Superseded runs are cancelled. No release credentials, game ROM, models download or generated
+game data is required. The workflow uses current pinned official actions (checkout 7.0.1 and
+setup-python 7.1.0 at introduction).
+
+The same focused checks can be run locally from the public checkout:
+
+```sh
+python3 switch_port/tests/ci_native.py --cc gcc --sanitize
+bash switch_port/scripts/check_save.sh --unit-only
+python3 switch_port/scripts/texts.py check-public "$(sed -n 's/^GAME_VERSION := //p' switch_port/product.mk)"
+python3 switch_port/tests/ci_settings.py
+python3 macos_port/tests/test_macho.py
+python3 switch_port/tests/ci_tools.py
+python3 switch_port/tests/ci_sources.py
+python3 switch_port/scripts/check_names.py
+python3 switch_port/scripts/release_audit.py --repo . --strict
+```
+
+The native tests require GCC or Clang and zlib development headers; the Windows MinGW
+job runs the portable core without zlib to use the runner's stock toolchain. Save fault
+injection uses GNU linker wrapping on Linux; the Apple conversion tests use Clang for
+synthetic AArch64 objects, and update-manifest tests use OpenSSL with a temporary test key.
+Localization checks the public UI, glyphs, release notes and both Pokédex tables, but exact
+GBA species IDs require the decompilation's header and remain checked by the full build.
+
+These checks exercise shared modules and tooling, **not a complete native game build or
+playthrough**. The existing `check.sh`, recorded gameplay, platform builds and in-game
+visual/hardware tests remain necessary. Manual Apple packaging workflows are unchanged.
+
+
 ## How your change reaches the game
 
 The project is developed in a private repository, together with files that cannot be published.
