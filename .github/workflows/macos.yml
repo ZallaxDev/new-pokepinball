@@ -113,6 +113,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: ROM-free macOS updater regression
+        run: bash macos_port/tests/check_update.sh
+
       - name: What the build needs
         env:
           HOMEBREW_NO_AUTO_UPDATE: '1'

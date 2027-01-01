@@ -1,6 +1,6 @@
 /*
  * The program put in the place of the one running, for nx_update.c: the
- * AppImage, the Windows folder's files or the Switch's NRO. (Android's APK is
+ * AppImage, Windows folder, Switch NRO or macOS bundle. (Android's APK is
  * the system's to install: android_port.) Three steps: Stage writes the new
  * version whole beside the old one; Swap, with the game's files closed, is
  * renames alone; Launch starts it. The old version stays beside it until the

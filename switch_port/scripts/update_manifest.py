@@ -35,7 +35,8 @@ from pathlib import Path
 PRODUCT = Path(__file__).resolve().parents[1] / 'product.mk'
 MOST = 8192  # nx_update.c
 SYSTEMS = (('windows', '-windows.zip'), ('linux', '-linux-x86_64.AppImage'),
-           ('android', '-android.apk'), ('switch', '-import.nro'))
+           ('android', '-android.apk'), ('switch', '-import.nro'),
+           ('macos', '-macos-arm64.dmg'))
 
 
 def product():

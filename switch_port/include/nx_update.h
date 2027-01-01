@@ -12,7 +12,7 @@
  *   code 2
  *   tag v1.1.0
  *   linux 41234567 SHA256 new-pokepinball-linux-x86_64.AppImage
- *   (windows, android and switch, the same)
+ *   (windows, android, switch and macos, the same)
  *   signature ED25519
  *
  * The signature, of all that comes before its line, is checked with
@@ -20,9 +20,9 @@
  * release's page. No release, no network or an answer that is not this to
  * the letter: only the log says it, unless the player asked.
  *
- * On macOS and iOS an app does not replace itself: it says that there is a
- * newer version and opens the page, and the player installs it. update.txt
- * has no line for them.
+ * macOS installs its signed DMG on supported writable local APFS volumes;
+ * otherwise it opens the release page. iOS always opens the page; update.txt
+ * has no line for iOS.
  */
 #ifndef NX_UPDATE_H
 #define NX_UPDATE_H

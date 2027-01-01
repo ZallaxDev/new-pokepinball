@@ -137,14 +137,16 @@ nothing about you or your console; as with any visit to a site, GitHub sees your
 In the main menu, **Options > Game > Look for updates** turns it off, and **Updates**, below it, looks
 when you want.
 
-- **Windows, Linux (the AppImage) and Switch**: the game downloads the new version, checks it,
+- **Windows, Linux (the AppImage), macOS and Switch**: the game downloads the new version, checks it,
   puts it in its own place and starts again. The old one is kept until the new one runs; if it
-  does not start on a PC, the old one comes back by itself. On the Switch it stays beside it as
+  does not start on a desktop, the old one comes back by itself. On macOS, in-app updates require a
+  signed release DMG and an app installed on a writable local APFS volume (not running from the disk
+  image); otherwise the releases page remains available. On the Switch it stays beside it as
   `new-pokepinball-import-previous.nro` until then.
 - **Android**: the game downloads the new version and Android asks before installing it. The first
   time it also asks you to let the game install apps. Installing closes the game: open it again.
-- **macOS and iOS**: the game says that there is a new version and opens the releases page. Download it
-  and install it over the old one, as the first time; on iOS, without deleting the app, or its saves go
+- **iOS**: the game says that there is a new version and opens the releases page. Download it
+  and install it over the old one, as the first time, without deleting the app, or its saves go
   with it. Version 2.0.2 does not look for new ones: go to the releases page yourself, once.
 - **Where it cannot** (a folder that cannot be written, an AppImage unpacked by hand, a build of
   your own), it only says that there is a new version: download it and put it over the old one.

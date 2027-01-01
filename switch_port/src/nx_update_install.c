@@ -779,7 +779,7 @@ void NxInstall_Launch(void)
 #endif
 #endif
 
-#else /* ── The repository's own build, Android ──────────────────────────── */
+#elif !defined(NX_MACOS) /* repository build, Android, iOS; macOS uses nx_update_install_macos.m */
 
 NxInstallFound NxInstall_Start(int argc, char **argv, int code)
 {

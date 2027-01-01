@@ -357,7 +357,7 @@ fi
 look_again
 [ -z "${ONLINE_TRIAL:-}$MOVED" ] || UPDATE_KEY=""
 UPDATES=()
-for p in "${PACKAGES[@]}"; do case "$p" in *-debugkey.apk | *.dmg | *.ipa) ;; *) UPDATES+=("$p") ;; esac; done
+for p in "${PACKAGES[@]}"; do case "$p" in *-debugkey.apk | *.ipa) ;; *) UPDATES+=("$p") ;; esac; done
 SIGNED="not made"
 if [ ${#UPDATES[@]} -gt 0 ] \
     && step update_txt python3 "$PORT/scripts/update_manifest.py" "$OUT/update.txt" "${UPDATES[@]}" ${UPDATE_KEY:+--key "$UPDATE_KEY"}; then
