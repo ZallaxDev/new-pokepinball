@@ -9,6 +9,7 @@
 
 #include "fe_art.h"
 #include "fe_draw.h"
+#include "nx_screen_rotation.h"
 #include "fe_font.h"
 #include "nx_platform.h"
 
@@ -519,12 +520,8 @@ void FeDraw_TurnedToScreen(NxGfxTexture *picture, int width, int height, int tur
     NxGfxData stream;
     Uniforms u;
 
-    /* Picture pixels to screen pixels: a quarter turn clockwise puts its
-     * top on the screen's right, three on its left. */
-    if (turns == 1)
-        m[0] = 0, m[1] = scale, m[2] = -scale, m[3] = 0, m[4] = x + h * scale, m[5] = y;
-    else
-        m[0] = 0, m[1] = -scale, m[2] = scale, m[3] = 0, m[4] = x, m[5] = y + w * scale;
+    /* The same transform that is inverted for mouse and touch input. */
+    NxScreenRotation_Matrix(turns, width, height, x, y, scale, m);
     NxGfx_SetScreenTarget();
     if (x > 0.25f || y > 0.25f) /* (half a pixel short: a column to clear) */
         NxGfx_ClearColour(0, 0, 0, 1);

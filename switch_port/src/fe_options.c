@@ -104,6 +104,7 @@ static char sModeText[33][16];
 static Choice sModes[34];
 static int sScreenMode;
 static const Choice kFullscreen[] = {{TX_OPT_DISPLAY_WINDOW, NULL}, {TX_OPT_DISPLAY_FULL, NULL}, END};
+static const Choice kScreenRotation[] = {AS("0°"), AS("90°"), AS("180°"), AS("270°"), END};
 #endif
 #if !defined(NX_PHONE) && !defined(__SWITCH__)
 static const Choice kAa[] = {{TX_OPTIONS_OFF, NULL}, AS("4x"), END};
@@ -226,6 +227,7 @@ static const Opt kPicture[] = {
     {OPT_STEP, TX_OPT_RESOLUTION, TX_OPT_RESOLUTION_WINDOW_HELP, &sScreenMode, sModes, 0, 0, 0, NULL, SPECIAL_SCREEN_MODE, 0,
      TAG_PC, 0},
     CHOICE(OPT_SEG, TX_OPT_DISPLAY, TX_OPT_DISPLAY_HELP, fullscreen, kFullscreen, TAG_PC),
+    CHOICE(OPT_STEP, TX_OPT_SCREEN_ROTATION, TX_OPT_SCREEN_ROTATION_HELP, screenRotation, kScreenRotation, TAG_PC),
 #endif
 #if !defined(NX_PHONE) && !defined(__SWITCH__)
     SEG(TX_OPT_ANTIALIAS, TX_OPT_ANTIALIAS_HELP, antialias, kAa),
@@ -563,6 +565,7 @@ static void ResetLook(void)
     gNxSettings.resolution = keep.resolution;
     gNxSettings.screenWidth = keep.screenWidth, gNxSettings.screenHeight = keep.screenHeight;
     gNxSettings.fullscreen = keep.fullscreen, gNxSettings.orientation = keep.orientation;
+    gNxSettings.screenRotation = keep.screenRotation;
     gNxSettings.touch = keep.touch, gNxSettings.rumble = keep.rumble;
     gNxSettings.classic = keep.classic, gNxSettings.classicScale = keep.classicScale;
     gNxSettings.volume = keep.volume, gNxSettings.uiVolume = keep.uiVolume;
