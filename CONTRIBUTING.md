@@ -33,7 +33,7 @@ The public repository runs a ROM-free regression workflow on pull requests to `d
 the combined result. Maintainers can make that check required in branch protection if desired.
 Superseded runs are cancelled. No release credentials, game ROM, models download or generated
 game data is required. The workflow uses current pinned official actions (checkout 7.0.1 and
-setup-python 7.1.0, and MSYS2 2.35.0 for Windows at introduction).
+setup-python 7.1.0, upload-artifact 7.0.2, and MSYS2 2.35.0 for Windows at introduction).
 
 The same focused checks can be run locally from the public checkout:
 
@@ -48,6 +48,13 @@ python3 ios_port/tests/test_elf2macho.py --assemble
 python3 switch_port/tests/ci_tools.py
 python3 switch_port/tests/ci_io.py
 bash switch_port/tests/ci_analyze.sh
+for profile in gl gl41 gles gles30; do
+    python3 switch_port/tests/ci_shaders.py --profile "$profile"
+    python3 switch_port/tests/ci_shaders.py --profile "$profile" --smoke
+done
+python3 switch_port/tests/ci_rom.py
+python3 switch_port/tests/ci_fuzz.py zip --seconds 10
+python3 switch_port/tests/ci_fuzz.py manifest --seconds 10
 python3 switch_port/tests/ci_sources.py
 python3 switch_port/scripts/check_names.py
 python3 switch_port/scripts/release_audit.py --repo . --strict
@@ -61,7 +68,15 @@ use libcurl, OpenSSL and a local fixture server with temporary certificates and 
 The updater tests use a synchronous SDL boundary and disposable synthetic packages:
 they cover download, verification, staging, swap and rollback, not a GUI or actual app relaunch.
 GCC's path-sensitive analyzer checks thirteen shared C modules, and actionlint validates
-all workflow definitions.
+all workflow definitions. Mesa EGL with a software renderer compiles/links all generated
+shader programs at desktop GL 4.3 and 4.1 and GLES 3.1 and 3.0, and verifies synthetic
+rendered pixels. That is a shader/driver smoke test, not a physical GPU or full game test.
+The ROM import and pack loader are exercised with invalid synthetic fixtures and aborting
+asset-extraction stubs; a legitimate cartridge is never needed or extracted.
+The two short Clang libFuzzer jobs run concurrently, under ASan/UBSan with bounded
+input sizes/time. The manifest fuzz target uses the existing no-key test configuration
+to exercise parsing; independent signed-update tests cover the real signature gate.
+A synthetic crash reproducer is uploaded only on failure.
 Localization checks the public UI, glyphs, release notes and both Pokédex tables, but exact
 GBA species IDs require the decompilation's header and remain checked by the full build.
 

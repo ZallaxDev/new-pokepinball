@@ -76,6 +76,13 @@ jobs:
         run: |
           gcc --version
           "$(cygpath -u "$pythonLocation")/python.exe" switch_port/tests/ci_native.py --cc gcc
+      - name: Ensure Linux zlib development headers
+        if: runner.os == 'Linux'
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
       - name: Compile and run shared native modules (Linux/macOS)
         if: runner.os != 'Windows'
         env:
@@ -256,6 +263,128 @@ jobs:
           tar -xzf "$temp/actionlint.tar.gz" -C "$temp" actionlint
           "$temp/actionlint" -shellcheck= -pyflakes= .github/workflows/*.yml
 
+  graphics:
+    name: Shader compile/link and render (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [gl, gl41, gles, gles30]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/shaders/
+            /switch_port/scripts/shaders.py
+            /switch_port/tests/ci_shaders.py
+            /switch_port/tests/ci_graphics.py
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure headless software graphics runtime
+        run: |
+          if ! dpkg -s libegl1 libegl-mesa0 libgl1-mesa-dri >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libegl1 libegl-mesa0 libgl1-mesa-dri
+          fi
+      - name: Compile and link every declared production shader program
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python switch_port/tests/ci_shaders.py --profile "$PROFILE"
+      - name: Render synthetic texture and verify exact RGBA pixels
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: python switch_port/tests/ci_shaders.py --profile "$PROFILE" --smoke
+
+  rom-import:
+    name: ROM rejection and pack recovery (ASan/UBSan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/tests/ci_rom.py
+            /switch_port/tests/ci_rom.c
+            /switch_port/src/nx_rom.c
+            /switch_port/src/nx_sha1.c
+            /switch_port/src/nx_zip.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure zlib development headers
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
+      - name: Real import and pack rejection with synthetic invalid data
+        env:
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          printf '%s\n' '#!/usr/bin/env bash' 'exec gcc -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -g "$@"' > "$temp/cc"
+          chmod +x "$temp/cc"
+          CC="$temp/cc" python switch_port/tests/ci_rom.py
+
+  fuzz:
+    name: Parser fuzzing (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [zip, manifest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /switch_port/include/
+            /switch_port/tests/ci_fuzz.c
+            /switch_port/tests/ci_fuzz.py
+            /switch_port/tests/shim/SDL.h
+            /switch_port/src/nx_zip.c
+            /switch_port/src/nx_update.c
+            /switch_port/src/nx_ed25519.c
+            /switch_port/src/nx_sha256.c
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Ensure zlib development headers
+        run: |
+          if ! pkg-config --exists zlib; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends zlib1g-dev
+          fi
+      - name: Bounded coverage-guided Clang fuzzing (10 seconds per target)
+        env:
+          TARGET: ${{ matrix.target }}
+          ARTIFACTS: ${{ runner.temp }}/pinball-fuzz-${{ matrix.target }}
+          ASAN_OPTIONS: halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          clang --version
+          python switch_port/tests/ci_fuzz.py "$TARGET" --seconds 10 --artifacts "$ARTIFACTS"
+      - name: Preserve a synthetic crash reproducer if found
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-reproducer-${{ matrix.target }}
+          path: ${{ runner.temp }}/pinball-fuzz-${{ matrix.target }}/
+          if-no-files-found: ignore
+          retention-days: 7
+
   repository:
     name: Source syntax, release metadata and public safety
     runs-on: ubuntu-24.04
@@ -278,7 +407,7 @@ jobs:
   ci:
     name: PR checks
     if: ${{ always() }}
-    needs: [native, save, localization, tools, network-update, static-analysis, repository]
+    needs: [native, save, localization, tools, network-update, static-analysis, graphics, rom-import, fuzz, repository]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -290,10 +419,13 @@ jobs:
           TOOLS: ${{ needs.tools.result }}
           NETWORK_UPDATE: ${{ needs.network-update.result }}
           STATIC_ANALYSIS: ${{ needs.static-analysis.result }}
+          GRAPHICS: ${{ needs.graphics.result }}
+          ROM_IMPORT: ${{ needs.rom-import.result }}
+          FUZZ: ${{ needs.fuzz.result }}
           REPOSITORY: ${{ needs.repository.result }}
         run: |
-          printf 'Native: %s\nSave/profile: %s\nLocalization: %s\nTools: %s\nNetwork/update: %s\nStatic analysis: %s\nRepository: %s\n' \
-            "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$REPOSITORY"
-          for result in "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$REPOSITORY"; do
+          printf 'Native: %s\nSave/profile: %s\nLocalization: %s\nTools: %s\nNetwork/update: %s\nStatic analysis: %s\nGraphics: %s\nROM import: %s\nFuzz: %s\nRepository: %s\n' \
+            "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$GRAPHICS" "$ROM_IMPORT" "$FUZZ" "$REPOSITORY"
+          for result in "$NATIVE" "$SAVE" "$LOCALIZATION" "$TOOLS" "$NETWORK_UPDATE" "$STATIC_ANALYSIS" "$GRAPHICS" "$ROM_IMPORT" "$FUZZ" "$REPOSITORY"; do
             test "$result" = success || exit 1
           done
